@@ -1,28 +1,31 @@
+"use client";
+
 import Link from "next/link";
-import { Suspense } from "react";
+import { usePathname } from "next/navigation";
+import Avatar from "@/components/common/Avatar";
 import Icon from "@/components/common/Icon";
 import Logo from "@/components/common/Logo";
+import { isDetail } from "@/lib/nav";
+import { useSession } from "@/lib/session";
 import NavMenu from "./NavMenu";
 
-type Props = {
-  /** 안 읽은 알림이 있으면 빨간 점 (TODO: Supabase 연결 후 실제 값) */
-  hasUnread?: boolean;
-};
-
 // C-01 헤더: 왼쪽 내 프로필(→ 내 정보), 가운데 로고, 오른쪽 알림(→ 알림창)
-// PC(768px 이상)는 프로필 옆에 메뉴가 붙음
-export default function Header({ hasUnread = false }: Props) {
+// PC(768px 이상)는 프로필 옆에 메뉴가 붙음. 모바일 상세 화면에서는 숨기고 화면의 위쪽 바를 씀
+export default function Header() {
+  const pathname = usePathname();
+  const { profile, unread } = useSession();
+  const hasUnread = unread > 0;
   return (
-    <header className="sticky top-0 z-20 grid h-14 grid-cols-[1fr_auto_1fr] items-center bg-cream pl-4 pr-2.5">
+    <header
+      className={`sticky top-0 z-30 h-[calc(56px+env(safe-area-inset-top))] grid-cols-[1fr_auto_1fr] items-center bg-cream pl-4 pr-2.5 pt-[env(safe-area-inset-top)] md:grid md:border-b md:border-line md:px-6 ${
+        isDetail(pathname) ? "hidden" : "grid"
+      }`}
+    >
       <div className="flex items-center gap-3">
-        <Link href="/me" aria-label="내 정보" className="flex size-9 items-end justify-center overflow-hidden rounded-full bg-sky text-navy">
-          <svg width="28" height="28" viewBox="0 0 24 24" aria-hidden>
-            <path d="M12 5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM3.5 23a8.5 8.5 0 0 1 17 0z" fill="currentColor" />
-          </svg>
+        <Link href="/me" aria-label="내 정보" className="rounded-full">
+          <Avatar profile={profile} size={36} />
         </Link>
-        <Suspense fallback={null}>
-          <NavMenu className="hidden md:flex" />
-        </Suspense>
+        <NavMenu className="hidden md:flex" />
       </div>
       <Link href="/" aria-label="MOA 홈">
         <Logo />

@@ -1,17 +1,12 @@
 import { Suspense } from "react";
-import PagePlaceholder from "@/components/common/PagePlaceholder";
+import RoomView from "@/components/room/RoomView";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <PagePlaceholder
-      screenId="R-03 ~ R-05"
-      title={`모임방 상세 #${id}`}
-      notes={["시간 입력(R-03) · 현황·추천 후보·확정(R-04) · 확정 후(R-05)"]}
-    />
-  );
+  return <RoomView key={id} id={id} />;
 }
 
+// R-03 ~ R-05 모임방 상세 (시간 입력 · 현황과 확정 · 확정 후)
 export default function Page({ params }: PageProps<"/rooms/[id]">) {
   return (
     <Suspense fallback={null}>
@@ -19,3 +14,6 @@ export default function Page({ params }: PageProps<"/rooms/[id]">) {
     </Suspense>
   );
 }
+
+// 로그인 확인(SessionGate)이 끝나야 그려지는 화면이라 즉시 이동 검사를 끕니다
+export const instant = false;

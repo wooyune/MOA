@@ -1,11 +1,6 @@
-import PagePlaceholder from "@/components/common/PagePlaceholder";
+import RoutineStep from "@/components/signup/RoutineStep";
 
+// A-04 루틴 설정
 export default function Page() {
-  return (
-    <PagePlaceholder
-      screenId="A-04"
-      title="루틴 설정"
-      notes={["건너뛰기 가능"]}
-    />
-  );
+  return <RoutineStep />;
 }

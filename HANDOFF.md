@@ -35,41 +35,46 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `next/font/google`은 쓰지 않고 시스템 폰트 스택(Pretendard 우선)을 씁니다.
 - 새 API를 쓸 땐 `node_modules/next/dist/docs/`의 문서를 먼저 확인합니다.
 
-## 5. 현재 코드 상태
+## 5. 현재 코드 상태 (작업 브랜치 `claude/gifted-fermat-k6tnw6`)
 
-C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트)가 들어가 있습니다. 나머지 화면은 아직 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
+모든 화면(A-01 ~ N-01)이 Supabase에 연결돼 있고, `npm run build` · `npm run lint` · `tsc`가 통과합니다. 테스트 계정 3개로 브라우저에서 처음부터 끝까지 확인했습니다.
 
-```
-app/
-  layout.tsx                 html/body, lang="ko"
-  globals.css                디자인 토큰(@theme: 색, 모서리, 글자), Pretendard
-  (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀 + ToastProvider (PC는 가운데 카드)
-  (auth)/login               A-01 (화면 완료, Supabase 연결은 lib/auth.ts의 TODO)
-  (auth)/signup/terms        A-02
-  (auth)/signup/nickname     A-03
-  (auth)/signup/routine      A-04
-  (main)/layout.tsx          ToastProvider + Header + main + BottomTab + InstallGuide
-  (main)/page.tsx            H-01 홈 (H-02는 바텀시트 컴포넌트)
-  (main)/rooms               R-01
-  (main)/rooms/new           R-02
-  (main)/rooms/[id]          R-03 ~ R-05 (방 상태에 따라 분기 예정)
-  (main)/friends             F-01 친구 목록
-  (main)/friends/[id]        F-01 친구 시간표
-  (main)/me                  M-01
-  (main)/notifications       N-01
-components/
-  layout/   Header, NavMenu, BottomTab, InstallGuide
-  auth/     KakaoLoginButton, LoginErrorToast, InviteCard, InAppBrowserBanner, RoomUnavailable
-  calendar/ BottomSheet (완료), MonthCalendar, Timetable, CalendarLayout (빈 껍데기)
-  room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
-  common/   Button, Modal, Toast, TextField, Checkbox, Switch, Chip, Badge,
-            AvatarStack, MoreMenu, Fab, EmptyState, Skeleton, Icon, Logo, PagePlaceholder
-lib/nav.ts    하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
-lib/icons.ts  아이콘 모양 (꽉 찬 둥근 스타일)
-lib/auth.ts   카카오 로그인 시작 (Supabase 연결 전 자리)
-```
+**Supabase**
+- `supabase/migrations/0001~0004` 실DB에 적용됨. 다른 사람에게 영향 주는 동작은 전부 SECURITY DEFINER RPC(`0002_functions.sql`)이고 알림도 그 안에서 넣음. pg_cron `run_jobs()` 5분마다(30분 전 리마인더, 2일 미기입, 2주 협의 기간, 지난 모임 이동, 30일 지난 알림 지우기).
+- 클라이언트: `lib/supabase/{env,client,server}.ts`(`sb()`, `rpc()`), `proxy.ts`(비로그인 → /login?next=), `app/auth/callback`.
 
-빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
+**화면별 파일**
+| 화면 | 파일 | 브라우저 확인 |
+|---|---|---|
+| A-01~A-04 | `components/auth/*`, `components/signup/*` | 완료 |
+| H-01/H-02 | `components/home/HomeView.tsx`, `components/calendar/EventEditor.tsx` | 완료 |
+| R-01 | `components/room/RoomList.tsx` | 완료 |
+| R-02 | `components/room/CreateRoom.tsx`, `InviteSheet.tsx` | 완료 (만들기 → 친구 불러오기 시트) |
+| R-03~R-05 | `components/room/RoomView.tsx`(분기·⋯ 메뉴·팝업), `RoomInput.tsx`(R-03), `RoomStatus.tsx`(R-04), `RoomConfirmed.tsx`(R-05), `AvailEditor.tsx`, `useRoomData.ts` | 완료 (입력 → 등록 → 링크 참여 → 후보 → 확정 → 변경 요청 → 다시 협의) |
+| N-01 | `components/notifications/NotificationsView.tsx` | 완료 |
+| F-01 | `components/friends/FriendsView.tsx`, `FriendCalendar.tsx`, `FriendDetail.tsx` | 완료 |
+| M-01 | `components/me/MeView.tsx` | 완료 (탈퇴는 실제로 누르지 않음) |
+
+**알아 둘 것**
+- 모임방 가능한 시간: 처음 들어오면 `useRoomData`가 루틴(없으면 하루 종일)으로 `availability`를 채우고 `room_members.prefilled=true`. 고칠 때는 내 줄을 칸 지도(SlotMap)로 바꿔 통째로 다시 씀(`saveMyAvail`). 계산(`computeRoom`)은 "가능한 시간 − 내 일정"이라 일정이 겹쳐 있어도 됨.
+- 방을 만든 직후 친구 불러오기 시트는 sessionStorage `moa:invite-after-create`로 띄움.
+- `(main)` 아래 페이지는 `export const instant = false`. SessionGate가 로그인 확인 뒤에 화면을 그려서 Next 16의 즉시 이동 검사가 오류를 냄(`node_modules/next/dist/docs/messages/instant-unrendered-segment.md`).
+- 루틴을 바꾸면 기입 안 한 방은 바로, 기입한 방은 묻고 오늘 이후 날만 루틴으로 다시 채움(`MeView.applyRoutine`).
+- 알림 설정 키(`user_settings.notify`, 끈 것만 false): confirm, reminder, all_submitted, change, submit_reminder, room_invite, room_news, friend_request.
+
+**웹 푸시 (코드 완료, 키 설정 필요)**
+- `public/sw.js`(알림 띄우기·누르면 이동), `lib/push.ts`(권한 → 구독 저장), `app/api/push/route.ts`(DB `dispatch_push`가 부름, 끈 종류는 안 보냄).
+- 켜려면: `npx web-push generate-vapid-keys`로 키를 만들고 Vercel 환경 변수에 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PUSH_SECRET`(아무 긴 문자열)을 넣은 뒤, DB에 `insert into app_config values ('push_url','https://배포주소/api/push'), ('push_secret','같은 문자열');`. 키가 없으면 푸시 없이 알림창만 씀.
+
+**남은 일**
+1. Vercel 배포: 환경 변수(위 푸시 키, 필요하면 `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY`), `NEXT_PUBLIC_TEST_LOGIN`은 베타 동안만.
+2. Supabase Auth: Kakao provider 켜기, Redirect URL에 `https://배포주소/auth/callback` 추가. 카카오 개발자 콘솔에 Supabase 콜백 주소 등록.
+3. 실제 폰(아이폰 홈 화면 추가)에서 푸시·바텀시트 손잡이 확인.
+4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
+
+**테스트**
+- `.env.local`에 `NEXT_PUBLIC_TEST_LOGIN=1`이면 로그인 화면에 "테스트 계정으로 로그인"이 보임. 계정은 beta1~3@moa.test(비밀번호는 문서에 적지 않음, 담당자에게 물어보기). beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
+- 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
 
 ## 6. 반응형 규칙
 
@@ -109,7 +114,7 @@ lib/auth.ts   카카오 로그인 시작 (Supabase 연결 전 자리)
 
 - 화면 ID 하나 = 작업 단위 하나. 브랜치 이름 예: `feat/H-01-home`
 - 커밋 메시지는 한국어로 짧게
-- 진행 상황: 모든 화면의 시안과 문서 정리가 끝났습니다. 다음은 화면별 개발 → Supabase 연결 → Vercel 배포·점검
+- 진행 상황: 모든 화면 개발과 Supabase 연결이 끝났습니다. 다음은 Vercel 배포·점검(5장 "남은 일")
 - 추천 개발 순서: C-01 공통 컴포넌트(Button, Modal, Toast, BottomSheet) → Timetable/MonthCalendar → H-01/H-02 → R-01~R-05 → A-01~A-04(Supabase 연결과 함께) → F-01 → M-01 → N-01
 
 ## 9. 실행

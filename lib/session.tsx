@@ -1,0 +1,128 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { User } from "@supabase/supabase-js";
+import { syncPush } from "@/lib/push";
+import { sb } from "@/lib/supabase/client";
+import type { Routine } from "@/lib/schedule";
+import type { Profile } from "@/lib/room";
+
+export type Settings = {
+  user_id: string;
+  routine: Routine | null;
+  visibility: "private" | "busy" | "title";
+  notify: Record<string, boolean>;
+  terms_version: number;
+  terms_agreed_at: string | null;
+  push_asked: boolean;
+};
+
+type SessionValue = {
+  loading: boolean;
+  user: User | null;
+  profile: Profile | null;
+  settings: Settings | null;
+  unread: number;
+  friendRequests: number;
+  refresh: () => Promise<void>;
+  refreshCounts: () => Promise<void>;
+  patchSettings: (patch: Partial<Settings>) => Promise<void>;
+};
+
+const Ctx = createContext<SessionValue | null>(null);
+
+export function useSession() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("SessionProvider 밖에서 useSession을 썼어요");
+  return v;
+}
+
+/** 로그인한 사람, 프로필, 설정, 안 읽은 알림 수를 앱 전체에 나눠 줍니다 */
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [settings, setSettings] = useState<Settings | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [friendRequests, setFriendRequests] = useState(0);
+
+  const refreshCounts = useCallback(async () => {
+    const { data } = await sb().auth.getUser();
+    const uid = data.user?.id;
+    if (!uid) return;
+    const [n, f] = await Promise.all([
+      sb().from("notifications").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
+      sb().from("friendships").select("id", { count: "exact", head: true }).eq("addressee", uid).eq("status", "pending"),
+    ]);
+    setUnread(n.count ?? 0);
+    setFriendRequests(f.count ?? 0);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const { data } = await sb().auth.getUser();
+    const u = data.user;
+    if (!u) {
+      setUser(null);
+      setProfile(null);
+      setSettings(null);
+      setLoading(false);
+      return;
+    }
+    const [p, s] = await Promise.all([
+      sb().from("profiles").select("*").eq("id", u.id).maybeSingle(),
+      sb().from("user_settings").select("*").eq("user_id", u.id).maybeSingle(),
+    ]);
+    // 프로필·설정과 같이 바꿔야 가입 단계 검사가 잠깐 잘못 보내지 않음
+    setUser(u);
+    setProfile(p.data as Profile | null);
+    setSettings(s.data as Settings | null);
+    setLoading(false);
+    void refreshCounts();
+    void syncPush().catch(() => {});
+  }, [refreshCounts]);
+
+  const patchSettings = useCallback(
+    async (patch: Partial<Settings>) => {
+      if (!user) return;
+      const { error } = await sb().from("user_settings").update(patch).eq("user_id", user.id);
+      if (error) throw error;
+      setSettings((s) => (s ? { ...s, ...patch } : s));
+    },
+    [user],
+  );
+
+  useEffect(() => {
+    // 첫 불러오기는 다음 틱에 (렌더 중 setState 방지)
+    const t = setTimeout(() => void refresh(), 0);
+    const { data } = sb().auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") void refresh();
+    });
+    return () => {
+      clearTimeout(t);
+      data.subscription.unsubscribe();
+    };
+  }, [refresh]);
+
+  // 새 알림·친구 요청이 오면 바로 숫자를 바꿉니다
+  const uid = user?.id;
+  useEffect(() => {
+    if (!uid) return;
+    const ch = sb()
+      .channel(`me-${uid}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, () => void refreshCounts())
+      .on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, () => void refreshCounts())
+      .subscribe();
+    const onFocus = () => void refreshCounts();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      void sb().removeChannel(ch);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [uid, refreshCounts]);
+
+  const value = useMemo(
+    () => ({ loading, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings }),
+    [loading, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings],
+  );
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

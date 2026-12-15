@@ -1,4 +1,192 @@
-/** 월간 캘린더. 날짜 색: 전원 가능(진한 색) / -1 배지 / 4/6 / 회색 */
-export default function MonthCalendar() {
-  return <div data-component="MonthCalendar" />;
+"use client";
+
+import { useRef, type ReactNode } from "react";
+import Icon from "@/components/common/Icon";
+import { addMonths, monthGrid, monthLabel, monthStart, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+
+export type CellLook = {
+  /** 칸 바탕·글자 (예: "bg-navy text-white") */
+  className?: string;
+  /** 날짜 아래 표시 (점, 배지 등) */
+  marks?: ReactNode;
+  /** 오른쪽 위 작은 배지 ("-1") */
+  corner?: ReactNode;
+  disabled?: boolean;
+  label?: string;
+};
+
+type Props = {
+  month: DateStr;
+  onMonthChange?: (month: DateStr) => void;
+  selected?: DateStr | null;
+  onSelect?: (date: DateStr) => void;
+  onLongPress?: (date: DateStr) => void;
+  look?: (date: DateStr) => CellLook;
+  /** 넘길 수 있는 달 (그 달 1일) */
+  minMonth?: DateStr;
+  maxMonth?: DateStr;
+  /** 제목 옆 (! 버튼 등) */
+  titleAside?: ReactNode;
+  /** 오른쪽 위 ‹ › 앞 (월/주 전환 등) */
+  controls?: ReactNode;
+  title?: ReactNode;
+  /** 칸 높이 */
+  size?: "sm" | "md" | "lg";
+  /** 이번 달이 아니면 [오늘] 버튼 */
+  showToday?: boolean;
+  onToday?: () => void;
+  /** 다른 달 날짜 숨기기 */
+  hideOutside?: boolean;
+};
+
+const H = { sm: "h-10", md: "h-12 [@media(max-height:739px)]:h-10 md:h-[68px]", lg: "h-14 md:h-[76px]" };
+
+/**
+ * C-01 월 캘린더. 홈(점), 모임방(전원 가능·-1·4/6·회색), 친구 시간표에서 같이 씁니다.
+ * ‹ › 또는 옆으로 밀어서 달을 넘기고, 길게 누르면 onLongPress (0.5초).
+ */
+export default function MonthCalendar({
+  month,
+  onMonthChange,
+  selected,
+  onSelect,
+  onLongPress,
+  look,
+  minMonth,
+  maxMonth,
+  titleAside,
+  controls,
+  title,
+  size = "md",
+  showToday = true,
+  onToday,
+  hideOutside,
+}: Props) {
+  const m = monthStart(month);
+  const t = today();
+  const days = monthGrid(m);
+  const canPrev = !minMonth || m > monthStart(minMonth);
+  const canNext = !maxMonth || m < monthStart(maxMonth);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean; x: number; y: number }>({ timer: null, fired: false, x: 0, y: 0 });
+
+  const go = (n: number) => {
+    if ((n < 0 && !canPrev) || (n > 0 && !canNext)) return;
+    onMonthChange?.(addMonths(m, n));
+  };
+
+  return (
+    <div className="select-none">
+      <div className="flex items-center gap-1.5 pb-2">
+        <h2 className={size === "sm" ? "text-body font-bold" : "text-title2 font-extrabold tracking-[-0.02em]"}>{title ?? monthLabel(m)}</h2>
+        {titleAside}
+        {showToday && onToday && monthStart(t) !== m && (
+          <button type="button" onClick={onToday} className="h-7 rounded-full bg-lime px-2.5 text-caption font-bold">
+            오늘
+          </button>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {controls}
+          {onMonthChange && (
+            <>
+              <button type="button" aria-label="이전 달" disabled={!canPrev} onClick={() => go(-1)} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+                <Icon name="back" size={20} />
+              </button>
+              <button type="button" aria-label="다음 달" disabled={!canNext} onClick={() => go(1)} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+                <Icon name="forward" size={20} />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="grid grid-cols-7 pb-1 text-center text-caption text-sub">
+        {WEEKDAYS.map((w, i) => (
+          <span key={w} className={i === 0 ? "text-danger-text" : ""}>
+            {w}
+          </span>
+        ))}
+      </div>
+      <div
+        role="grid"
+        aria-label={monthLabel(m)}
+        className="grid grid-cols-7 gap-y-1 touch-pan-y"
+        onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
+        onPointerUp={(e) => {
+          const s = swipe.current;
+          swipe.current = null;
+          if (!s || !onMonthChange) return;
+          const dx = e.clientX - s.x;
+          if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) go(dx < 0 ? 1 : -1);
+        }}
+      >
+        {days.map((d) => {
+          const inMonth = d.slice(0, 7) === m.slice(0, 7);
+          const l = look?.(d) ?? {};
+          const isSel = selected === d;
+          const isToday = d === t;
+          const sunday = weekday(d) === 0;
+          if (hideOutside && !inMonth) return <span key={d} />;
+          const base = l.className ?? (isToday ? "bg-lime" : "");
+          return (
+            <button
+              key={d}
+              type="button"
+              role="gridcell"
+              aria-selected={isSel}
+              aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일${isToday ? ", 오늘" : ""}${l.label ? ", " + l.label : ""}`}
+              disabled={l.disabled}
+              onPointerDown={(e) => {
+                if (!onLongPress || l.disabled) return;
+                press.current.fired = false;
+                press.current.x = e.clientX;
+                press.current.y = e.clientY;
+                press.current.timer = setTimeout(() => {
+                  press.current.fired = true;
+                  navigator.vibrate?.(15);
+                  onLongPress(d);
+                }, 500);
+              }}
+              onPointerMove={(e) => {
+                const p = press.current;
+                if (p.timer && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) {
+                  clearTimeout(p.timer);
+                  p.timer = null;
+                }
+              }}
+              onPointerUp={() => press.current.timer && clearTimeout(press.current.timer)}
+              onPointerLeave={() => press.current.timer && clearTimeout(press.current.timer)}
+              onContextMenu={(e) => onLongPress && e.preventDefault()}
+              onClick={() => {
+                if (press.current.fired) {
+                  press.current.fired = false;
+                  return;
+                }
+                onSelect?.(d);
+              }}
+              className={`relative mx-auto flex w-full max-w-[60px] flex-col items-center justify-start gap-0.5 rounded-md pt-1.5 text-sm font-semibold transition-colors md:max-w-[76px] ${H[size]} ${base} ${
+                isSel ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : ""
+              } ${!inMonth || l.disabled ? "opacity-45" : ""} ${!l.className && sunday ? "text-danger-text" : ""} ${!inMonth && !l.className ? "text-faint" : ""}`}
+            >
+              <span>{Number(d.slice(8))}</span>
+              {l.marks}
+              {l.corner && <span className="absolute -right-1 -top-1.5 z-[1]">{l.corner}</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** 날짜 아래 점들 (확정 모임 = 남색, 내 일정 = 회색) */
+export function Dots({ navy = 0, gray = 0 }: { navy?: number; gray?: number }) {
+  const list = [...Array(Math.min(navy, 2)).fill("bg-navy"), ...Array(Math.min(gray, 3 - Math.min(navy, 2))).fill("bg-gray-strong")];
+  if (!list.length) return null;
+  return (
+    <span className="flex gap-[3px]" aria-hidden>
+      {list.map((c, i) => (
+        <span key={i} className={`size-[5px] rounded-full ${c}`} />
+      ))}
+    </span>
+  );
 }

@@ -1,11 +1,9 @@
-import PagePlaceholder from "@/components/common/PagePlaceholder";
+import RoomList from "@/components/room/RoomList";
 
+// R-01 모임방 목록
 export default function Page() {
-  return (
-    <PagePlaceholder
-      screenId="R-01"
-      title="모임방 목록"
-      notes={["정렬·필터 4종, 참여한 모임이 없을 때 빈 화면 문구"]}
-    />
-  );
+  return <RoomList />;
 }
+
+// 로그인 확인(SessionGate)이 끝나야 그려지는 화면이라 즉시 이동 검사를 끕니다
+export const instant = false;
