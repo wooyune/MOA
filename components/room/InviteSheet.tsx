@@ -1,0 +1,136 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Avatar from "@/components/common/Avatar";
+import Button from "@/components/common/Button";
+import Checkbox from "@/components/common/Checkbox";
+import Skeleton from "@/components/common/Skeleton";
+import { useToast } from "@/components/common/Toast";
+import { errorText } from "@/lib/data";
+import { fetchFriendships, type Friendship } from "@/lib/friends";
+import { inviteUrl } from "@/lib/room";
+import { rpc } from "@/lib/supabase/client";
+import Sheet from "@/components/common/Sheet";
+
+type Props = {
+  roomId: string;
+  roomName: string;
+  inviteCode: string;
+  me: string;
+  memberIds: string[];
+  /** 방을 막 만들었을 때 안내 문구 */
+  justCreated?: boolean;
+  onClose: () => void;
+  onAdded: () => void;
+};
+
+/** R-02 친구 불러오기 시트 (모바일 바텀시트, PC 가운데 팝업 440) */
+export default function InviteSheet({ roomId, roomName, inviteCode, me, memberIds, justCreated, onClose, onAdded }: Props) {
+  const toast = useToast();
+  const [friends, setFriends] = useState<Friendship[] | null>(null);
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const url = typeof window === "undefined" ? "" : inviteUrl(inviteCode);
+
+  useEffect(() => {
+    fetchFriendships(me).then(
+      (list) => setFriends(list.filter((f) => f.status === "accepted")),
+      () => setFriends([]),
+    );
+  }, [me]);
+
+  const shown = useMemo(() => (friends ?? []).filter((f) => !memberIds.includes(f.other.id) && (f.other.nickname ?? "").includes(q.trim())), [friends, memberIds, q]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("링크를 복사했어요");
+    } catch {
+      toast("복사하지 못했어요. 링크를 길게 눌러 복사해 주세요.");
+    }
+  };
+
+  const add = async () => {
+    setBusy(true);
+    try {
+      const n = await rpc<number>("invite_friends", { p_room: roomId, p_users: picked });
+      toast(n ? `${n}명을 불렀어요` : "부를 수 있는 친구가 없었어요");
+      onAdded();
+      onClose();
+    } catch (e) {
+      toast(errorText(e, "친구를 부르지 못했어요. 다시 시도해주세요."));
+      setBusy(false);
+    }
+  };
+
+  const noFriends = friends !== null && friends.length === 0;
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="친구 불러오기"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            나중에
+          </Button>
+          <Button block disabled={!picked.length} loading={busy} onClick={add}>
+            {picked.length ? `${picked.length}명 추가하기` : "추가하기"}
+          </Button>
+        </div>
+      }
+    >
+      <p className="pb-3 text-[13px] leading-normal text-sub">
+        {justCreated ? `"${roomName}" 방을 만들었어요. ` : ""}고른 친구는 바로 방에 들어가고 알림을 받아요.
+      </p>
+      {!noFriends && (
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="닉네임으로 찾기"
+          aria-label="닉네임으로 찾기"
+          className="mb-2 h-11 w-full rounded-lg bg-fill px-4 text-body outline-none placeholder:text-faint focus:shadow-[inset_0_0_0_2px_var(--color-navy)]"
+        />
+      )}
+      {friends === null ? (
+        <div className="flex flex-col gap-2 py-2">
+          <Skeleton className="h-11 w-full" />
+          <Skeleton className="h-11 w-full" />
+        </div>
+      ) : noFriends ? (
+        <div className="py-6 text-center">
+          <p className="text-body font-bold">아직 친구가 없어요</p>
+          <p className="pt-1 text-caption font-normal text-sub">아래 초대 링크로 불러보세요. 들어온 사람은 친구 신청도 할 수 있어요.</p>
+        </div>
+      ) : shown.length === 0 ? (
+        <p className="py-6 text-center text-caption text-sub">{q ? "찾는 친구가 없어요" : "부를 수 있는 친구가 모두 방에 있어요"}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {shown.map((f) => (
+            <li key={f.id} className="flex items-center gap-3">
+              <Avatar profile={f.other} size={36} />
+              <Checkbox
+                className="flex-1 flex-row-reverse justify-between"
+                checked={picked.includes(f.other.id)}
+                onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.other.id] : p.filter((x) => x !== f.other.id)))}
+              >
+                <span className="font-bold">{f.other.nickname}</span>
+                <span className="text-sub">#{f.other.tag}</span>
+              </Checkbox>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="pb-1.5 pt-4 text-[13px] font-semibold">친구가 아닌 사람은 링크로</p>
+      <div className="flex gap-2">
+        <input readOnly value={url} aria-label="초대 링크" onFocus={(e) => e.target.select()} className="h-11 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm text-sub shadow-[inset_0_0_0_1.5px_var(--color-border)]" />
+        <Button variant="soft" onClick={copy}>
+          복사
+        </Button>
+      </div>
+    </Sheet>
+  );
+}

@@ -60,8 +60,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const { data } = await sb().auth.getUser();
     const u = data.user;
-    setUser(u);
     if (!u) {
+      setUser(null);
       setProfile(null);
       setSettings(null);
       setLoading(false);
@@ -71,6 +71,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sb().from("profiles").select("*").eq("id", u.id).maybeSingle(),
       sb().from("user_settings").select("*").eq("user_id", u.id).maybeSingle(),
     ]);
+    // 프로필·설정과 같이 바꿔야 가입 단계 검사가 잠깐 잘못 보내지 않음
+    setUser(u);
     setProfile(p.data as Profile | null);
     setSettings(s.data as Settings | null);
     setLoading(false);

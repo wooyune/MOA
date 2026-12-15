@@ -1,0 +1,311 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Button from "@/components/common/Button";
+import EmptyState from "@/components/common/EmptyState";
+import Modal from "@/components/common/Modal";
+import MoreMenu, { type MenuItem } from "@/components/common/MoreMenu";
+import Sheet from "@/components/common/Sheet";
+import Skeleton from "@/components/common/Skeleton";
+import { useToast } from "@/components/common/Toast";
+import TopBar from "@/components/layout/TopBar";
+import { errorText } from "@/lib/data";
+import { computeRoom, memberName, roomPhase } from "@/lib/room";
+import { useSession } from "@/lib/session";
+import { rpc, sb } from "@/lib/supabase/client";
+import { dateLabel, durationLabel, endLabel, hhmm, shortDate } from "@/lib/time";
+import { INVITE_FLAG } from "./CreateRoom";
+import InviteSheet from "./InviteSheet";
+import RoomConfirmed from "./RoomConfirmed";
+import RoomInput from "./RoomInput";
+import RoomStatus from "./RoomStatus";
+import { useRoomData } from "./useRoomData";
+
+/** R-03 ~ R-05 모임방 상세. 미기입이면 시간 입력, 기입 완료면 현황, 확정이면 확정 후 */
+export default function RoomView({ id }: { id: string }) {
+  const router = useRouter();
+  const toast = useToast();
+  const { user, settings, patchSettings } = useSession();
+  const me = user!.id;
+  const { data, state, reload } = useRoomData(id, me, settings?.routine);
+  const [editing, setEditing] = useState(false);
+  const [invite, setInvite] = useState<"created" | "menu" | null>(null);
+  const [ask, setAsk] = useState<"leave" | "delete" | "transfer" | null>(null);
+  const [kick, setKick] = useState<{ id: string; name: string } | null>(null);
+  const [pushAsk, setPushAsk] = useState(false);
+  const [seen, setSeen] = useState(false);
+
+  // 방을 막 만들었으면 친구 불러오기 시트
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (sessionStorage.getItem(INVITE_FLAG) !== id) return;
+      sessionStorage.removeItem(INVITE_FLAG);
+      setInvite("created");
+    }, 0);
+    return () => clearTimeout(t);
+  }, [id]);
+
+  // 처음 모임방에 들어갈 때 한 번 알림 권한
+  useEffect(() => {
+    if (!settings || settings.push_asked || typeof Notification === "undefined" || Notification.permission !== "default") return;
+    const t = setTimeout(() => setPushAsk(true), 800);
+    return () => clearTimeout(t);
+  }, [settings]);
+
+  const room = data?.room;
+  const mine = room?.room_members.find((m) => m.user_id === me);
+  const calc = useMemo(() => (data ? computeRoom(data.room, data.room.room_members, data.avail, data.busy) : null), [data]);
+
+  if (state === "gone" || (state === "ok" && room && !mine)) {
+    return (
+      <div className="flex flex-1 flex-col">
+        <TopBar backHref="/rooms" />
+        <EmptyState
+          title="없어진 모임이에요"
+          description="방장이 모임방을 지웠거나 이 방에서 나가졌어요."
+          action={
+            <Link href="/rooms" className="flex h-11 items-center rounded-lg bg-navy px-5 font-bold text-white">
+              모임방 목록으로
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+  if (state === "failed") {
+    return (
+      <div className="flex flex-1 flex-col">
+        <TopBar backHref="/rooms" />
+        <EmptyState title="모임방을 불러오지 못했어요" description="인터넷 연결을 확인하고 다시 시도해 주세요" action={<Button variant="soft" onClick={reload}>다시 시도</Button>} />
+      </div>
+    );
+  }
+  if (!data || !room || !mine || !calc) {
+    return (
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-4 md:px-6" aria-busy="true" aria-label="불러오는 중">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-72 w-full rounded-card" />
+        <Skeleton className="h-14 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  const isHost = room.host_id === me;
+  const ended = !!room.ended_at;
+  const phase = editing && !room.confirmed_date ? "input" : roomPhase(room, mine);
+  const others = room.room_members.filter((m) => m.user_id !== me);
+
+  const run = async (fn: () => Promise<unknown>, done?: string, after?: () => void) => {
+    try {
+      await fn();
+      if (done) toast(done);
+      after?.();
+    } catch (e) {
+      toast(errorText(e, "처리하지 못했어요. 다시 시도해주세요."));
+    }
+  };
+
+  const menu: MenuItem[] = ended
+    ? []
+    : isHost
+      ? [
+          { label: "친구 불러오기 · 초대 링크", onSelect: () => setInvite("menu") },
+          ...(others.length ? [{ label: "방장 넘기기", onSelect: () => setAsk("transfer") }] : []),
+          { label: "나가기", onSelect: () => setAsk("leave") },
+          { label: "모임방 삭제", danger: true, onSelect: () => setAsk("delete") },
+        ]
+      : [{ label: "나가기", onSelect: () => setAsk("leave") }];
+
+  const sub = `${room.game} · ${durationLabel(room.playtime_min)} · ${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+
+  const top = (
+    <TopBar
+      backHref="/rooms"
+      title={
+        <span className="flex items-center gap-2">
+          <span className="truncate">{room.name}</span>
+          {phase === "input" && !mine.submitted_at && <span className="shrink-0 rounded-full bg-lime px-2 py-0.5 text-caption font-extrabold">미기입</span>}
+          {ended && <span className="shrink-0 rounded-full bg-fill px-2 py-0.5 text-caption font-bold text-gray-text">지난 모임</span>}
+        </span>
+      }
+      sub={sub}
+      right={menu.length ? <MoreMenu items={menu} label="모임방 메뉴" /> : undefined}
+    />
+  );
+
+  const common = { data, calc, me, isHost, reload, onKick: (uid: string, name: string) => setKick({ id: uid, name }) };
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="mx-auto w-full max-w-6xl md:px-2">{top}</div>
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
+        {phase === "input" ? (
+          <RoomInput {...common} onDone={() => setEditing(false)} />
+        ) : phase === "status" ? (
+          <RoomStatus {...common} onEdit={() => setEditing(true)} />
+        ) : (
+          <RoomConfirmed {...common} ended={ended} />
+        )}
+      </div>
+
+      {invite && (
+        <InviteSheet
+          roomId={room.id}
+          roomName={room.name}
+          inviteCode={room.invite_code}
+          me={me}
+          memberIds={room.room_members.map((m) => m.user_id)}
+          justCreated={invite === "created"}
+          onClose={() => setInvite(null)}
+          onAdded={reload}
+        />
+      )}
+
+      {/* 링크로 들어온 사람: 일정을 등록할까요? */}
+      <Modal
+        open={mine.join_prompt && !mine.submitted_at && !invite}
+        title="일정을 등록할까요?"
+        description={`"${room.name}" 모임에 들어왔어요. 내 캘린더로 가능한 시간을 미리 채워 뒀어요.`}
+        cancelLabel="나중에"
+        actions={[
+          {
+            label: "등록하기",
+            onClick: () => {
+              void sb().from("room_members").update({ join_prompt: false }).eq("room_id", room.id).eq("user_id", me).then(reload);
+              setEditing(true);
+            },
+          },
+        ]}
+        onClose={() => void sb().from("room_members").update({ join_prompt: false }).eq("room_id", room.id).eq("user_id", me).then(reload)}
+      />
+
+      {/* 확정 뒤 처음 열 때 */}
+      <Modal
+        open={!!room.confirmed_date && !mine.confirm_seen_at && !seen && !ended && !mine.join_prompt}
+        title="모임이 확정됐어요"
+        description={
+          room.confirmed_date ? (
+            <span>
+              <b className="text-ink">{room.name}</b>
+              <br />
+              {dateLabel(room.confirmed_date)} {hhmm(room.confirmed_start!)} ~ {endLabel(room.confirmed_start! + room.playtime_min, { short: true })}
+            </span>
+          ) : null
+        }
+        cancelLabel="확인"
+        actions={
+          isHost
+            ? []
+            : [
+                {
+                  label: "변경 요청",
+                  onClick: () => {
+                    setSeen(true);
+                    void sb().from("room_members").update({ confirm_seen_at: new Date().toISOString() }).eq("room_id", room.id).eq("user_id", me).then(reload);
+                    window.dispatchEvent(new Event("moa:change-request"));
+                  },
+                },
+              ]
+        }
+        onClose={() => {
+          setSeen(true);
+          void sb().from("room_members").update({ confirm_seen_at: new Date().toISOString() }).eq("room_id", room.id).eq("user_id", me).then(reload);
+        }}
+      />
+
+      <Modal
+        open={pushAsk && !invite && !mine.join_prompt}
+        title="모임 소식을 알림으로 받을까요?"
+        description="확정, 변경 요청, 시작 30분 전 같은 소식을 알려드려요."
+        cancelLabel="나중에"
+        actions={[
+          {
+            label: "알림 받기",
+            onClick: async () => {
+              setPushAsk(false);
+              await patchSettings({ push_asked: true }).catch(() => {});
+              await Notification.requestPermission().catch(() => {});
+            },
+          },
+        ]}
+        onClose={() => {
+          setPushAsk(false);
+          void patchSettings({ push_asked: true }).catch(() => {});
+        }}
+      />
+
+      <Modal
+        open={ask === "leave"}
+        title="모임방을 나갈까요?"
+        description={isHost && others.length ? "방장은 다음에 들어온 멤버에게 넘어가요." : others.length ? undefined : "마지막 멤버라 나가면 방이 없어져요."}
+        actions={[{ label: "나가기", danger: true, onClick: () => run(() => rpc("leave_room", { p_room: room.id }), "모임방을 나갔어요", () => router.replace("/rooms")) }]}
+        onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={ask === "delete"}
+        title="모임방을 삭제할까요?"
+        description="멤버 모두에게서 방이 없어지고 되돌릴 수 없어요."
+        actions={[{ label: "삭제", danger: true, onClick: () => run(() => rpc("delete_room", { p_room: room.id }), "모임방을 삭제했어요", () => router.replace("/rooms")) }]}
+        onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={!!kick}
+        title={`${kick?.name ?? ""}님을 내보낼까요?`}
+        description="내보낸 사람은 초대 링크로도 다시 들어올 수 없어요."
+        actions={[
+          {
+            label: "내보내기",
+            danger: true,
+            onClick: () => {
+              const k = kick!;
+              setKick(null);
+              void run(() => rpc("kick_member", { p_room: room.id, p_user: k.id }), `${k.name}님을 내보냈어요`, reload);
+            },
+          },
+        ]}
+        onClose={() => setKick(null)}
+      />
+      {ask === "transfer" && (
+        <TransferSheet
+          members={others.map((m) => ({ id: m.user_id, name: memberName(m.profiles) }))}
+          onClose={() => setAsk(null)}
+          onPick={(u) => {
+            setAsk(null);
+            void run(() => rpc("transfer_host", { p_room: room.id, p_user: u.id }), `${u.name}님에게 방장을 넘겼어요`, reload);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function TransferSheet({ members, onClose, onPick }: { members: { id: string; name: string }[]; onClose: () => void; onPick: (m: { id: string; name: string }) => void }) {
+  const [sel, setSel] = useState<string | null>(null);
+  const picked = members.find((m) => m.id === sel);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="방장 넘기기"
+      footer={
+        <Button block disabled={!picked} onClick={() => picked && onPick(picked)}>
+          {picked ? `${picked.name}님에게 넘기기` : "멤버를 골라 주세요"}
+        </Button>
+      }
+    >
+      <p className="pb-2 text-[13px] text-sub">넘기면 나는 멤버로 남아요.</p>
+      <div role="radiogroup" aria-label="새 방장">
+        {members.map((m) => (
+          <label key={m.id} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-line last:border-0">
+            <span className="flex size-9 items-center justify-center rounded-full bg-sky text-[13px] font-bold">{m.name.slice(0, 1)}</span>
+            <span className="flex-1 text-body font-bold">{m.name}</span>
+            <input type="radio" name="host" className="peer sr-only" checked={sel === m.id} onChange={() => setSel(m.id)} />
+            <span aria-hidden className="size-[22px] rounded-full shadow-[inset_0_0_0_1.5px_var(--color-gray-strong)] peer-checked:shadow-[inset_0_0_0_6px_var(--color-navy)] peer-focus-visible:outline-2 peer-focus-visible:outline-navy" />
+          </label>
+        ))}
+      </div>
+    </Sheet>
+  );
+}

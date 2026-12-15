@@ -43,7 +43,7 @@ export default function Button({
       type={type}
       disabled={off}
       aria-busy={loading || undefined}
-      className={`inline-flex items-center justify-center gap-1.5 transition-opacity active:opacity-80 ${SIZE[size]} ${
+      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-opacity active:opacity-80 ${SIZE[size]} ${
         disabled && !loading ? "bg-fill font-semibold text-gray-text" : VARIANT[variant]
       } ${loading ? "opacity-85" : ""} ${block ? "w-full" : ""} ${className}`}
       {...rest}
