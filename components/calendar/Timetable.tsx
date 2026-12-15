@@ -89,7 +89,8 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
     active: false,
     moved: false,
   });
-  const [, force] = useState(0);
+  // 길게 눌러 고르는 중인지 (그리기에 쓰는 값이라 state로도 둠)
+  const [selecting, setSelecting] = useState(false);
 
   // 12:00이 맨 위에 오게
   useLayoutEffect(() => {
@@ -136,7 +137,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
       p.anchor = slotAt(y);
       navigator.vibrate?.(15);
       updateSel(y);
-      force((n) => n + 1);
+      setSelecting(true);
     }, 500);
   };
   const onPointerMove = (e: React.PointerEvent) => {
@@ -157,7 +158,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
     p.timer = null;
     if (p.active) {
       p.active = false;
-      force((n) => n + 1);
+      setSelecting(false);
       return;
     }
     if (!p.moved && !readOnly && onEmptyClick && !(e.target as HTMLElement).closest("[data-block]")) {
@@ -186,7 +187,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
         ref={gridRef}
         role={onEmptyClick ? "grid" : undefined}
         aria-label="하루 시간표"
-        className={`relative ${dayOff ? "bg-fill" : ""} ${selectable && press.current.active ? "touch-none" : ""}`}
+        className={`relative ${dayOff ? "bg-fill" : ""} ${selectable && selecting ? "touch-none" : ""}`}
         style={{ height: 48 * ROW }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

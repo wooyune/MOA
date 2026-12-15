@@ -98,16 +98,17 @@ export default function HomeView() {
   };
 
   // 다가오는 확정 모임
+  const [nowMs] = useState(() => Date.now());
   const upcoming = useMemo(() => {
     const out: { ev: EventRow; date: DateStr }[] = [];
     for (const ev of list) {
       if (ev.kind !== "meeting") continue;
       const endAt = parseDate(ev.date);
       endAt.setMinutes(ev.end_min);
-      if (endAt.getTime() > Date.now()) out.push({ ev, date: ev.date });
+      if (endAt.getTime() > nowMs) out.push({ ev, date: ev.date });
     }
     return out.sort((a, b) => a.date.localeCompare(b.date) || a.ev.start_min - b.ev.start_min);
-  }, [list]);
+  }, [list, nowMs]);
 
   const segs = segmentsOn(list, selected);
   const isOff = dayOffs.includes(selected);

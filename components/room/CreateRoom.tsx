@@ -1,0 +1,315 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Button from "@/components/common/Button";
+import Icon from "@/components/common/Icon";
+import Modal from "@/components/common/Modal";
+import Sheet from "@/components/common/Sheet";
+import TextField from "@/components/common/TextField";
+import { useToast } from "@/components/common/Toast";
+import TopBar from "@/components/layout/TopBar";
+import MiniCalendar from "@/components/calendar/MiniCalendar";
+import { errorText } from "@/lib/data";
+import { rpc } from "@/lib/supabase/client";
+import { addDays, addMonths, dateLabel, diffDays, durationLabel, monthEnd, today, type DateStr } from "@/lib/time";
+
+const PLAY_CHIPS = [60, 120, 180];
+const MIN_OPTIONS: { v: number | null; label: string; desc?: string }[] = [
+  { v: null, label: "전원", desc: "모두 되는 날만 \"가능\"" },
+  { v: 5, label: "5명 이상", desc: "5명 이상 되는 날도 연한 색 + \"5/6\"" },
+  { v: 4, label: "4명 이상" },
+  { v: 3, label: "3명 이상" },
+  { v: 2, label: "2명 이상" },
+];
+
+/** 방을 만든 뒤 모임방 상세에서 친구 불러오기 시트를 띄우라는 표시 */
+export const INVITE_FLAG = "moa:invite-after-create";
+
+const short = (d: DateStr) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+
+/** R-02 모임 개설 */
+export default function CreateRoom() {
+  const router = useRouter();
+  const toast = useToast();
+  const t = today();
+  const maxEnd = monthEnd(addMonths(t, 12));
+  const [name, setName] = useState("");
+  const [game, setGame] = useState("");
+  const [play, setPlay] = useState<number | null>(null);
+  const [start, setStart] = useState<DateStr>(t);
+  const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
+  const [min, setMin] = useState<number | null>(null);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [minOpen, setMinOpen] = useState(false);
+  const [leave, setLeave] = useState(false);
+  const [touched, setTouched] = useState({ name: false, game: false });
+  const [busy, setBusy] = useState(false);
+
+  const dirty = !!(name || game || play);
+  const ready = name.trim().length > 0 && game.trim().length > 0 && !!play;
+  const deadline = addDays(t, 14);
+
+  const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
+
+  const submit = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    try {
+      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min });
+      sessionStorage.setItem(INVITE_FLAG, id);
+      router.replace(`/rooms/${id}`);
+    } catch (e) {
+      toast(errorText(e, "모임을 만들지 못했어요. 다시 시도해주세요."));
+      setBusy(false);
+    }
+  };
+
+  const nameField = (
+    <TextField
+      label="모임 이름"
+      placeholder="예: 토요일 롤 내전"
+      value={name}
+      maxLength={20}
+      showCount
+      autoFocus
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => setTouched((s) => ({ ...s, name: true }))}
+      error={touched.name && !name.trim() ? "모임 이름을 넣어 주세요" : undefined}
+    />
+  );
+  const gameField = (
+    <TextField
+      label="게임"
+      placeholder="예: 리그 오브 레전드, TR"
+      value={game}
+      maxLength={20}
+      showCount
+      onChange={(e) => setGame(e.target.value)}
+      onBlur={() => setTouched((s) => ({ ...s, game: true }))}
+      error={touched.game && !game.trim() ? "게임 이름을 넣어 주세요" : undefined}
+    />
+  );
+  const playField = (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex justify-between">
+        <span className="text-[13px] font-semibold">예상 플레이타임</span>
+        <span className="text-caption text-sub">30분 단위</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        {PLAY_CHIPS.map((p) => (
+          <button
+            key={p}
+            type="button"
+            aria-pressed={play === p}
+            onClick={() => setPlay(p)}
+            className={`h-9 rounded-full px-3.5 text-[13px] ${play === p ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
+          >
+            {p / 60}시간
+          </button>
+        ))}
+        <div className="ml-auto flex h-9 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+          <button type="button" aria-label="30분 줄이기" disabled={!play || play <= 30} onClick={() => setPlay((p) => Math.max(30, (p ?? 60) - 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+            −
+          </button>
+          <span className="min-w-[68px] text-center text-[13px] font-bold" aria-live="polite">
+            {play ? durationLabel(play) : "-"}
+          </span>
+          <button type="button" aria-label="30분 늘리기" disabled={!!play && play >= 720} onClick={() => setPlay((p) => Math.min(720, (p ?? 0) + 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+            +
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+  const row = (label: string, title: string, desc: string, btn: string, onClick: () => void) => (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-semibold">{label}</span>
+      <div className="flex items-center gap-2 rounded-lg bg-fill px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-body font-bold">{title}</p>
+          <p className="text-caption font-normal text-sub">{desc}</p>
+        </div>
+        <button type="button" onClick={onClick} className="h-9 shrink-0 rounded-full bg-surface px-3.5 text-[13px] font-bold shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+          {btn}
+        </button>
+      </div>
+    </div>
+  );
+  const days = diffDays(start, end) + 1;
+  const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · 멤버가 시간을 넣을 수 있는 기간`, "직접 설정", () => setRangeOpen(true));
+  const minField = row("최소 인원", min ? `${min}명 이상` : "전원", min ? `${min}명 이상 되는 날도 연한 색으로 보여요` : "모두 되는 날만 \"가능\"으로 봐요", "바꾸기", () => setMinOpen(true));
+  const notice = (
+    <>
+      <div className="flex gap-3 rounded-xl bg-sky-light/60 p-4">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-navy">
+          <Icon name="home" size={16} />
+        </span>
+        <div>
+          <p className="text-sm font-bold">내 캘린더가 자동으로 적용돼요</p>
+          <p className="text-caption font-normal leading-normal text-sub">일정 있는 칸은 &quot;불가능&quot;, 루틴 시간은 &quot;가능&quot;으로 미리 채워져요. 방에 들어가서 고칠 수 있어요.</p>
+        </div>
+      </div>
+      <p className="flex gap-1.5 text-caption font-normal text-sub">
+        <Icon name="info" size={14} className="mt-px shrink-0" />
+        협의 기간은 만든 날부터 2주예요 ({short(deadline)}까지). 지나면 알려드려요.
+      </p>
+    </>
+  );
+
+  return (
+    <div className="flex flex-1 flex-col">
+      <div className="md:hidden">
+        <TopBar title="모임 만들기" onBack={back} />
+      </div>
+      <div className="mx-auto flex w-full max-w-[880px] flex-1 flex-col px-4 pb-4 md:px-6 md:pt-8">
+        <div className="flex flex-1 flex-col md:flex-none md:rounded-card md:bg-surface md:p-6 md:shadow-[0_0_0_1px_var(--color-line)]">
+          <h1 className="hidden pb-5 text-title1 md:block">모임 만들기</h1>
+          <div className="grid flex-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
+            <div className="flex flex-col gap-5">
+              {nameField}
+              {gameField}
+              {playField}
+            </div>
+            <div className="flex flex-col gap-5">
+              {rangeField}
+              {minField}
+              {notice}
+            </div>
+          </div>
+          <div className="sticky bottom-0 mt-6 bg-cream pb-[env(safe-area-inset-bottom)] pt-2 md:static md:flex md:justify-end md:gap-2 md:bg-transparent">
+            <span className="hidden md:block">
+              <Button variant="ghost" onClick={back}>
+                취소
+              </Button>
+            </span>
+            <Button size="lg" block disabled={!ready} loading={busy} onClick={submit} className="md:!h-11 md:!w-auto">
+              모임 만들기
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {rangeOpen && (
+        <RangeSheet
+          start={start}
+          end={end}
+          min={t}
+          max={maxEnd}
+          onClose={() => setRangeOpen(false)}
+          onApply={(s, e) => {
+            setStart(s);
+            setEnd(e);
+            setRangeOpen(false);
+          }}
+        />
+      )}
+      {minOpen && (
+        <MinSheet
+          value={min}
+          onClose={() => setMinOpen(false)}
+          onApply={(v) => {
+            setMin(v);
+            setMinOpen(false);
+          }}
+        />
+      )}
+      <Modal
+        open={leave}
+        title="만들던 모임을 그만둘까요?"
+        description="쓴 내용은 저장되지 않아요."
+        cancelLabel="계속 쓰기"
+        actions={[{ label: "그만두기", danger: true, onClick: () => router.push("/rooms") }]}
+        onClose={() => setLeave(false)}
+      />
+    </div>
+  );
+}
+
+function RangeSheet({ start, end, min, max, onClose, onApply }: { start: DateStr; end: DateStr; min: DateStr; max: DateStr; onClose: () => void; onApply: (s: DateStr, e: DateStr) => void }) {
+  const [s, setS] = useState<DateStr>(start);
+  const [e, setE] = useState<DateStr | null>(end);
+  const [which, setWhich] = useState<"start" | "end">("start");
+  const pick = (d: DateStr) => {
+    if (which === "start" || !e || d < s) {
+      setS(d);
+      if (e && e < d) setE(null);
+      setWhich("end");
+    } else {
+      setE(d);
+    }
+  };
+  const box = (k: "start" | "end", label: string, v: DateStr | null) => (
+    <button
+      type="button"
+      aria-pressed={which === k}
+      onClick={() => setWhich(k)}
+      className={`flex h-14 flex-1 flex-col items-start justify-center rounded-lg px-3.5 text-left ${which === k ? "bg-sky-light shadow-[inset_0_0_0_2px_var(--color-navy)]" : "bg-fill"}`}
+    >
+      <span className="text-caption text-sub">{label}</span>
+      <span className="text-subtitle font-bold">{v ? dateLabel(v) : "끝 날짜"}</span>
+    </button>
+  );
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="날짜 범위 직접 설정"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button block disabled={!e} onClick={() => e && onApply(s, e)}>
+            {e ? `${diffDays(s, e) + 1}일로 정하기` : "끝 날짜를 골라 주세요"}
+          </Button>
+        </div>
+      }
+    >
+      <div className="flex items-center gap-2 pb-3">
+        {box("start", "시작", s)}
+        <span className="text-sub">~</span>
+        {box("end", "끝", e)}
+      </div>
+      <MiniCalendar range={{ start: s, end: e }} min={min} max={max} onChange={pick} initialMonth={which === "end" && e ? e : s} />
+      <p className="pt-2 text-caption font-normal text-sub">
+        최대 {Number(max.slice(0, 4))}년 {Number(max.slice(5, 7))}월까지 고를 수 있어요. 지난 날은 고를 수 없어요.
+      </p>
+    </Sheet>
+  );
+}
+
+function MinSheet({ value, onClose, onApply }: { value: number | null; onClose: () => void; onApply: (v: number | null) => void }) {
+  const [v, setV] = useState<number | null>(value);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="최소 인원"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            취소
+          </Button>
+          <Button block onClick={() => onApply(v)}>
+            적용
+          </Button>
+        </div>
+      }
+    >
+      <div role="radiogroup" aria-label="최소 인원" className="flex flex-col">
+        {MIN_OPTIONS.map((o) => (
+          <label key={o.label} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-line last:border-0">
+            <input type="radio" name="min" className="peer sr-only" checked={v === o.v} onChange={() => setV(o.v)} />
+            <span aria-hidden className="flex size-[22px] shrink-0 items-center justify-center rounded-full shadow-[inset_0_0_0_1.5px_var(--color-gray-strong)] peer-checked:shadow-[inset_0_0_0_6px_var(--color-navy)] peer-focus-visible:outline-2 peer-focus-visible:outline-navy" />
+            <span>
+              <span className="block text-body font-bold">{o.label}</span>
+              {o.desc && <span className="block text-caption font-normal text-sub">{o.desc}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
+      <p className="pt-3 text-caption font-normal leading-normal text-sub">아직 인원이 정해지지 않았으니 &quot;전원&quot;은 들어온 사람 모두예요. 숫자를 고르면 그 인원 이상인 날을 모임방 캘린더에 연한 색으로 보여줘요.</p>
+    </Sheet>
+  );
+}
