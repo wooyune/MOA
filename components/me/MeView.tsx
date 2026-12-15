@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
@@ -20,6 +20,7 @@ import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
 import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
 import { askPush } from "@/lib/push";
+import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, today } from "@/lib/time";
@@ -320,6 +321,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             danger: true,
             onClick: async () => {
               try {
+                if (session.profile) await removeMyPhotos(session.profile.id).catch(() => {});
                 await rpc("withdraw");
                 await signOut().catch(() => {});
                 router.replace("/login");
@@ -381,9 +383,32 @@ function ProfileSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const pickPhoto = async (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast("사진 파일만 올릴 수 있어요");
+      return;
+    }
+    setPhotoBusy(true);
+    try {
+      await uploadPhoto(p.id, file);
+      await session.refresh();
+      toast("사진을 바꿨어요");
+    } catch {
+      toast("사진을 올리지 못했어요. 다른 사진으로 다시 시도해주세요.");
+    }
+    setPhotoBusy(false);
+  };
+
   const resetPhoto = async () => {
+    setPhotoBusy(true);
     await sb().from("profiles").update({ avatar_url: null }).eq("id", p.id);
+    await removeMyPhotos(p.id).catch(() => {});
     await session.refresh();
+    setPhotoBusy(false);
     toast("기본 이미지로 바꿨어요");
   };
 
@@ -400,12 +425,26 @@ function ProfileSheet({ onClose }: { onClose: () => void }) {
     >
       <div className="flex items-center gap-3 pb-5">
         <Avatar profile={p} size={64} />
-        {p.avatar_url && (
-          <Button size="sm" variant="ghost" onClick={resetPhoto}>
-            기본 이미지
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="soft" loading={photoBusy} onClick={() => fileRef.current?.click()}>
+            사진 바꾸기
           </Button>
-        )}
-        <p className="flex-1 text-caption font-normal text-sub">사진은 카카오 프로필 사진을 써요.</p>
+          {p.avatar_url && (
+            <Button size="sm" variant="ghost" disabled={photoBusy} onClick={resetPhoto}>
+              기본 이미지
+            </Button>
+          )}
+        </div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            void pickPhoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
       </div>
       <NicknameFields form={form} profile={p} />
       <p className="pt-3 text-caption font-normal leading-normal text-sub">태그를 바꾸면 예전 {fullName(p)}로는 더 이상 찾을 수 없어요.</p>
