@@ -35,41 +35,25 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `next/font/google`은 쓰지 않고 시스템 폰트 스택(Pretendard 우선)을 씁니다.
 - 새 API를 쓸 땐 `node_modules/next/dist/docs/`의 문서를 먼저 확인합니다.
 
-## 5. 현재 코드 상태
+## 5. 현재 코드 상태 (작업 브랜치 `claude/compassionate-davinci-65jktr`)
 
-C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트)가 들어가 있습니다. 나머지 화면은 아직 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
+**완료**
+- Supabase: `supabase/migrations/0001~0004` 실DB에 적용됨. 다른 사람에게 영향 주는 동작은 전부 SECURITY DEFINER RPC(`0002_functions.sql`)이고 알림도 그 안에서 넣음. pg_cron `run_jobs()` 5분마다.
+- 클라이언트: `lib/supabase/{env,client,server}.ts`(`sb()`, `rpc()`), `proxy.ts`(비로그인 → /login?next=), `app/auth/callback`.
+- `lib/`: time.ts(날짜 문자열·30분 칸), schedule.ts(반복 일정·루틴·SlotMap), room.ts(computeRoom: 날짜 상태·후보), session.tsx(useSession), data.ts(내 일정 CRUD), rooms.ts, friends.ts, auth.ts, nickname.ts, useMedia.ts.
+- 공통: Sheet, Avatar, TopBar, SessionGate(온보딩 미완료 시 가입 화면으로), MonthCalendar, MiniCalendar, TimeRangePicker, Timetable, BottomSheet, CalendarLayout, WeekView, EventEditor.
+- 화면: A-01~A-04, H-01/H-02(브라우저 확인), R-01(코드만, 미확인).
 
-```
-app/
-  layout.tsx                 html/body, lang="ko"
-  globals.css                디자인 토큰(@theme: 색, 모서리, 글자), Pretendard
-  (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀 + ToastProvider (PC는 가운데 카드)
-  (auth)/login               A-01 (화면 완료, Supabase 연결은 lib/auth.ts의 TODO)
-  (auth)/signup/terms        A-02
-  (auth)/signup/nickname     A-03
-  (auth)/signup/routine      A-04
-  (main)/layout.tsx          ToastProvider + Header + main + BottomTab + InstallGuide
-  (main)/page.tsx            H-01 홈 (H-02는 바텀시트 컴포넌트)
-  (main)/rooms               R-01
-  (main)/rooms/new           R-02
-  (main)/rooms/[id]          R-03 ~ R-05 (방 상태에 따라 분기 예정)
-  (main)/friends             F-01 친구 목록
-  (main)/friends/[id]        F-01 친구 시간표
-  (main)/me                  M-01
-  (main)/notifications       N-01
-components/
-  layout/   Header, NavMenu, BottomTab, InstallGuide
-  auth/     KakaoLoginButton, LoginErrorToast, InviteCard, InAppBrowserBanner, RoomUnavailable
-  calendar/ BottomSheet (완료), MonthCalendar, Timetable, CalendarLayout (빈 껍데기)
-  room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
-  common/   Button, Modal, Toast, TextField, Checkbox, Switch, Chip, Badge,
-            AvatarStack, MoreMenu, Fab, EmptyState, Skeleton, Icon, Logo, PagePlaceholder
-lib/nav.ts    하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
-lib/icons.ts  아이콘 모양 (꽉 찬 둥근 스타일)
-lib/auth.ts   카카오 로그인 시작 (Supabase 연결 전 자리)
-```
+**남은 일 (이 순서로)**
+1. R-02 `app/(main)/rooms/new` — 이름·게임·플레이 시간·날짜 범위(기본 2개월, 최대 내년 같은 달 말)·최소 인원 → `rpc('create_room', {p_name,p_game,p_playtime,p_start,p_end,p_min})` → 친구 초대 시트(`invite_friends`) + 초대 링크 복사(`inviteUrl`) → `/rooms/[id]`.
+2. R-03~R-05 `app/(main)/rooms/[id]` — `roomPhase()`로 분기. 입력(첫 진입 시 `prefillRows`로 미리 채움, 가능한 시간 추가, 내 일정 수정, [이대로 등록]=`submit_availability`), 현황(`computeRoom` 색 캘린더·후보·`confirm_room`), 확정(`request_change`/`resolve_change`/`cancel_confirm`), ⋯ 메뉴(`leave_room`,`transfer_host`,`kick_member`,`delete_room`,`keep_room`). 초대 링크 진입 `/invite/[code]`는 완료.
+3. N-01 알림창(알림 type은 `0002_functions.sql`의 notify 호출 참고), F-01 친구(`send_friend_request`,`respond_friend`,`block_user`,`friend_calendar`), M-01 내 정보(`set_profile`, 루틴, 공개 범위, 알림 설정, `withdraw`).
+4. 웹 푸시(선택): `public/sw.js`, `app/api/push/route.ts`(web-push 설치됨).
+5. `npm run build`·`npm run lint`, 배포 안내(Vercel 환경변수, Supabase 카카오 provider·Redirect URL).
 
-빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
+**테스트**
+- `.env.local`에 `NEXT_PUBLIC_TEST_LOGIN=1`이면 로그인 화면에 이메일 로그인이 보임(테스트 계정은 Supabase에 있음).
+- 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
 
 ## 6. 반응형 규칙
 

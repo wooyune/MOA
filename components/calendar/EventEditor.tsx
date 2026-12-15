@@ -1,0 +1,283 @@
+"use client";
+
+import { useState } from "react";
+import Badge from "@/components/common/Badge";
+import Button from "@/components/common/Button";
+import Icon from "@/components/common/Icon";
+import Modal from "@/components/common/Modal";
+import Sheet from "@/components/common/Sheet";
+import TextField from "@/components/common/TextField";
+import { useToast } from "@/components/common/Toast";
+import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
+import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
+import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+import MiniCalendar from "./MiniCalendar";
+import TimeRangePicker from "./TimeRangePicker";
+
+export type EditorTarget =
+  | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string }
+  | { mode: "edit"; event: EventRow; occurrence: DateStr };
+
+const QUICK = [
+  { label: "30분", duration: 30 },
+  { label: "1시간", duration: 60 },
+  { label: "2시간", duration: 120 },
+  { label: "3시간", duration: 180 },
+];
+
+/**
+ * H-02 일정 편집 시트. 홈과 모임방에서 같이 씁니다.
+ * 반복 일정을 고치거나 지우면 "이 날만 / 이후 전부"를 고릅니다.
+ */
+export default function EventEditor({ target, onClose, onSaved }: { target: EditorTarget | null; onClose: () => void; onSaved: () => void }) {
+  if (!target) return null;
+  return <Editor key={target.mode === "edit" ? target.event.id + target.occurrence : `${target.date}-${target.start}`} target={target} onClose={onClose} onSaved={onSaved} />;
+}
+
+function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const ev = target.mode === "edit" ? target.event : null;
+  const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
+  const [title, setTitle] = useState(ev?.title ?? "");
+  const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
+  const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
+  const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
+  const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
+  const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
+  const [showDate, setShowDate] = useState(false);
+  const [showUntil, setShowUntil] = useState(false);
+  const [titleErr, setTitleErr] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | null>(null);
+  const repeating = !!ev && isRepeating(ev);
+
+  const draft = (): EventDraft => ({
+    title: title.trim(),
+    date,
+    start_min: start,
+    end_min: end,
+    repeat_days: repeat && repeat.length ? repeat : null,
+    repeat_until: repeat && repeat.length ? until : null,
+    scope_room_id: scopeRoom ?? null,
+  });
+
+  const run = async (fn: () => Promise<void>, msg: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(msg);
+      onSaved();
+      onClose();
+    } catch (e) {
+      toast(errorText(e));
+      setBusy(false);
+    }
+  };
+
+  const save = (scope: "all" | "this" | "after" = "all") =>
+    run(async () => {
+      if (target.mode === "new") await createEvent(draft());
+      else await updateEvent(target.event, target.occurrence, draft(), scope);
+    }, "일정을 저장했어요");
+
+  const remove = (scope: "all" | "this" | "after") =>
+    run(async () => {
+      if (target.mode === "edit") await deleteEvent(target.event, target.occurrence, scope);
+    }, "일정을 삭제했어요");
+
+  const onSave = () => {
+    if (!title.trim()) {
+      setTitleErr(true);
+      return;
+    }
+    if (repeating) setAsk("save");
+    else save();
+  };
+
+  return (
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title={target.mode === "new" ? "일정 추가" : "일정 수정"}
+        aside={scopeRoom ? <Badge tone="todo">이 모임에만 적용</Badge> : repeating ? <Badge tone="talking">반복 일정</Badge> : undefined}
+        footer={
+          <div className="flex gap-2">
+            {ev && (
+              <button
+                type="button"
+                aria-label="삭제"
+                onClick={() => setAsk(repeating ? "delete" : "deleteOne")}
+                className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-fill text-danger-text"
+              >
+                <Icon name="trash" size={20} />
+              </button>
+            )}
+            <Button variant="ghost" block onClick={onClose}>
+              취소
+            </Button>
+            <Button block loading={busy} onClick={onSave} className={!title.trim() ? "opacity-60" : ""}>
+              저장
+            </Button>
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-5 pt-1">
+          <div>
+            <TextField
+              label="제목"
+              autoFocus={target.mode === "new"}
+              value={title}
+              maxLength={20}
+              showCount
+              placeholder="예: 학원, 저녁 약속"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setTitleErr(false);
+              }}
+              error={titleErr ? "제목을 넣어 주세요" : undefined}
+            />
+            <p className="mt-1 text-caption font-normal text-sub">
+              {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-semibold">날짜</span>
+            <button
+              type="button"
+              onClick={() => setShowDate((v) => !v)}
+              aria-expanded={showDate}
+              className="flex h-[52px] items-center justify-between rounded-lg bg-surface px-4 text-base shadow-[inset_0_0_0_1.5px_var(--color-border)]"
+            >
+              {dateLabel(date)}
+              <Icon name="down" size={18} className="text-sub" />
+            </button>
+            {showDate && (
+              <div className="rounded-xl bg-cream p-3">
+                <MiniCalendar
+                  value={date}
+                  onChange={(d) => {
+                    setDate(d);
+                    setShowDate(false);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-semibold">시간</span>
+            <TimeRangePicker
+              start={start}
+              end={end}
+              quick={QUICK}
+              onChange={(s, e) => {
+                setStart(s);
+                setEnd(e);
+              }}
+            />
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <span className="text-[13px] font-semibold">반복</span>
+            <div className="flex gap-1.5">
+              {[
+                { label: "안 함", on: !repeat },
+                { label: "요일마다", on: !!repeat },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  aria-pressed={o.on}
+                  onClick={() => setRepeat(o.label === "안 함" ? null : repeat ?? [weekday(date)])}
+                  className={`h-9 rounded-full px-3.5 text-[13px] font-semibold ${o.on ? "bg-navy text-white" : "bg-fill"}`}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {repeat && (
+              <>
+                <div className="flex justify-between gap-1">
+                  {[1, 2, 3, 4, 5, 6, 0].map((d) => {
+                    const on = repeat.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        aria-pressed={on}
+                        onClick={() => setRepeat(on ? repeat.filter((x) => x !== d) : ordered([...repeat, d]))}
+                        className={`flex size-10 items-center justify-center rounded-full text-sm font-bold ${on ? "bg-navy text-white" : "bg-fill"}`}
+                      >
+                        {WEEKDAYS[d]}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUntil((v) => !v)}
+                  className="flex h-11 items-center justify-between rounded-lg bg-surface px-4 text-sm shadow-[inset_0_0_0_1.5px_var(--color-border)]"
+                >
+                  <span className="text-sub">종료일</span>
+                  <span className="font-semibold">{until ? dateLabel(until) : "계속 반복"}</span>
+                </button>
+                {showUntil && (
+                  <div className="rounded-xl bg-cream p-3">
+                    <MiniCalendar
+                      value={until}
+                      min={date}
+                      onChange={(d) => {
+                        setUntil(d);
+                        setShowUntil(false);
+                      }}
+                    />
+                    {until && (
+                      <button type="button" onClick={() => setUntil(null)} className="mt-1 h-9 w-full text-[13px] font-semibold text-sub">
+                        종료일 없이 계속 반복
+                      </button>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </Sheet>
+
+      <Modal
+        open={ask === "save"}
+        title="반복 일정을 바꿀까요?"
+        actions={[
+          { label: "이 날만", onClick: () => save("this") },
+          { label: "이후 전부", onClick: () => save("after") },
+        ]}
+        onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={ask === "delete"}
+        title="반복 일정을 삭제할까요?"
+        description="참여한 모임방에서도 빠져요."
+        actions={[
+          { label: "이 날만 삭제", soft: true, onClick: () => remove("this") },
+          { label: "이후 전부 삭제", danger: true, onClick: () => remove("after") },
+        ]}
+        onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={ask === "deleteOne"}
+        title="일정을 삭제할까요?"
+        description={
+          <>
+            <b className="text-ink">{ev?.title}</b> · {rangeLabel(start, end)}
+            <br />
+            참여한 모임방에서도 빠져요.
+          </>
+        }
+        actions={[{ label: "삭제", danger: true, onClick: () => remove("all") }]}
+        onClose={() => setAsk(null)}
+      />
+    </>
+  );
+}

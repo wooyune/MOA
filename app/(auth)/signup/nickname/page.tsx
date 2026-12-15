@@ -1,11 +1,6 @@
-import PagePlaceholder from "@/components/common/PagePlaceholder";
+import NicknameStep from "@/components/signup/NicknameStep";
 
+// A-03 닉네임 설정
 export default function Page() {
-  return (
-    <PagePlaceholder
-      screenId="A-03"
-      title="닉네임 설정"
-      notes={[]}
-    />
-  );
+  return <NicknameStep />;
 }

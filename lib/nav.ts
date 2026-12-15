@@ -8,5 +8,16 @@ export const NAV_ITEMS: readonly { href: "/" | "/rooms" | "/friends"; label: str
 ];
 
 export function isActive(pathname: string, href: string) {
+  if (isDetail(pathname) && (pathname.startsWith("/me") || pathname.startsWith("/notifications"))) return false;
   return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
+
+/** 상세 화면: 모바일에서 헤더·하단 탭을 숨기고 자기 위쪽 바를 씀 */
+export function isDetail(pathname: string) {
+  return (
+    /^\/rooms\/.+/.test(pathname) ||
+    /^\/friends\/.+/.test(pathname) ||
+    pathname.startsWith("/me") ||
+    pathname.startsWith("/notifications")
+  );
 }
