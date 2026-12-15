@@ -37,7 +37,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 ## 5. 현재 코드 상태
 
-C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트)가 들어가 있습니다. 나머지 화면은 아직 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
+C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트, 월 캘린더·시간표·반응형 틀)가 들어가 있습니다. 캘린더·시간표는 아직 어떤 화면에도 붙지 않았고, H-01부터 붙입니다. 나머지 화면은 아직 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
 
 ```
 app/
@@ -60,13 +60,15 @@ app/
 components/
   layout/   Header, NavMenu, BottomTab, InstallGuide
   auth/     KakaoLoginButton, LoginErrorToast, InviteCard, InAppBrowserBanner, RoomUnavailable
-  calendar/ BottomSheet (완료), MonthCalendar, Timetable, CalendarLayout (빈 껍데기)
+  calendar/ BottomSheet, MonthCalendar, Timetable, CalendarLayout (완료, 데이터는 props로 받음)
   room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
   common/   Button, Modal, Toast, TextField, Checkbox, Switch, Chip, Badge,
             AvatarStack, MoreMenu, Fab, EmptyState, Skeleton, Icon, Logo, PagePlaceholder
 lib/nav.ts    하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
 lib/icons.ts  아이콘 모양 (꽉 찬 둥근 스타일)
 lib/auth.ts   카카오 로그인 시작 (Supabase 연결 전 자리)
+lib/time.ts   날짜 키(YYYY-MM-DD)·분 단위 시간, 달력 주 목록, 자정 넘는 일정 나누기(segmentsForDay)
+lib/useMediaQuery.ts  PC(768px 이상) 판별. CalendarLayout이 모바일/PC 틀을 고를 때 씀
 ```
 
 빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
