@@ -13,7 +13,14 @@ export function useToast() {
 }
 
 /** C-01 토스트. 진한 남색 바탕, 3초 뒤 사라짐. 하단 탭 위(모바일) / 화면 아래 가운데(PC) */
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({
+  children,
+  bottomClassName = "bottom-[76px] md:bottom-6",
+}: {
+  children: ReactNode;
+  /** 토스트 높이. 기본은 하단 탭 위. 하단 탭이 없는 로그인·가입 화면은 큰 버튼 위로 올립니다. */
+  bottomClassName?: string;
+}) {
   const [item, setItem] = useState<ToastItem | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const seq = useRef(0);
@@ -28,7 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-3.5 bottom-[76px] z-40 flex justify-center md:bottom-6">
+      <div aria-live="polite" className={`pointer-events-none fixed inset-x-3.5 z-40 flex justify-center ${bottomClassName}`}>
         {item && (
           <div
             key={item.id}

@@ -68,6 +68,9 @@ body {
   background: var(--color-cream);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  /* 한글이 낱자 단위로 끊기지 않게 단어 단위로 줄바꿈 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* 바텀시트를 전체로 펼치면 하단 탭을 숨깁니다 (BottomSheet가 body에 data-sheet="full"을 붙임) */
