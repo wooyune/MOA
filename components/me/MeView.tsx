@@ -14,7 +14,7 @@ import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameFor
 import RoutineEditor, { useRoutineState, WeekBars } from "@/components/signup/RoutineEditor";
 import TermsViewer from "@/components/signup/TermsViewer";
 import { myAvailMap, saveMyAvail } from "@/components/room/useRoomData";
-import { signOut } from "@/lib/auth";
+import { formatPhone, signOut } from "@/lib/auth";
 import { fullName } from "@/lib/friends";
 import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
@@ -138,7 +138,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             {profile?.nickname}
             <span className="font-normal text-sub">#{profile?.tag}</span>
           </p>
-          <p className="text-caption font-normal text-sub">{user?.app_metadata?.provider === "kakao" ? "카카오로 로그인했어요" : `${user?.email ?? ""}로 로그인했어요`}</p>
+          <p className="text-caption font-normal text-sub">{user?.email?.endsWith("@phone.moa.test") ? `${formatPhone(user.email.split("@")[0])}로 로그인했어요` : `${user?.email ?? ""}로 로그인했어요`}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={() => setSheet("profile")}>
           수정

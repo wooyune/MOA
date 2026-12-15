@@ -3,7 +3,6 @@ import Logo from "@/components/common/Logo";
 import LoginView from "@/components/auth/LoginView";
 import LoginErrorToast from "@/components/auth/LoginErrorToast";
 import InAppBrowserBanner from "@/components/auth/InAppBrowserBanner";
-import KakaoLoginButton from "@/components/auth/KakaoLoginButton";
 
 // A-01 로그인. 모바일은 버튼이 화면 아래, PC(md 이상)는 가운데 흰 카드 안.
 // 초대 링크로 왔을 때(next=/invite/…)는 버튼 위에 초대 카드가 뜹니다.
@@ -24,7 +23,7 @@ export default function Page() {
         </p>
       </section>
       <div className="mt-8">
-        <Suspense fallback={<KakaoLoginButton />}>
+        <Suspense fallback={null}>
           <LoginView />
         </Suspense>
       </div>

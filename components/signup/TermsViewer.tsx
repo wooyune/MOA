@@ -25,7 +25,7 @@ export default function TermsViewer({ title, source, summary, onClose, onAgree }
           {summary && (
             <div className="mb-4 overflow-hidden rounded-xl bg-surface text-[13px] shadow-[0_0_0_1px_var(--color-line)]">
               {[
-                ["받는 정보", "카카오 회원번호·닉네임·프로필 사진, 닉네임#태그, 일정·루틴·가능한 시간"],
+                ["받는 정보", "휴대폰 번호(로그인용), 비밀번호(암호화 저장), 닉네임#태그, 프로필 사진(올린 경우), 일정·루틴·가능한 시간"],
                 ["쓰는 곳", "모임 시간 맞추기, 개인 캘린더, 친구, 알림"],
                 ["보관 기간", "탈퇴하면 바로 지워요"],
               ].map(([k, v]) => (
