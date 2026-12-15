@@ -12,6 +12,10 @@ type Props = {
   onSnapChange?: (snap: SheetSnap) => void;
   /** 접힘 높이(px). 시간표가 2~3줄 보이게. 작은 폰(높이 740 미만)은 150 */
   collapsedHeight?: number;
+  /** 하단 탭이 있는 화면인지. 모임방 상세(R-03~R-05)처럼 탭을 숨긴 화면은 false */
+  tabBar?: boolean;
+  /** 시트 맨 아래 고정 자리 (모임방 상세의 주 버튼 등) */
+  footer?: ReactNode;
 };
 
 const HEADER = 56; // 헤더 높이
@@ -23,7 +27,7 @@ const TAB = 64; // 하단 탭 높이
  * - 끌기는 위쪽 손잡이로만. 시트 안(시간표 칸) 위에서 끌면 안쪽이 스크롤됨
  * - PC(md 이상)에서는 쓰지 않고 캘린더 옆에 나란히 둠 (CalendarLayout)
  */
-export default function BottomSheet({ children, header, snap: snapProp, onSnapChange, collapsedHeight }: Props) {
+export default function BottomSheet({ children, header, snap: snapProp, onSnapChange, collapsedHeight, tabBar = true, footer }: Props) {
   const [inner, setInner] = useState<SheetSnap>("collapsed");
   const snap = snapProp ?? inner;
   const [vh, setVh] = useState(844);
@@ -38,17 +42,18 @@ export default function BottomSheet({ children, header, snap: snapProp, onSnapCh
   }, []);
 
   useEffect(() => {
-    if (snap === "full") document.body.dataset.sheet = "full";
+    if (snap === "full" && tabBar) document.body.dataset.sheet = "full";
     else delete document.body.dataset.sheet;
     return () => {
       delete document.body.dataset.sheet;
     };
-  }, [snap]);
+  }, [snap, tabBar]);
 
   const small = vh < 740;
+  const tab = tabBar ? TAB : 0;
   const heights: Record<SheetSnap, number> = {
     collapsed: collapsedHeight ?? (small ? 150 : 176),
-    middle: Math.round((vh - TAB) * 0.56),
+    middle: Math.round((vh - tab) * 0.56),
     full: vh - HEADER,
   };
   const setSnap = (s: SheetSnap) => {
@@ -57,7 +62,7 @@ export default function BottomSheet({ children, header, snap: snapProp, onSnapCh
   };
 
   const height = drag ?? heights[snap];
-  const bottom = snap === "full" && drag === null ? 0 : TAB;
+  const bottom = snap === "full" && drag === null ? 0 : tab;
 
   const onPointerDown = (e: React.PointerEvent) => {
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -102,7 +107,9 @@ export default function BottomSheet({ children, header, snap: snapProp, onSnapCh
         <span className="h-[5px] w-11 rounded-full bg-border" />
       </button>
       {header && <div className="shrink-0 px-[18px] pb-3">{header}</div>}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-[18px] pb-4">{children}</div>
+      {/* 안쪽은 Timetable처럼 스스로 스크롤하는 것을 넣어도 되고, 길면 이 칸이 스크롤됨 */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-[18px] pb-4">{children}</div>
+      {footer && <div className={`shrink-0 border-t border-line px-4 pt-3 ${tabBar ? "pb-3" : "pb-[calc(12px+env(safe-area-inset-bottom))]"}`}>{footer}</div>}
     </section>
   );
 }

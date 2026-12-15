@@ -16,7 +16,9 @@ type Props = {
   open: boolean;
   title: string;
   description?: ReactNode;
-  /** 버튼 2개: [취소] + 동작 이름 버튼. 버튼 3개: 선택지 2개 + 취소(세로로 쌓음) */
+  /** 설명 아래 자유 내용 (색 설명 목록, 모임 카드 등) */
+  children?: ReactNode;
+  /** 버튼 0개: 안내성 팝업, cancelLabel 버튼 하나([확인]·[닫기]). 버튼 2개: [취소] + 동작 이름 버튼. 버튼 3개: 선택지 2개 + 취소(세로로 쌓음) */
   actions: Action[];
   cancelLabel?: string;
   onClose: () => void;
@@ -26,7 +28,7 @@ type Props = {
  * C-01 확인 팝업.
  * 규칙: 버튼은 [취소]와 동작 이름 버튼([삭제] [나가기] [확정] …). 위험한 동작은 빨간색.
  */
-export default function Modal({ open, title, description, actions, cancelLabel = "취소", onClose }: Props) {
+export default function Modal({ open, title, description, children, actions, cancelLabel = "취소", onClose }: Props) {
   const titleId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -39,6 +41,7 @@ export default function Modal({ open, title, description, actions, cancelLabel =
 
   if (!open) return null;
   const stacked = actions.length > 1;
+  const infoOnly = actions.length === 0;
 
   return (
     <div
@@ -58,7 +61,12 @@ export default function Modal({ open, title, description, actions, cancelLabel =
           {title}
         </h2>
         {description && <div className="mt-2 text-[13px] leading-normal text-sub">{description}</div>}
-        {stacked ? (
+        {children && <div className="mt-3">{children}</div>}
+        {infoOnly ? (
+          <Button variant="ghost" block className="mt-4" onClick={onClose}>
+            {cancelLabel}
+          </Button>
+        ) : stacked ? (
           <div className="mt-4 flex flex-col gap-2">
             {actions.map((a, i) => (
               <Button key={a.label} size="lg" block variant={a.danger ? "danger" : a.soft || i > 0 ? "soft" : "primary"} onClick={a.onClick}>
