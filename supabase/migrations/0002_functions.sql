@@ -46,7 +46,7 @@ returns uuid language plpgsql security definer set search_path = public as $$
 declare
   rid uuid;
   today date := kst_today();
-  max_end date := (date_trunc('month', today) + interval '2 year' - interval '1 day')::date;
+  max_end date := (date_trunc('month', today) + interval '13 months' - interval '1 day')::date;
 begin
   if auth.uid() is null then raise exception 'not authenticated'; end if;
   if p_start < today then raise exception '지난 날은 고를 수 없어요'; end if;
