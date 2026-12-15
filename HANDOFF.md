@@ -41,8 +41,8 @@ C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트)가 들어가 있
 app/
   layout.tsx                 html/body, lang="ko"
   globals.css                디자인 토큰(@theme: 색, 모서리, 글자), Pretendard
-  (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀
-  (auth)/login               A-01
+  (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀 + ToastProvider (PC는 가운데 카드)
+  (auth)/login               A-01 (화면 완료, Supabase 연결은 lib/auth.ts의 TODO)
   (auth)/signup/terms        A-02
   (auth)/signup/nickname     A-03
   (auth)/signup/routine      A-04
@@ -57,12 +57,14 @@ app/
   (main)/notifications       N-01
 components/
   layout/   Header, NavMenu, BottomTab, InstallGuide
+  auth/     KakaoLoginButton, LoginErrorToast, InviteCard, InAppBrowserBanner, RoomUnavailable
   calendar/ BottomSheet (완료), MonthCalendar, Timetable, CalendarLayout (빈 껍데기)
   room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
   common/   Button, Modal, Toast, TextField, Checkbox, Switch, Chip, Badge,
             AvatarStack, MoreMenu, Fab, EmptyState, Skeleton, Icon, Logo, PagePlaceholder
 lib/nav.ts    하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
 lib/icons.ts  아이콘 모양 (꽉 찬 둥근 스타일)
+lib/auth.ts   카카오 로그인 시작 (Supabase 연결 전 자리)
 ```
 
 빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
