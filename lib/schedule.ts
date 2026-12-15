@@ -82,7 +82,10 @@ export const ROUTINE_PRESETS: { key: string; label: string; desc: string; rule: 
   { key: "weekday", label: "평일 저녁", desc: "월~금 19:00 ~ 23:00", rule: { days: [1, 2, 3, 4, 5], start: 19 * 60, end: 23 * 60 } },
   { key: "weekend", label: "주말 오후", desc: "토·일 13:00 ~ 19:00", rule: { days: [0, 6], start: 13 * 60, end: 19 * 60 } },
   { key: "night", label: "매일 밤", desc: "매일 21:00 ~ 01:00", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 21 * 60, end: 25 * 60 } },
+  { key: "allday", label: "하루 종일", desc: "언제든 괜찮아요 (매일 00:00 ~ 24:00)", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 0, end: 24 * 60 } },
 ];
+/** 다른 프리셋과 같이 고를 수 없는 프리셋 (하루 종일은 나머지를 다 덮음) */
+export const EXCLUSIVE_PRESET = "allday";
 
 /** 요일별 하나의 시간대로 합칩니다. 같은 요일이 겹치면 더 넓은 시간으로 */
 export function routineByDay(rules: Routine): (null | { start: number; end: number })[] {
