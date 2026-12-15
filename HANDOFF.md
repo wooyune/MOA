@@ -1,10 +1,10 @@
 # MOA 개발 핸드오프
 
-Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. 작업 전에 이 문서, `AGENTS.md`, `docs/`의 두 문서를 먼저 읽어주세요.
+Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. 작업 전에 이 문서, `AGENTS.md`, `docs/`의 세 문서를 먼저 읽어주세요.
 
 ## 1. 서비스 한 줄 요약
 
-친구들과 모임 날짜·시간을 맞추는 반응형 웹 서비스입니다. 각자 가능한 시간을 칠하면, 모임방에서 모두가 되는 날과 시간을 추천하고 방장이 확정합니다.
+친구들과 모임 날짜·시간을 맞추는 반응형 웹 서비스입니다. 각자 가능한 시간을 넣으면, 모임방에서 모두가 되는 날과 시간을 추천하고 방장이 확정합니다.
 
 ## 2. 기준 문서
 
@@ -12,8 +12,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 |---|---|---|
 | 기획서 (최종) | `docs/기획서.md` | https://claude.ai/artifact/JdLujiHX6ka36kqwfRjT9q |
 | 화면별 기능 정의서 | `docs/기능정의서.md` | https://claude.ai/artifact/4fJ9yyjTbaBdXZwdSsH9GA |
+| 디자인 시스템 (C-01) | `docs/디자인시스템.md` | https://claude.ai/artifact/FXyaFQoWbDbVxo2hAz4ycM |
 
-두 문서가 다르면 **기획서가 기준**입니다. 화면은 기능 정의서의 화면 ID(C-01, A-01 …) 단위로 하나씩 만듭니다.
+기획서와 기능 정의서가 다르면 **기획서가 기준**입니다. 색·글자·모서리·아이콘·공통 컴포넌트는 **디자인 시스템 문서를 따릅니다.** 화면은 기능 정의서의 화면 ID(C-01, A-01 …) 단위로 하나씩 만듭니다.
 
 ## 3. 기술 스택과 제약
 
@@ -34,18 +35,18 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 ## 5. 현재 코드 상태
 
-뼈대만 있습니다. 모든 화면은 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
+C-01 공통 UI(토큰, 헤더, 하단 탭, 공통 컴포넌트)가 들어가 있습니다. 나머지 화면은 아직 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
 
 ```
 app/
   layout.tsx                 html/body, lang="ko"
-  globals.css                색 변수(--accent #4f46e5, --muted), 폰트
+  globals.css                디자인 토큰(@theme: 색, 모서리, 글자), Pretendard
   (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀
   (auth)/login               A-01
   (auth)/signup/terms        A-02
   (auth)/signup/nickname     A-03
   (auth)/signup/routine      A-04
-  (main)/layout.tsx          Header + main + BottomTab
+  (main)/layout.tsx          ToastProvider + Header + main + BottomTab + InstallGuide
   (main)/page.tsx            H-01 홈 (H-02는 바텀시트 컴포넌트)
   (main)/rooms               R-01
   (main)/rooms/new           R-02
@@ -55,11 +56,13 @@ app/
   (main)/me                  M-01
   (main)/notifications       N-01
 components/
-  layout/   Header(서버), NavMenu(클라이언트), BottomTab(클라이언트)
-  calendar/ MonthCalendar, Timetable, BottomSheet, CalendarLayout (빈 껍데기)
+  layout/   Header, NavMenu, BottomTab, InstallGuide
+  calendar/ BottomSheet (완료), MonthCalendar, Timetable, CalendarLayout (빈 껍데기)
   room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
-  common/   PagePlaceholder, Button, Modal, Toast (PagePlaceholder 외 빈 껍데기)
-lib/nav.ts  하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
+  common/   Button, Modal, Toast, TextField, Checkbox, Switch, Chip, Badge,
+            AvatarStack, MoreMenu, Fab, EmptyState, Skeleton, Icon, Logo, PagePlaceholder
+lib/nav.ts    하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
+lib/icons.ts  아이콘 모양 (꽉 찬 둥근 스타일)
 ```
 
 빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
@@ -74,8 +77,8 @@ lib/nav.ts  하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActi
 
 **바텀시트 (H-02, R-03)**
 - 높이 3단: 접힘(2~3줄 보임) / 중간 / 전체. 전체일 때 하단 탭을 가림
-- 드래그는 손잡이로만. 시간표 칸 위의 제스처는 칠하기 전용
-- 칠하기 모드 토글: R-03은 켜진 상태로 시작. 홈에서는 0.5초 길게 눌러야 선택 시작, 그냥 드래그는 스크롤
+- 드래그는 손잡이로만. 시간표 칸 위에서 끌면 스크롤
+- 칠하기 모드는 없앰. R-03은 [+ 가능한 시간] 또는 빈 칸 누르기 → "가능한 시간 추가" 입력창(시작~끝, 빠른 선택, 여러 날 한 번에). 모임방에는 [내 일정 수정]도 있음(내 캘린더에서 들어온 "불가능" 일정 고치기). 홈은 "가능한 시간"이 아니라 [+ 일정 추가](H-02, 개인 일정)이고, 0.5초 길게 눌러 끌면 여러 칸 선택, 그냥 드래그는 스크롤
 - 종일 불가능: 길게 누르기 또는 버튼, 되돌리기 토스트 제공
 - 루틴 프리셋과 "루틴대로 등록". 루틴을 바꾸면 "이미 기입한 방 N개에도 적용할까요?"
 
