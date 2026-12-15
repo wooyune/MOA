@@ -35,6 +35,7 @@
   --color-danger-text: #c92a2a; /* 위험 글자, 일요일 */
   --color-keep: #f76707;        /* 2주 유지 (점으로만) */
   --color-keep-light: #fff0e6;  /* 2주 유지 배지 바탕 */
+  --color-kakao: #fee500;       /* 카카오 버튼 전부 (로그인, 카카오톡 공유) */
 
   /* 모서리 */
   --radius-xs: 6px;      /* 작은 배지 */
