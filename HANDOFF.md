@@ -1,0 +1,114 @@
+# MOA 개발 핸드오프
+
+Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. 작업 전에 이 문서, `AGENTS.md`, `docs/`의 두 문서를 먼저 읽어주세요.
+
+## 1. 서비스 한 줄 요약
+
+친구들과 모임 날짜·시간을 맞추는 반응형 웹 서비스입니다. 각자 가능한 시간을 칠하면, 모임방에서 모두가 되는 날과 시간을 추천하고 방장이 확정합니다.
+
+## 2. 기준 문서
+
+| 문서 | 파일 | 원본 |
+|---|---|---|
+| 기획서 (최종) | `docs/기획서.md` | https://claude.ai/artifact/JdLujiHX6ka36kqwfRjT9q |
+| 화면별 기능 정의서 | `docs/기능정의서.md` | https://claude.ai/artifact/4fJ9yyjTbaBdXZwdSsH9GA |
+
+두 문서가 다르면 **기획서가 기준**입니다. 화면은 기능 정의서의 화면 ID(C-01, A-01 …) 단위로 하나씩 만듭니다.
+
+## 3. 기술 스택과 제약
+
+- Next.js 16.5 (App Router), React 19.3, Tailwind CSS 4.3, TypeScript
+- Supabase (DB, 인증, 실시간), 카카오 로그인은 Supabase Auth의 Kakao provider
+- 카카오톡 공유는 Kakao JS SDK. 카카오 오픈채팅은 API가 없어서 방장이 링크를 직접 붙여넣는 방식
+- 배포는 Vercel
+- **유료 서버는 쓰지 않습니다.** 모든 서비스는 무료 플랜 안에서만 씁니다.
+
+## 4. Next 16 주의사항 (이미 겪은 것)
+
+- `next.config.ts`에 `cacheComponents: true`, `partialPrefetching: true`가 켜져 있습니다.
+- `params`는 Promise입니다. `generateStaticParams`가 없는 동적 라우트는 `params`를 읽는 부분을 자식 컴포넌트로 빼고 `<Suspense>`로 감쌉니다. (`app/(main)/rooms/[id]/page.tsx` 참고)
+- `usePathname` 같은 클라이언트 훅을 쓰는 컴포넌트도 `<Suspense>`로 감쌉니다. (Header의 NavMenu, (main) layout의 BottomTab)
+- `LayoutProps<'/경로'>`, `PageProps<'/경로'>` 전역 타입을 씁니다.
+- `next/font/google`은 쓰지 않고 시스템 폰트 스택(Pretendard 우선)을 씁니다.
+- 새 API를 쓸 땐 `node_modules/next/dist/docs/`의 문서를 먼저 확인합니다.
+
+## 5. 현재 코드 상태
+
+뼈대만 있습니다. 모든 화면은 `PagePlaceholder`로 화면 ID와 이름만 보여줍니다. `npm run build`와 `npm run lint`는 통과합니다.
+
+```
+app/
+  layout.tsx                 html/body, lang="ko"
+  globals.css                색 변수(--accent #4f46e5, --muted), 폰트
+  (auth)/layout.tsx          헤더·탭 없는 가운데 정렬 틀
+  (auth)/login               A-01
+  (auth)/signup/terms        A-02
+  (auth)/signup/nickname     A-03
+  (auth)/signup/routine      A-04
+  (main)/layout.tsx          Header + main + BottomTab
+  (main)/page.tsx            H-01 홈 (H-02는 바텀시트 컴포넌트)
+  (main)/rooms               R-01
+  (main)/rooms/new           R-02
+  (main)/rooms/[id]          R-03 ~ R-05 (방 상태에 따라 분기 예정)
+  (main)/friends             F-01 친구 목록
+  (main)/friends/[id]        F-01 친구 시간표
+  (main)/me                  M-01
+  (main)/notifications       N-01
+components/
+  layout/   Header(서버), NavMenu(클라이언트), BottomTab(클라이언트)
+  calendar/ MonthCalendar, Timetable, BottomSheet, CalendarLayout (빈 껍데기)
+  room/     RoomListItem, MemberList, CandidateList (빈 껍데기)
+  common/   PagePlaceholder, Button, Modal, Toast (PagePlaceholder 외 빈 껍데기)
+lib/nav.ts  하단 탭/헤더 메뉴 항목 (홈 · 모임방 · 친구), isActive()
+```
+
+빈 껍데기 컴포넌트는 맨 위 주석에 역할을 적어 두었습니다.
+
+## 6. 반응형 규칙
+
+- 기준은 Tailwind `md` (768px). **768px 이상은 태블릿 포함 PC 화면**입니다.
+- 모바일: 하단 탭(홈 · 모임방 · 친구) + 캘린더 아래 바텀시트
+- PC: 메뉴가 헤더 가운데로 올라가고 하단 탭은 숨김. 캘린더와 시간표를 나란히 보여주고 바텀시트는 쓰지 않음
+
+## 7. 꼭 지켜야 할 핵심 결정 (요약, 자세한 건 docs)
+
+**바텀시트 (H-02, R-03)**
+- 높이 3단: 접힘(2~3줄 보임) / 중간 / 전체. 전체일 때 하단 탭을 가림
+- 드래그는 손잡이로만. 시간표 칸 위의 제스처는 칠하기 전용
+- 칠하기 모드 토글: R-03은 켜진 상태로 시작. 홈에서는 0.5초 길게 눌러야 선택 시작, 그냥 드래그는 스크롤
+- 종일 불가능: 길게 누르기 또는 버튼, 되돌리기 토스트 제공
+- 루틴 프리셋과 "루틴대로 등록". 루틴을 바꾸면 "이미 기입한 방 N개에도 적용할까요?"
+
+**모임방**
+- 개설 설정: 날짜 범위 기본 2개월, [직접 설정]은 내년 같은 달까지. 최소 인원 기본값은 전원
+- 날짜 표시: 전원 가능 = 진한 강조색 / 1명만 안 됨 = 연한 색 + "-1" 배지(항상) / 최소 인원 이상 = 연한 색 + "4/6" / 미만 = 회색
+- 전원 등록 완료 시 모두에게 알림. 방장은 [후보 보고 확정하기], 멤버는 [후보 보기]
+- 추천 후보 최대 5개: 전원 가능을 가까운 날짜순, 하루에 하나(가장 이른 시작 시간). 모자라면 -1 후보로 채움. 최종 선택은 방장
+- 확정 후: 변경 요청 흐름, 오픈채팅 링크 칸, 카카오톡 공유, 30분 전 리마인더
+- 강퇴된 사람은 링크로도 재입장 불가, 스스로 나간 사람은 재입장 가능
+- 2주 유지 선택 후에는 다시 묻지 않고 주황색 표시만 유지
+- 끝난 모임은 "지난 모임"으로 이동 (읽기 전용, 사용자가 삭제 불가). 방장이 삭제했거나 버려진 방은 남기지 않음
+- 목록: 참여한 방이 없으면 빈 화면 문구, 정렬·필터 4종, 기본 정렬(최근 만든 순)일 때만 미기입 방을 맨 위로, 나머지 정렬에서는 색 강조만
+
+**친구 (F-01)**
+- 친구 시간표는 읽기 전용. 공개 범위: 비공개 / 일정 있음만(기본) / 제목까지 공개
+- 차단: 차단당한 사람은 나에게 친구 요청·방 초대를 못 하지만, 초대 링크로는 들어올 수 있음. 상대에게 알리지 않음
+
+**알림 (N-01)**
+- 종류별 알림 설정에서 끄면 푸시만 끊기고 알림창에는 남음
+
+## 8. 개발 진행 방식
+
+- 화면 ID 하나 = 작업 단위 하나. 브랜치 이름 예: `feat/H-01-home`
+- 커밋 메시지는 한국어로 짧게
+- 다음 단계 계획: Figma 모바일 와이어프레임 → 시안 → 화면별 개발 → Supabase 연결 → Vercel 배포·점검
+- 추천 개발 순서: C-01 공통 컴포넌트(Button, Modal, Toast, BottomSheet) → Timetable/MonthCalendar → H-01/H-02 → R-01~R-05 → A-01~A-04(Supabase 연결과 함께) → F-01 → M-01 → N-01
+
+## 9. 실행
+
+```bash
+npm install
+npm run dev    # http://localhost:3000
+npm run build
+npm run lint
+```
