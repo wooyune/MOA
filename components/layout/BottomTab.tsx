@@ -2,25 +2,47 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Icon from "@/components/common/Icon";
 import { NAV_ITEMS, isActive } from "@/lib/nav";
 
+type Props = {
+  /** 받은 친구 요청 수. 0이면 숨김 (TODO: Supabase 연결 후 실제 값) */
+  friendRequests?: number;
+};
+
 // C-01 하단 탭: 모바일에서만 보임(md 이상에서는 숨김).
-// TODO: 바텀시트를 전체로 펼치면 숨기기, 친구 탭에 받은 요청 개수 표시
-export default function BottomTab() {
+// 켜진 탭: 네이비 알약 + 라임 아이콘. 바텀시트를 전체로 펼치면 숨음(globals.css의 body[data-sheet=full]).
+export default function BottomTab({ friendRequests = 0 }: Props) {
   const pathname = usePathname();
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 flex h-16 border-t border-gray-100 bg-background md:hidden">
-      {NAV_ITEMS.map((item) => (
-        <Link
-          key={item.href}
-          href={item.href}
-          className={`flex flex-1 items-center justify-center text-sm ${
-            isActive(pathname, item.href) ? "font-semibold text-accent" : "text-muted"
-          }`}
-        >
-          {item.label}
-        </Link>
-      ))}
+    <nav
+      data-bottom-tab
+      aria-label="주 메뉴"
+      className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] transition-transform duration-200 md:hidden"
+    >
+      {NAV_ITEMS.map((item) => {
+        const on = isActive(pathname, item.href);
+        const badge = item.href === "/friends" && friendRequests > 0 ? friendRequests : 0;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={on ? "page" : undefined}
+            aria-label={badge ? `${item.label}, 받은 요청 ${badge}개` : undefined}
+            className={`flex h-16 flex-col items-center justify-center gap-[3px] text-[11px] ${on ? "font-bold text-navy" : "font-medium text-sub"}`}
+          >
+            <span className={`relative flex h-[30px] w-[52px] items-center justify-center rounded-full ${on ? "bg-navy text-lime" : ""}`}>
+              <Icon name={item.icon} size={22} />
+              {badge > 0 && (
+                <span className="absolute -top-0.5 right-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-[5px] text-[11px] font-extrabold text-white shadow-[0_0_0_2px_var(--color-surface)]">
+                  {badge}
+                </span>
+              )}
+            </span>
+            {item.label}
+          </Link>
+        );
+      })}
     </nav>
   );
 }
