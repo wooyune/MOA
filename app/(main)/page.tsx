@@ -1,11 +1,6 @@
-import PagePlaceholder from "@/components/common/PagePlaceholder";
+import HomeView from "@/components/home/HomeView";
 
+// H-01 홈 (H-02 일정 편집 시트는 HomeView 안에서 열림)
 export default function Page() {
-  return (
-    <PagePlaceholder
-      screenId="H-01"
-      title="홈 (내 캘린더)"
-      notes={["모바일: 캘린더 + 바텀시트(H-02)", "PC(768px 이상): 캘린더와 타임테이블 나란히"]}
-    />
-  );
+  return <HomeView />;
 }

@@ -1,0 +1,495 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Badge from "@/components/common/Badge";
+import Button from "@/components/common/Button";
+import Icon from "@/components/common/Icon";
+import Modal from "@/components/common/Modal";
+import Sheet from "@/components/common/Sheet";
+import Skeleton from "@/components/common/Skeleton";
+import { useToast } from "@/components/common/Toast";
+import CalendarLayout from "@/components/calendar/CalendarLayout";
+import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
+import MonthCalendar, { Dots } from "@/components/calendar/MonthCalendar";
+import Timetable, { type TBlock } from "@/components/calendar/Timetable";
+import WeekView from "@/components/calendar/WeekView";
+import type { SheetSnap } from "@/components/calendar/BottomSheet";
+import { deleteEvent, fetchDayOffs, fetchMyEvents, setDayOff } from "@/lib/data";
+import { routineSegments, segmentsOn, type EventRow, type Segment } from "@/lib/schedule";
+import { useSession } from "@/lib/session";
+import { useIsShort } from "@/lib/useMedia";
+import {
+  addDays,
+  addMonths,
+  dateLabel,
+  dday,
+  endLabel,
+  hhmm,
+  monthStart,
+  parseDate,
+  rangeLabel,
+  shortDate,
+  today,
+  weekStart,
+  type DateStr,
+} from "@/lib/time";
+
+/** H-01 홈: 큰 월 캘린더 + 다가오는 모임 + 그날 시간표 (모바일 바텀시트, PC 나란히) */
+export default function HomeView() {
+  const t = today();
+  const toast = useToast();
+  const short = useIsShort();
+  const { settings } = useSession();
+  const [month, setMonth] = useState(monthStart(t));
+  const [view, setView] = useState<"month" | "week">("month");
+  const [selected, setSelected] = useState<DateStr>(t);
+  const [snap, setSnap] = useState<SheetSnap>("collapsed");
+  const [events, setEvents] = useState<EventRow[] | null>(null);
+  const [dayOffs, setDayOffs] = useState<DateStr[]>([]);
+  const [failed, setFailed] = useState(false);
+  const [editor, setEditor] = useState<EditorTarget | null>(null);
+  const [meeting, setMeeting] = useState<Segment | null>(null);
+  const [legend, setLegend] = useState(false);
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [e, d] = await Promise.all([fetchMyEvents(), fetchDayOffs()]);
+      setEvents(e);
+      setDayOffs(d);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const id = setTimeout(load, 0);
+    window.addEventListener("online", load);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("online", load);
+    };
+  }, [load]);
+
+  const list = useMemo(() => events ?? [], [events]);
+  const minMonth = addMonths(monthStart(t), -12);
+  const maxMonth = addMonths(monthStart(t), 12);
+
+  const toggleDayOff = async (date: DateStr) => {
+    const on = !dayOffs.includes(date);
+    setDayOffs((d) => (on ? [...d, date] : d.filter((x) => x !== date)));
+    try {
+      await setDayOff(date, on);
+      const day = Number(date.slice(8));
+      toast(on ? `${day}일을 종일 불가능으로 바꿨어요` : `${day}일 종일 불가능을 풀었어요`, {
+        label: "되돌리기",
+        onClick: async () => {
+          setDayOffs((d) => (on ? d.filter((x) => x !== date) : [...d, date]));
+          await setDayOff(date, !on).catch(() => {});
+        },
+      });
+    } catch {
+      setDayOffs((d) => (on ? d.filter((x) => x !== date) : [...d, date]));
+      toast("저장하지 못했어요. 다시 시도해주세요.");
+    }
+  };
+
+  // 다가오는 확정 모임
+  const upcoming = useMemo(() => {
+    const out: { ev: EventRow; date: DateStr }[] = [];
+    for (const ev of list) {
+      if (ev.kind !== "meeting") continue;
+      const endAt = parseDate(ev.date);
+      endAt.setMinutes(ev.end_min);
+      if (endAt.getTime() > Date.now()) out.push({ ev, date: ev.date });
+    }
+    return out.sort((a, b) => a.date.localeCompare(b.date) || a.ev.start_min - b.ev.start_min);
+  }, [list]);
+
+  const segs = segmentsOn(list, selected);
+  const isOff = dayOffs.includes(selected);
+  const meetings = segs.filter((s) => s.event.kind === "meeting").length;
+  const mine = segs.length - meetings;
+  const summary = isOff
+    ? "하루 종일 불가능"
+    : [selected === t ? "오늘" : null, meetings ? `모임 ${meetings}개` : null, mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null].filter(Boolean).join(" · ") ||
+      (selected === t ? "오늘 · 일정 없음" : "일정 없음");
+
+  const toBlock = (s: Segment): TBlock => ({
+    key: `${s.event.id}-${s.occurrence}-${s.start}`,
+    start: s.start,
+    end: s.end,
+    tone: s.event.kind === "meeting" ? "meeting" : "mine",
+    title: s.event.title ?? "",
+    sub: `${hhmm(s.event.start_min)} ~ ${endLabel(s.event.end_min, { short: true })}`,
+    continued: s.continued,
+    onClick: () => (s.event.kind === "meeting" ? setMeeting(s) : setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence })),
+  });
+
+  const next = addDays(selected, 1);
+
+  const calendar = (
+    <div>
+      {view === "month" ? (
+        <MonthCalendar
+          month={month}
+          onMonthChange={(m) => {
+            setMonth(m);
+            setSelected(m === monthStart(t) ? t : m);
+          }}
+          minMonth={minMonth}
+          maxMonth={maxMonth}
+          selected={selected}
+          onSelect={(d) => {
+            setSelected(d);
+            if (d.slice(0, 7) !== month.slice(0, 7)) setMonth(monthStart(d));
+            if (snap === "collapsed") setSnap("middle");
+          }}
+          onLongPress={toggleDayOff}
+          onToday={() => {
+            setMonth(monthStart(t));
+            setSelected(t);
+          }}
+          titleAside={<LegendButton onClick={() => setLegend(true)} />}
+          controls={<ViewToggle view={view} onChange={setView} />}
+          look={(d) => {
+            if (!events) return { marks: <Skeleton className="mt-1 h-1.5 w-4" /> };
+            const off = dayOffs.includes(d);
+            const ss = segmentsOn(list, d);
+            const navy = ss.filter((s) => s.event.kind === "meeting").length;
+            return {
+              className: off ? "bg-fill text-gray-text" : d === t ? "bg-lime" : undefined,
+              marks: off ? <span className="text-[10px] font-bold">불가</span> : <Dots navy={navy} gray={ss.length - navy} />,
+              label: off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : undefined,
+            };
+          }}
+        />
+      ) : (
+        <WeekCalendar
+          selected={selected}
+          setSelected={setSelected}
+          events={list}
+          dayOffs={dayOffs}
+          onLegend={() => setLegend(true)}
+          toggle={<ViewToggle view={view} onChange={setView} />}
+        />
+      )}
+    </div>
+  );
+
+  const below = (
+    <section aria-label="다가오는 모임">
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-body font-bold">다가오는 모임</h2>
+        {upcoming.length > 0 && (
+          <Link href="/rooms" className="text-caption font-semibold text-sub">
+            {short && upcoming.length > 1 ? `외 ${upcoming.length - 1}개 보기` : "모두 보기"}
+          </Link>
+        )}
+      </div>
+      {failed ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl bg-surface p-5 text-center shadow-[0_0_0_1px_var(--color-line)]">
+          <p className="text-body font-bold">일정을 불러오지 못했어요</p>
+          <p className="text-caption font-normal text-sub">인터넷 연결을 확인하고 다시 시도해 주세요</p>
+          <Button size="sm" variant="soft" onClick={load}>
+            다시 시도
+          </Button>
+        </div>
+      ) : !events ? (
+        <div className="flex flex-col gap-2">
+          {Array.from({ length: short ? 1 : 3 }, (_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-xl" />
+          ))}
+        </div>
+      ) : upcoming.length === 0 ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-5">
+          <p className="text-sm font-bold">다가오는 모임이 없어요</p>
+          <Link href="/rooms/new" className="flex h-9 items-center rounded-full bg-lime px-4 text-[13px] font-bold">
+            모임 만들기
+          </Link>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {upcoming.slice(0, short ? 1 : 3).map(({ ev, date }) => (
+            <li key={ev.id}>
+              <button
+                type="button"
+                onClick={() => setMeeting({ event: ev, occurrence: date, start: ev.start_min, end: ev.end_min, continued: false })}
+                className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]"
+              >
+                <Badge tone="dday">{dday(date)}</Badge>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-bold">{ev.title}</span>
+                  <span className="block text-caption font-normal text-sub">
+                    {shortDate(date)} {hhmm(ev.start_min)}
+                  </span>
+                </span>
+                <MiniAvatars names={ev.meeting?.members.map((m) => m.name) ?? []} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+
+  const header = (
+    <div className="flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
+        <p className="text-caption font-normal text-sub">{summary}</p>
+      </div>
+      <button
+        type="button"
+        aria-pressed={isOff}
+        onClick={() => toggleDayOff(selected)}
+        className={`flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
+      >
+        {isOff && <Icon name="check" size={14} />}
+        종일 불가능
+      </button>
+      <Button size="sm" onClick={() => setEditor({ mode: "new", date: selected, start: 19 * 60, end: 19 * 60 + 60 })}>
+        <Icon name="plus" size={16} className="text-lime" />
+        일정 추가
+      </Button>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 pt-2 md:px-6 md:pt-6">
+      <CalendarLayout
+        calendar={calendar}
+        below={below}
+        header={header}
+        snap={selection ? "full" : snap}
+        onSnapChange={setSnap}
+        footer={
+          selection ? (
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setSelection(null)}>
+                취소
+              </Button>
+              <Button
+                block
+                onClick={() => {
+                  setEditor({ mode: "new", date: selected, start: selection.start, end: selection.end });
+                  setSelection(null);
+                }}
+              >
+                {rangeLabel(selection.start, selection.end)} 일정 추가
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {!events ? (
+          <div className="flex flex-col gap-2 pt-2">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-10 w-3/4" />
+          </div>
+        ) : (
+          <Timetable
+            resetKey={selected}
+            blocks={isOff ? [] : segs.map(toBlock)}
+            routine={routineSegments(settings?.routine, selected)}
+            dayOff={isOff}
+            selection={selection}
+            onSelectionChange={setSelection}
+            onEmptyClick={(min) => setEditor({ mode: "new", date: selected, start: min, end: min + 30 })}
+            emptyHint="빈칸을 눌러 일정을 추가해보세요."
+            nextDay={{ label: `다음날 ${shortDate(next)}`, blocks: segmentsOn(list, next).map(toBlock) }}
+          />
+        )}
+      </CalendarLayout>
+
+      <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={load} />
+      <MeetingCard seg={meeting} onClose={() => setMeeting(null)} onRemoved={load} />
+      <Modal open={legend} title="캘린더 표시" actions={[]} cancelLabel="닫기" onClose={() => setLegend(false)} description={<Legend />} />
+    </div>
+  );
+}
+
+function WeekCalendar({
+  selected,
+  setSelected,
+  events,
+  dayOffs,
+  onLegend,
+  toggle,
+}: {
+  selected: DateStr;
+  setSelected: (d: DateStr) => void;
+  events: EventRow[];
+  dayOffs: DateStr[];
+  onLegend: () => void;
+  toggle: React.ReactNode;
+}) {
+  const start = weekStart(selected);
+  const end = addDays(start, 6);
+  const s = parseDate(start);
+  const e = parseDate(end);
+  const title = s.getMonth() === e.getMonth() ? `${s.getMonth() + 1}월 ${s.getDate()}일 ~ ${e.getDate()}일` : `${s.getMonth() + 1}월 ${s.getDate()}일 ~ ${e.getMonth() + 1}월 ${e.getDate()}일`;
+  return (
+    <div>
+      <div className="flex items-center gap-1.5 pb-2">
+        <h2 className="text-title2 font-extrabold tracking-[-0.02em]">{title}</h2>
+        <LegendButton onClick={onLegend} />
+        <div className="ml-auto flex items-center gap-1">
+          {toggle}
+          <button type="button" aria-label="이전 주" onClick={() => setSelected(addDays(selected, -7))} className="flex size-9 items-center justify-center">
+            <Icon name="back" size={20} />
+          </button>
+          <button type="button" aria-label="다음 주" onClick={() => setSelected(addDays(selected, 7))} className="flex size-9 items-center justify-center">
+            <Icon name="forward" size={20} />
+          </button>
+        </div>
+      </div>
+      <WeekView start={start} events={events} dayOffs={dayOffs} selected={selected} onSelect={setSelected} />
+    </div>
+  );
+}
+
+function ViewToggle({ view, onChange }: { view: "month" | "week"; onChange: (v: "month" | "week") => void }) {
+  return (
+    <div role="radiogroup" aria-label="보기" className="mr-1 flex h-8 rounded-full bg-fill p-0.5">
+      {(["month", "week"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={view === v}
+          onClick={() => onChange(v)}
+          className={`w-9 rounded-full text-caption font-bold ${view === v ? "bg-surface text-ink shadow-[0_1px_2px_rgba(31,42,68,0.15)]" : "text-sub"}`}
+        >
+          {v === "month" ? "월" : "주"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function LegendButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" aria-label="캘린더 표시 설명" onClick={onClick} className="flex size-7 items-center justify-center text-gray-strong">
+      <Icon name="info" size={16} />
+    </button>
+  );
+}
+
+function Legend() {
+  const rows: [React.ReactNode, string][] = [
+    [<span key="a" className="size-2 rounded-full bg-navy" />, "확정된 모임"],
+    [<span key="b" className="size-2 rounded-full bg-gray-strong" />, "내 일정"],
+    [<span key="c" className="size-5 rounded-xs bg-lime" />, "오늘"],
+    [<span key="d" className="size-5 rounded-xs shadow-[inset_0_0_0_2px_var(--color-navy)]" />, "선택한 날"],
+    [<span key="e" className="flex size-5 items-center justify-center rounded-xs bg-fill text-[8px] font-bold text-gray-text">불가</span>, "종일 불가능"],
+    [<span key="f" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
+  ];
+  return (
+    <div className="flex flex-col gap-2.5 pt-1 text-sm text-ink">
+      {rows.map(([icon, label]) => (
+        <div key={label} className="flex items-center gap-3">
+          <span className="flex w-5 justify-center">{icon}</span>
+          {label}
+        </div>
+      ))}
+      <p className="mt-1 text-caption font-normal text-sub">날짜를 길게 누르면 종일 불가능으로 바뀌어요.</p>
+    </div>
+  );
+}
+
+export function MiniAvatars({ names, max = 3 }: { names: string[]; max?: number }) {
+  const shown = names.slice(0, max);
+  return (
+    <span className="flex" aria-label={`멤버 ${names.length}명`}>
+      {shown.map((n, i) => (
+        <span key={i} className={`flex size-7 items-center justify-center rounded-full bg-sky text-[11px] font-bold shadow-[0_0_0_2px_var(--color-surface)] ${i ? "-ml-2" : ""}`}>
+          {n.slice(0, 1)}
+        </span>
+      ))}
+      {names.length > max && <span className="-ml-2 flex size-7 items-center justify-center rounded-full bg-fill text-[10px] font-bold shadow-[0_0_0_2px_var(--color-surface)]">+{names.length - max}</span>}
+    </span>
+  );
+}
+
+/** 확정된 모임 블록을 누르면: 모임 카드 (고칠 수 없음, 모임방으로 가기 / 방이 삭제됐으면 내 캘린더에서 지우기) */
+function MeetingCard({ seg, onClose, onRemoved }: { seg: Segment | null; onClose: () => void; onRemoved: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  if (!seg) return null;
+  const ev = seg.event;
+  const gone = !ev.meeting_room_id;
+  const members = ev.meeting?.members ?? [];
+  return (
+    <>
+      <Sheet
+        open
+        onClose={onClose}
+        title={ev.title}
+        aside={gone ? <Badge tone="talking">모임방이 삭제됐어요</Badge> : <Badge tone="confirmed">확정 · {dday(seg.occurrence)}</Badge>}
+        footer={
+          <div className="flex gap-2">
+            <Button variant="ghost" block onClick={onClose}>
+              닫기
+            </Button>
+            {gone ? (
+              <Button variant="outline" block className="!text-danger-text" onClick={() => setConfirm(true)}>
+                내 캘린더에서 지우기
+              </Button>
+            ) : (
+              <Button block onClick={() => router.push(`/rooms/${ev.meeting_room_id}`)}>
+                모임방으로 가기
+              </Button>
+            )}
+          </div>
+        }
+      >
+        <div className="flex flex-col gap-3">
+          <p className="text-body font-bold">
+            {dateLabel(seg.occurrence)} {hhmm(ev.start_min)} ~ {endLabel(ev.end_min, { short: true })}
+          </p>
+          {ev.meeting && (
+            <p className="text-sm text-sub">
+              {ev.meeting.game} · 멤버 {members.length}명
+            </p>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {members.map((m, i) => (
+              <span key={i} className="flex h-8 items-center gap-1 rounded-full bg-sky-light px-3 text-[13px] font-semibold">
+                {m.host && <Icon name="crown" size={13} className="text-navy" />}
+                {m.name}
+              </span>
+            ))}
+          </div>
+          <p className="rounded-lg bg-cream p-3 text-caption font-normal text-sub">
+            {gone ? "모임방은 없어졌지만 내 캘린더에는 기록으로 남아 있어요." : "확정된 모임은 여기서 고칠 수 없어요. 바꾸려면 모임방에서 변경을 요청해요."}
+          </p>
+        </div>
+      </Sheet>
+      <Modal
+        open={confirm}
+        title="내 캘린더에서 지울까요?"
+        description="다른 멤버의 캘린더에는 그대로 남아요."
+        actions={[
+          {
+            label: "삭제",
+            danger: true,
+            onClick: async () => {
+              await deleteEvent(ev, seg.occurrence, "all").catch(() => {});
+              setConfirm(false);
+              onClose();
+              toast("내 캘린더에서 지웠어요");
+              onRemoved();
+            },
+          },
+        ]}
+        onClose={() => setConfirm(false)}
+      />
+    </>
+  );
+}
+

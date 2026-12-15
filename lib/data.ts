@@ -1,0 +1,101 @@
+"use client";
+
+import { sb } from "@/lib/supabase/client";
+import type { EventRow } from "@/lib/schedule";
+import { addDays, type DateStr } from "@/lib/time";
+
+const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting";
+
+async function uid() {
+  const { data } = await sb().auth.getUser();
+  if (!data.user) throw new Error("로그인이 필요해요");
+  return data.user.id;
+}
+
+/** 내 일정. roomId를 주면 그 방에서만 쓰는 일정도 같이 */
+export async function fetchMyEvents(roomId?: string): Promise<EventRow[]> {
+  const me = await uid();
+  let q = sb().from("events").select(EVENT_COLS).eq("user_id", me);
+  q = roomId ? q.or(`scope_room_id.is.null,scope_room_id.eq.${roomId}`) : q.is("scope_room_id", null);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as EventRow[];
+}
+
+export async function fetchDayOffs(): Promise<DateStr[]> {
+  const me = await uid();
+  const { data, error } = await sb().from("day_offs").select("date").eq("user_id", me);
+  if (error) throw error;
+  return (data ?? []).map((d) => d.date as DateStr);
+}
+
+export async function setDayOff(date: DateStr, on: boolean) {
+  const me = await uid();
+  const { error } = on
+    ? await sb().from("day_offs").upsert({ user_id: me, date })
+    : await sb().from("day_offs").delete().eq("user_id", me).eq("date", date);
+  if (error) throw error;
+}
+
+export type EventDraft = {
+  title: string;
+  date: DateStr;
+  start_min: number;
+  end_min: number;
+  repeat_days: number[] | null;
+  repeat_until: DateStr | null;
+  scope_room_id?: string | null;
+};
+
+export async function createEvent(d: EventDraft) {
+  const me = await uid();
+  const { error } = await sb().from("events").insert({ ...d, user_id: me });
+  if (error) throw error;
+}
+
+/**
+ * 일정 고치기. 반복 일정은 scope로 "이 날만"(this) / "이후 전부"(after)
+ * - 이 날만: 원래 일정에서 그날을 빼고 하루짜리 일정을 새로 만듦
+ * - 이후 전부: 원래 일정을 전날까지로 끊고, 그날부터 새 일정
+ */
+export async function updateEvent(ev: EventRow, occurrence: DateStr, d: EventDraft, scope: "all" | "this" | "after") {
+  if (scope === "all" || (scope === "after" && occurrence === ev.date)) {
+    const { error } = await sb().from("events").update(d).eq("id", ev.id);
+    if (error) throw error;
+    return;
+  }
+  if (scope === "this") {
+    const { error } = await sb()
+      .from("events")
+      .update({ exceptions: [...(ev.exceptions ?? []), occurrence] })
+      .eq("id", ev.id);
+    if (error) throw error;
+    await createEvent({ ...d, repeat_days: null, repeat_until: null, scope_room_id: ev.scope_room_id ?? null });
+    return;
+  }
+  const { error } = await sb().from("events").update({ repeat_until: addDays(occurrence, -1) }).eq("id", ev.id);
+  if (error) throw error;
+  await createEvent({ ...d, scope_room_id: ev.scope_room_id ?? null });
+}
+
+export async function deleteEvent(ev: EventRow, occurrence: DateStr, scope: "all" | "this" | "after") {
+  if (scope === "all" || (scope === "after" && occurrence === ev.date)) {
+    const { error } = await sb().from("events").delete().eq("id", ev.id);
+    if (error) throw error;
+  } else if (scope === "this") {
+    const { error } = await sb()
+      .from("events")
+      .update({ exceptions: [...(ev.exceptions ?? []), occurrence] })
+      .eq("id", ev.id);
+    if (error) throw error;
+  } else {
+    const { error } = await sb().from("events").update({ repeat_until: addDays(occurrence, -1) }).eq("id", ev.id);
+    if (error) throw error;
+  }
+}
+
+/** 오류를 사람이 읽을 문구로 */
+export function errorText(e: unknown, fallback = "저장하지 못했어요. 다시 시도해주세요.") {
+  const msg = (e as { message?: string })?.message ?? "";
+  return /[가-힣]/.test(msg) ? msg : fallback;
+}
