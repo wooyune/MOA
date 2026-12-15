@@ -5,7 +5,7 @@ import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Sheet from "@/components/common/Sheet";
 import TimeRangePicker from "@/components/calendar/TimeRangePicker";
-import { daysLabel, groupRoutine, ordered, ROUTINE_PRESETS, routineByDay, type Routine } from "@/lib/schedule";
+import { daysLabel, EXCLUSIVE_PRESET, groupRoutine, ordered, ROUTINE_PRESETS, routineByDay, type Routine } from "@/lib/schedule";
 import { DAY, durationLabel, endLabel, hhmm, WEEKDAYS } from "@/lib/time";
 
 type ByDay = (null | { start: number; end: number })[];
@@ -22,7 +22,11 @@ export function useRoutineState(initial: Routine | null | undefined) {
     rules: groupRoutine(byDay),
     empty: byDay.every((d) => !d),
     togglePreset(key: string) {
-      const next = presets.includes(key) ? presets.filter((k) => k !== key) : [...presets, key];
+      const next = presets.includes(key)
+        ? presets.filter((k) => k !== key)
+        : key === EXCLUSIVE_PRESET
+          ? [key]
+          : [...presets.filter((k) => k !== EXCLUSIVE_PRESET), key];
       setPresets(next);
       setCustom(false);
       setByDay(routineByDay(ROUTINE_PRESETS.filter((p) => next.includes(p.key)).map((p) => p.rule)));
@@ -171,15 +175,19 @@ export default function RoutineEditor({ state, showPresets = true }: { state: Ro
 
 /** 요일별 루틴을 낮 12시 ~ 다음 날 6시 막대로 */
 export function WeekBars({ byDay }: { byDay: ByDay }) {
-  const from = 12 * 60;
-  const span = 18 * 60;
+  // 보통은 12시~다음 날 6시. 낮 시간(하루 종일 등)이 있으면 0시부터 보여 줍니다
+  const times = byDay.filter((t): t is { start: number; end: number } => !!t);
+  const from = times.some((t) => t.start < 12 * 60) ? 0 : 12 * 60;
+  const to = from === 0 ? Math.max(24 * 60, Math.ceil(Math.max(...times.map((t) => t.end)) / 360) * 360) : 30 * 60;
+  const span = to - from;
+  const labels: number[] = [];
+  for (let m = from; m <= to; m += 6 * 60) labels.push(m);
   return (
     <div className="rounded-xl bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]" aria-label="일주일 루틴">
       <div className="mb-2 flex justify-between pl-7 text-[10px] text-sub">
-        <span>12시</span>
-        <span>18시</span>
-        <span>24시</span>
-        <span>6시</span>
+        {labels.map((m) => (
+          <span key={m}>{m === 24 * 60 ? 24 : (m / 60) % 24}시</span>
+        ))}
       </div>
       <div className="flex flex-col gap-1.5">
         {[1, 2, 3, 4, 5, 6, 0].map((d) => {

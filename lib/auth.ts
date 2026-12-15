@@ -47,9 +47,23 @@ export async function phoneLogin(phone: string, password: string) {
 }
 
 /** 가입: 서버 함수가 계정을 만들고 바로 로그인. 결과 "ok" | "taken" | "invalid_phone" | "invalid_password" */
-export async function phoneSignup(phone: string, password: string): Promise<string> {
+export async function phoneSignup(phone: string, password: string, answer: string): Promise<string> {
   const d = phoneDigits(phone);
-  const { data, error } = await sb().rpc("phone_signup", { p_phone: d, p_password: password });
+  const { data, error } = await sb().rpc("phone_signup", { p_phone: d, p_password: password, p_answer: answer });
+  if (error) throw error;
+  if (data !== "ok") return data as string;
+  await phoneLogin(d, password);
+  return "ok";
+}
+
+/** 본인확인 질문 (가입·비밀번호 찾기·내 정보에서 같은 문구) */
+export const RECOVERY_QUESTION = "처음 해 본 게임 이름은?";
+
+/** 비밀번호 찾기: 번호 + 질문 답이 맞으면 새 비밀번호로 바꾸고 로그인.
+ * 결과 "ok" | "no_account" | "no_question" | "wrong" | "locked" | "invalid_password" */
+export async function resetPassword(phone: string, answer: string, password: string): Promise<string> {
+  const d = phoneDigits(phone);
+  const { data, error } = await sb().rpc("reset_password", { p_phone: d, p_answer: answer, p_new: password });
   if (error) throw error;
   if (data !== "ok") return data as string;
   await phoneLogin(d, password);

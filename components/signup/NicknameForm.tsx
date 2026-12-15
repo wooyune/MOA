@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Avatar from "@/components/common/Avatar";
 import TextField from "@/components/common/TextField";
 import { nicknameError, TAG_ERROR, TAG_TAKEN, validNickname } from "@/lib/nickname";
@@ -20,7 +20,6 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
   const [showTagErr, setShowTagErr] = useState(false);
   const [taken, setTaken] = useState<string[] | null>(null);
   const [checking, setChecking] = useState(false);
-  const autoTag = useRef(!initialTag);
 
   const nickErr = nickname ? nicknameError(nickname) : "2자 이상 써 주세요";
   const nickOk = validNickname(nickname);
@@ -35,32 +34,38 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
     return () => clearTimeout(t);
   }, [tag]);
 
-  // 닉네임이 맞으면: 처음에는 비어 있는 태그 하나를 넣어 두고, 4자리가 차면 겹치는지 확인
+  // 닉네임이 맞으면 비어 있는 태그 3개를 추천(태그 칸 아래 칩). 4자리가 차면 겹치는지 확인
+  const [free, setFree] = useState<string[]>([]);
   useEffect(() => {
     if (!nickOk) return;
     let alive = true;
     const t = setTimeout(async () => {
-      if (autoTag.current) {
-        const tags = await rpc<string[]>("free_tags", { p_nick: nickname, p_count: 1 }).catch(() => []);
-        if (alive && tags[0] && autoTag.current) {
-          setTag(tags[0]);
-          setTaken(null);
-          return;
-        }
-      }
-      if (/^\d{4}$/.test(tag)) {
-        setChecking(true);
-        const r = await rpc<{ available: boolean; suggestions: string[] }>("check_tag", { p_nick: nickname, p_tag: tag }).catch(() => null);
-        if (!alive) return;
-        setChecking(false);
-        setTaken(r && !r.available ? r.suggestions : null);
-      }
+      const tags = await rpc<string[]>("free_tags", { p_nick: nickname, p_count: 3 }).catch(() => []);
+      if (alive) setFree(tags);
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [nickname, nickOk]);
+
+  useEffect(() => {
+    if (!nickOk || !/^\d{4}$/.test(tag)) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      setChecking(true);
+      const r = await rpc<{ available: boolean; suggestions: string[] }>("check_tag", { p_nick: nickname, p_tag: tag }).catch(() => null);
+      if (!alive) return;
+      setChecking(false);
+      setTaken(r && !r.available ? r.suggestions : null);
     }, 300);
     return () => {
       alive = false;
       clearTimeout(t);
     };
   }, [nickname, tag, nickOk]);
+
+  const shown = (taken && taken.length ? taken : nickOk ? free : []).filter((x) => x !== tag).slice(0, 3);
 
   return {
     nickname,
@@ -70,21 +75,20 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
       setShowNickErr(false);
     },
     setTag: (v: string) => {
-      autoTag.current = false;
       setTag(v.replace(/\D/g, "").slice(0, 4));
       setShowTagErr(false);
       setTaken(null);
     },
     pickTag: (v: string) => {
-      autoTag.current = false;
       setTag(v);
       setTaken(null);
+      setShowTagErr(false);
     },
     blurNick: () => setShowNickErr(nickname.length > 0),
     blurTag: () => setShowTagErr(true),
     nickError: showNickErr ? nickErr : null,
     tagError: taken ? TAG_TAKEN : showTagErr && !/^\d{4}$/.test(tag) ? TAG_ERROR : null,
-    suggestions: taken,
+    suggestions: shown,
     markTaken: (s: string[]) => setTaken(s),
     valid: nickOk && /^\d{4}$/.test(tag) && !taken && !checking,
   };
@@ -117,11 +121,11 @@ export default function NicknameFields({ form, profile }: { form: NicknameForm; 
           onChange={(e) => form.setTag(e.target.value)}
           onBlur={form.blurTag}
           error={form.tagError ?? undefined}
-          hint="앞자리 0도 그대로 써요 (예: 0007)"
+          hint="직접 쓰거나 아래 추천을 눌러요. 앞자리 0도 그대로 (예: 0007)"
         />
-        {form.suggestions && form.suggestions.length > 0 && (
+        {form.suggestions.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-caption text-sub">비어 있는 태그</span>
+            <span className="text-caption text-sub">추천 태그</span>
             {form.suggestions.map((s) => (
               <button key={s} type="button" onClick={() => form.pickTag(s)} className="h-9 rounded-full bg-sky-light px-3.5 text-[13px] font-bold">
                 #{s}
