@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<title>MOA C-01 공통 요소 추가</title>
+<style>
+@font-face{font-family:Pretendard;src:url(../../../node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2) format('woff2');font-weight:45 920;font-display:swap}
+body{margin:0}
+a{color:#3D568F}a:hover{color:#1F2A44}
+button,input{font-family:inherit}
+@keyframes moa-shimmer{0%{opacity:.55}50%{opacity:1}100%{opacity:.55}}
+</style>
+</head>
+<body>
+<div style="width: 1200px; box-sizing: border-box; padding: 56px; background: #F4F2EC; font-family: Pretendard, 'Apple SD Gothic Neo', sans-serif; color: #1F2A44; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 14px; font-weight: 600; color: #5E6880">C-01 공통 · 모바일</div>
+    <h1 style="margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.02em">공통 요소 추가</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #5E6880">가입(A), 모임방(R), 내 정보(M)에서 곧 쓸 요소들이에요. 색과 모서리는 토큰 판과 같아요.</p>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start">
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">입력칸</div>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">닉네임
+        <input value="" placeholder="친구들이 알아볼 이름" style="height: 52px; border: 0; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #D5D6CA; padding: 0 16px; font-size: 16px; color: #1F2A44; outline: none">
+        <span style="font-size: 12px; font-weight: 500; color: #5E6880">기본</span>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">모임 이름
+        <input value="금요일 밤 롤 5인" style="height: 52px; border: 0; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 2px #3D568F; padding: 0 16px; font-size: 16px; color: #1F2A44; outline: none">
+        <span style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 500; color: #5E6880"><span>입력 중</span><span>9/20</span></span>
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600">닉네임
+        <input value="이누#" style="height: 52px; border: 0; border-radius: 12px; background: #FFFFFF; box-shadow: inset 0 0 0 2px #E03131; padding: 0 16px; font-size: 16px; color: #1F2A44; outline: none">
+        <span style="font-size: 12px; font-weight: 600; color: #C92A2A"># 같은 기호는 쓸 수 없어요</span>
+      </label>
+    </div>
+
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">체크박스 (약관)</div>
+      <div style="display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6DA">
+        <span role="checkbox" aria-checked="true" aria-label="전체 동의" tabindex="0" style="width: 26px; height: 26px; flex: none; border-radius: 6px; background: #3D568F; color: #EAF3B2; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 16.2 5.3 12a1.4 1.4 0 0 0-2 2l5.2 5.2a1.4 1.4 0 0 0 2 0L21 8.7a1.4 1.4 0 0 0-2-2z" fill="currentColor"></path></svg></span>
+        <span style="font-size: 16px; font-weight: 700">전체 동의</span>
+      </div>
+      
+        <div style="display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px">
+          <span role="checkbox" aria-checked="true" aria-label="(필수) 이용약관 동의" tabindex="0" style="width: 24px; height: 24px; flex: none; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: #3D568F; color: #EAF3B2"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 16.2 5.3 12a1.4 1.4 0 0 0-2 2l5.2 5.2a1.4 1.4 0 0 0 2 0L21 8.7a1.4 1.4 0 0 0-2-2z" fill="currentColor"></path></svg></span>
+          <span style="flex: 1; font-size: 14px">(필수) 이용약관 동의</span>
+          <a href="#" style="font-size: 13px; font-weight: 600; color: #5E6880">보기</a>
+        </div>
+      
+        <div style="display: flex; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px">
+          <span role="checkbox" aria-checked="false" aria-label="(필수) 개인정보 수집 동의" tabindex="0" style="width: 24px; height: 24px; flex: none; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: #FFFFFF; color: transparent; box-shadow: inset 0 0 0 1.5px #8A8F84"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 16.2 5.3 12a1.4 1.4 0 0 0-2 2l5.2 5.2a1.4 1.4 0 0 0 2 0L21 8.7a1.4 1.4 0 0 0-2-2z" fill="currentColor"></path></svg></span>
+          <span style="flex: 1; font-size: 14px">(필수) 개인정보 수집 동의</span>
+          <a href="#" style="font-size: 13px; font-weight: 600; color: #5E6880">보기</a>
+        </div>
+      
+      <div style="font-size: 12px; color: #5E6880">필수를 모두 체크해야 [다음]이 켜져요</div>
+    </div>
+
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 6px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880; padding-bottom: 8px">스위치 (알림 설정)</div>
+      
+        <div style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid #E6E6DA">
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">모임 확정</span><span style="font-size: 12px; color: #5E6880">방장이 날짜를 정하면</span></div>
+          <button role="switch" aria-checked="true" aria-label="모임 확정" style="width: 52px; height: 32px; flex: none; border: 0; border-radius: 999px; padding: 3px; display: flex; justify-content: flex-end; background: #3D568F"><span style="width: 26px; height: 26px; border-radius: 50%; background: #EAF3B2; box-shadow: 0 1px 3px rgba(31,42,68,0.25)"></span></button>
+        </div>
+      
+        <div style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid #E6E6DA">
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">30분 전 리마인더</span><span style="font-size: 12px; color: #5E6880">모임 시작 30분 전</span></div>
+          <button role="switch" aria-checked="true" aria-label="30분 전 리마인더" style="width: 52px; height: 32px; flex: none; border: 0; border-radius: 999px; padding: 3px; display: flex; justify-content: flex-end; background: #3D568F"><span style="width: 26px; height: 26px; border-radius: 50%; background: #EAF3B2; box-shadow: 0 1px 3px rgba(31,42,68,0.25)"></span></button>
+        </div>
+      
+        <div style="display: flex; align-items: center; justify-content: space-between; min-height: 52px; border-bottom: 1px solid #E6E6DA">
+          <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 15px; font-weight: 600">등록 요청</span><span style="font-size: 12px; color: #5E6880">아직 시간을 안 넣은 방</span></div>
+          <button role="switch" aria-checked="false" aria-label="등록 요청" style="width: 52px; height: 32px; flex: none; border: 0; border-radius: 999px; padding: 3px; display: flex; justify-content: flex-start; background: #D5D6CA"><span style="width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 3px rgba(31,42,68,0.25)"></span></button>
+        </div>
+      
+      <div style="font-size: 12px; line-height: 1.5; color: #5E6880; padding-top: 8px">꺼도 알림창에는 남고 푸시만 안 와요</div>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: start">
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">정렬 · 필터 칩 (모임방 목록)</div>
+      <div style="display: flex; gap: 8px; align-items: center; justify-content: space-between">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap"><button aria-pressed="true" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 700; background: #3D568F; color: #FFFFFF">전체</button><button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">미기입</button><button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">협의 중</button><button aria-pressed="false" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">확정</button></div>
+        <button style="height: 36px; padding: 0 10px 0 14px; border: 0; border-radius: 999px; background: #FFFFFF; box-shadow: inset 0 0 0 1.5px #D5D6CA; color: #1F2A44; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px">최근 만든 순<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.1 4.4a1.5 1.5 0 0 1 0 2.1L9.6 12l5.5 5.5a1.5 1.5 0 1 1-2.1 2.1l-6.6-6.5a1.5 1.5 0 0 1 0-2.2l6.6-6.5a1.5 1.5 0 0 1 2.1 0z" fill="currentColor" transform="rotate(-90 12 12)"></path></svg></button>
+      </div>
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880; padding-top: 6px">배지</div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center">
+        <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #EAF3B2; color: #1F2A44">D-2</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #EAF3B2; color: #1F2A44">미기입</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #DCE6FB; color: #1F2A44">협의 중</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #3D568F; color: #FFFFFF">확정</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #FFF0E6; color: #1F2A44"><span style="width: 7px; height: 7px; border-radius: 50%; background: #F76707"></span>2주 유지</span><span style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: #E03131; color: #FFFFFF">3</span>
+      </div>
+      <div style="font-size: 12px; color: #5E6880">주황은 점으로만 쓰고 글자는 진하게 써요 (흰 글자 대비 부족)</div>
+    </div>
+
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">멤버 아바타 묶음 · 목록 한 줄</div>
+      <div style="display: flex; align-items: center; gap: 16px">
+        <div style="display: flex">
+          <span style="position: relative; width: 36px; height: 36px; border-radius: 50%; box-shadow: 0 0 0 2px #FDFDF5; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: #9FBAF1; color: #1F2A44">이<span aria-label="방장" style="position: absolute; top: -6px; right: -4px; width: 18px; height: 18px; border-radius: 50%; background: #EAF3B2; box-shadow: 0 0 0 2px #FDFDF5; color: #3D568F; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5l4.6 4L12 4.5l4.4 7 4.6-4-1.7 10A2 2 0 0 1 17.3 19H6.7a2 2 0 0 1-2-1.5z" fill="currentColor"></path></svg></span></span><span style="position: relative; width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; box-shadow: 0 0 0 2px #FDFDF5; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: #9FBAF1; color: #1F2A44">민</span><span style="position: relative; width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; box-shadow: 0 0 0 2px #FDFDF5; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: #EFEFE8; color: #62665E">준</span><span style="position: relative; width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; box-shadow: 0 0 0 2px #FDFDF5; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; background: #9FBAF1; color: #1F2A44">하</span>
+          <span style="width: 36px; height: 36px; margin-left: -8px; border-radius: 50%; background: #EFEFE8; box-shadow: 0 0 0 2px #FDFDF5; color: #1F2A44; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">+2</span>
+        </div>
+        <div style="font-size: 12px; line-height: 1.5; color: #5E6880">색 있음 = 기입 완료, 회색 = 미기입<br>방장은 왕관 배지</div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="font-size: 12px; font-weight: 700; color: #5E6880">참여자 (방장 화면) · 이름 옆 ✕로 내보내기</div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap">
+          
+            <span style="height: 36px; padding: 0 12px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; background: #DCE6FB; color: #1F2A44">이누<svg width="13" height="13" viewBox="0 0 24 24" aria-label="방장" role="img" style="color: #3D568F"><path d="M3 7.5l4.6 4L12 4.5l4.4 7 4.6-4-1.7 10A2 2 0 0 1 17.3 19H6.7a2 2 0 0 1-2-1.5z" fill="currentColor"></path></svg></span>
+          
+            <span style="height: 36px; padding: 0 6px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; background: #DCE6FB; color: #1F2A44">민지<button aria-label="민지 내보내기" style="width: 28px; height: 28px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: #5E6880; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" transform="rotate(45 12 12)" fill="currentColor"></path></svg></button></span>
+          
+            <span style="height: 36px; padding: 0 6px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; background: #EFEFE8; color: #62665E">준호<button aria-label="준호 내보내기" style="width: 28px; height: 28px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: #5E6880; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" transform="rotate(45 12 12)" fill="currentColor"></path></svg></button></span>
+          
+            <span style="height: 36px; padding: 0 6px 0 12px; border-radius: 999px; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; background: #DCE6FB; color: #1F2A44">하린<button aria-label="하린 내보내기" style="width: 28px; height: 28px; margin-right: -6px; border: 0; border-radius: 50%; background: none; color: #5E6880; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" transform="rotate(45 12 12)" fill="currentColor"></path></svg></button></span>
+          
+        </div>
+      </div>
+      <a href="#" style="display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6DA; text-decoration: none; color: #1F2A44">
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <div style="display: flex; align-items: center; gap: 6px"><span style="font-size: 16px; font-weight: 700">배그 스쿼드 주말</span><span style="font-size: 11px; font-weight: 800; padding: 3px 7px; border-radius: 999px; background: #EAF3B2; color: #1F2A44">미기입</span></div>
+          <div style="font-size: 13px; color: #5E6880">배틀그라운드 · 3시간 · 6명 중 4명 기입</div>
+        </div>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style="color: #5E6880"><path d="M15.1 4.4a1.5 1.5 0 0 1 0 2.1L9.6 12l5.5 5.5a1.5 1.5 0 1 1-2.1 2.1l-6.6-6.5a1.5 1.5 0 0 1 0-2.2l6.6-6.5a1.5 1.5 0 0 1 2.1 0z" fill="currentColor" transform="rotate(180 12 12)"></path></svg>
+      </a>
+    </div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: stretch">
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">빈 화면 · 다가오는 모임 0개 (홈)</div>
+      <div style="border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6DA; padding: 18px; display: flex; align-items: center; gap: 14px">
+        <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><path d="M23.40 12.00 L23.19 12.73 L22.61 13.40 L21.81 13.95 L20.98 14.41 L20.32 14.82 L19.95 15.29 L19.88 15.89 L20.05 16.65 L20.31 17.56 L20.49 18.51 L20.43 19.39 L20.06 20.06 L19.39 20.43 L18.51 20.49 L17.56 20.31 L16.65 20.05 L15.89 19.88 L15.29 19.95 L14.82 20.32 L14.41 20.98 L13.95 21.81 L13.40 22.61 L12.73 23.19 L12.00 23.40 L11.27 23.19 L10.60 22.61 L10.05 21.81 L9.59 20.98 L9.18 20.32 L8.71 19.95 L8.11 19.88 L7.35 20.05 L6.44 20.31 L5.49 20.49 L4.61 20.43 L3.94 20.06 L3.57 19.39 L3.51 18.51 L3.69 17.56 L3.95 16.65 L4.12 15.89 L4.05 15.29 L3.68 14.82 L3.02 14.41 L2.19 13.95 L1.39 13.40 L0.81 12.73 L0.60 12.00 L0.81 11.27 L1.39 10.60 L2.19 10.05 L3.02 9.59 L3.68 9.18 L4.05 8.71 L4.12 8.11 L3.95 7.35 L3.69 6.44 L3.51 5.49 L3.57 4.61 L3.94 3.94 L4.61 3.57 L5.49 3.51 L6.44 3.69 L7.35 3.95 L8.11 4.12 L8.71 4.05 L9.18 3.68 L9.59 3.02 L10.05 2.19 L10.60 1.39 L11.27 0.81 L12.00 0.60 L12.73 0.81 L13.40 1.39 L13.95 2.19 L14.41 3.02 L14.82 3.68 L15.29 4.05 L15.89 4.12 L16.65 3.95 L17.56 3.69 L18.51 3.51 L19.39 3.57 L20.06 3.94 L20.43 4.61 L20.49 5.49 L20.31 6.44 L20.05 7.35 L19.88 8.11 L19.95 8.71 L20.32 9.18 L20.98 9.59 L21.81 10.05 L22.61 10.60 L23.19 11.27Z" fill="#DCE6FB"></path><circle cx="12" cy="12" r="3.2" fill="#9FBAF1"></circle></svg>
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 700">다가오는 모임이 없어요</span><span style="font-size: 12px; color: #5E6880">친구들과 시간을 맞춰볼까요?</span></div>
+        <button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: #3D568F; color: #FFFFFF; font-size: 13px; font-weight: 700">모임 만들기</button>
+      </div>
+    </div>
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center">
+      <div style="align-self: flex-start; font-size: 13px; font-weight: 700; color: #5E6880">빈 화면 · 모임방 목록 (R-01)</div>
+      <svg width="72" height="72" viewBox="0 0 24 24" aria-hidden="true" style="margin-top: 6px"><path d="M23.40 12.00 L23.19 12.73 L22.61 13.40 L21.81 13.95 L20.98 14.41 L20.32 14.82 L19.95 15.29 L19.88 15.89 L20.05 16.65 L20.31 17.56 L20.49 18.51 L20.43 19.39 L20.06 20.06 L19.39 20.43 L18.51 20.49 L17.56 20.31 L16.65 20.05 L15.89 19.88 L15.29 19.95 L14.82 20.32 L14.41 20.98 L13.95 21.81 L13.40 22.61 L12.73 23.19 L12.00 23.40 L11.27 23.19 L10.60 22.61 L10.05 21.81 L9.59 20.98 L9.18 20.32 L8.71 19.95 L8.11 19.88 L7.35 20.05 L6.44 20.31 L5.49 20.49 L4.61 20.43 L3.94 20.06 L3.57 19.39 L3.51 18.51 L3.69 17.56 L3.95 16.65 L4.12 15.89 L4.05 15.29 L3.68 14.82 L3.02 14.41 L2.19 13.95 L1.39 13.40 L0.81 12.73 L0.60 12.00 L0.81 11.27 L1.39 10.60 L2.19 10.05 L3.02 9.59 L3.68 9.18 L4.05 8.71 L4.12 8.11 L3.95 7.35 L3.69 6.44 L3.51 5.49 L3.57 4.61 L3.94 3.94 L4.61 3.57 L5.49 3.51 L6.44 3.69 L7.35 3.95 L8.11 4.12 L8.71 4.05 L9.18 3.68 L9.59 3.02 L10.05 2.19 L10.60 1.39 L11.27 0.81 L12.00 0.60 L12.73 0.81 L13.40 1.39 L13.95 2.19 L14.41 3.02 L14.82 3.68 L15.29 4.05 L15.89 4.12 L16.65 3.95 L17.56 3.69 L18.51 3.51 L19.39 3.57 L20.06 3.94 L20.43 4.61 L20.49 5.49 L20.31 6.44 L20.05 7.35 L19.88 8.11 L19.95 8.71 L20.32 9.18 L20.98 9.59 L21.81 10.05 L22.61 10.60 L23.19 11.27Z" fill="#EAF3B2"></path><path fill-rule="evenodd" d="M7 6h10a5 5 0 0 1 4.9 4l.9 5.2a3.2 3.2 0 0 1-5.4 2.4L15.6 16H8.4l-1.8 1.6a3.2 3.2 0 0 1-5.4-2.4L2.1 10A5 5 0 0 1 7 6zM6.7 8.6h1.6v1.6h1.6v1.6H8.3v1.6H6.7v-1.6H5.1v-1.6h1.6zM16.2 8.4a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM18.2 10.7a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" fill="#3D568F" transform="translate(6 6) scale(0.5)"></path></svg>
+      <div style="font-size: 17px; font-weight: 700">아직 참여한 모임방이 없어요</div>
+      <div style="font-size: 13px; line-height: 1.5; color: #5E6880">모임을 만들거나 친구에게 받은<br>초대 링크로 들어와요</div>
+      <button style="margin-top: 6px; height: 44px; padding: 0 18px; border: 0; border-radius: 12px; background: #3D568F; color: #FFFFFF; font-size: 15px; font-weight: 700">모임 만들기</button>
+    </div>
+    <div style="background: #FDFDF5; border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">로딩</div>
+      
+        <div style="display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6DA">
+          <span style="width: 40px; height: 40px; border-radius: 10px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; width: 60%; border-radius: 8px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span><span style="height: 10px; width: 40%; border-radius: 8px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span></div>
+        </div>
+      
+        <div style="display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; background: #FFFFFF; box-shadow: 0 0 0 1px #E6E6DA">
+          <span style="width: 40px; height: 40px; border-radius: 10px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 8px"><span style="height: 10px; width: 72%; border-radius: 8px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span><span style="height: 10px; width: 48%; border-radius: 8px; background: #EFEFE8; animation: moa-shimmer 1.4s ease-in-out infinite"></span></div>
+        </div>
+      
+      <button disabled="" style="height: 48px; border: 0; border-radius: 14px; background: #3D568F; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; opacity: 0.85"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#9FBAF1" stroke-width="3"></circle><path d="M12 3a9 9 0 0 1 9 9" fill="none" stroke="#EAF3B2" stroke-width="3" stroke-linecap="round"></path></svg>등록하는 중…</button>
+      <div style="font-size: 12px; color: #5E6880">목록은 회색 자리 표시, 버튼은 누른 뒤 글자가 바뀌어요</div>
+    </div>
+  </div>
+</div>
+
+
+
+</body></html>
