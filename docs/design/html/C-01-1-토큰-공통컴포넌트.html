@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ko"><head>
+<meta charset="utf-8">
+<title>MOA C-01 디자인 토큰과 공통 컴포넌트</title>
+<style>
+@font-face{font-family:Pretendard;src:url(../../../node_modules/pretendard/dist/web/variable/woff2/PretendardVariable.woff2) format('woff2');font-weight:45 920;font-display:swap}
+body{margin:0}
+a{color:#3D568F}a:hover{color:#1F2A44}
+button{font-family:inherit}
+</style>
+</head>
+<body>
+<div style="width: 1200px; box-sizing: border-box; padding: 56px; background: #F4F2EC; font-family: Pretendard, 'Apple SD Gothic Neo', sans-serif; color: #1F2A44; display: flex; flex-direction: column; gap: 28px">
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <div style="font-size: 14px; font-weight: 600; color: #5E6880">C-01 공통 · 모바일</div>
+    <h1 style="margin: 0; font-size: 40px; font-weight: 800; letter-spacing: -0.02em">MOA 디자인 토큰과 공통 컴포넌트</h1>
+    <p style="margin: 0; font-size: 16px; line-height: 1.6; color: #5E6880">보내주신 팔레트(하늘 · 크림 · 네이비 · 라임)와 꽉 찬 둥근 아이콘 스타일을 바탕으로 만들었어요. 글꼴은 Pretendard예요.</p>
+  </div>
+
+  <div style="display: flex; gap: 24px">
+    <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">로고 (임시)</div>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M23.40 12.00 L23.19 12.73 L22.61 13.40 L21.81 13.95 L20.98 14.41 L20.32 14.82 L19.95 15.29 L19.88 15.89 L20.05 16.65 L20.31 17.56 L20.49 18.51 L20.43 19.39 L20.06 20.06 L19.39 20.43 L18.51 20.49 L17.56 20.31 L16.65 20.05 L15.89 19.88 L15.29 19.95 L14.82 20.32 L14.41 20.98 L13.95 21.81 L13.40 22.61 L12.73 23.19 L12.00 23.40 L11.27 23.19 L10.60 22.61 L10.05 21.81 L9.59 20.98 L9.18 20.32 L8.71 19.95 L8.11 19.88 L7.35 20.05 L6.44 20.31 L5.49 20.49 L4.61 20.43 L3.94 20.06 L3.57 19.39 L3.51 18.51 L3.69 17.56 L3.95 16.65 L4.12 15.89 L4.05 15.29 L3.68 14.82 L3.02 14.41 L2.19 13.95 L1.39 13.40 L0.81 12.73 L0.60 12.00 L0.81 11.27 L1.39 10.60 L2.19 10.05 L3.02 9.59 L3.68 9.18 L4.05 8.71 L4.12 8.11 L3.95 7.35 L3.69 6.44 L3.51 5.49 L3.57 4.61 L3.94 3.94 L4.61 3.57 L5.49 3.51 L6.44 3.69 L7.35 3.95 L8.11 4.12 L8.71 4.05 L9.18 3.68 L9.59 3.02 L10.05 2.19 L10.60 1.39 L11.27 0.81 L12.00 0.60 L12.73 0.81 L13.40 1.39 L13.95 2.19 L14.41 3.02 L14.82 3.68 L15.29 4.05 L15.89 4.12 L16.65 3.95 L17.56 3.69 L18.51 3.51 L19.39 3.57 L20.06 3.94 L20.43 4.61 L20.49 5.49 L20.31 6.44 L20.05 7.35 L19.88 8.11 L19.95 8.71 L20.32 9.18 L20.98 9.59 L21.81 10.05 L22.61 10.60 L23.19 11.27Z" fill="#3D568F"></path><circle cx="12" cy="12" r="3.2" fill="#EAF3B2"></circle></svg>
+        <span style="font-size: 44px; font-weight: 800; letter-spacing: -0.04em; color: #3D568F">moa</span>
+      </div>
+      <div style="display: flex; gap: 10px">
+        <div style="flex: 1; height: 72px; border-radius: 14px; background: #3D568F; display: flex; align-items: center; justify-content: center; gap: 6px">
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M23.40 12.00 L23.19 12.73 L22.61 13.40 L21.81 13.95 L20.98 14.41 L20.32 14.82 L19.95 15.29 L19.88 15.89 L20.05 16.65 L20.31 17.56 L20.49 18.51 L20.43 19.39 L20.06 20.06 L19.39 20.43 L18.51 20.49 L17.56 20.31 L16.65 20.05 L15.89 19.88 L15.29 19.95 L14.82 20.32 L14.41 20.98 L13.95 21.81 L13.40 22.61 L12.73 23.19 L12.00 23.40 L11.27 23.19 L10.60 22.61 L10.05 21.81 L9.59 20.98 L9.18 20.32 L8.71 19.95 L8.11 19.88 L7.35 20.05 L6.44 20.31 L5.49 20.49 L4.61 20.43 L3.94 20.06 L3.57 19.39 L3.51 18.51 L3.69 17.56 L3.95 16.65 L4.12 15.89 L4.05 15.29 L3.68 14.82 L3.02 14.41 L2.19 13.95 L1.39 13.40 L0.81 12.73 L0.60 12.00 L0.81 11.27 L1.39 10.60 L2.19 10.05 L3.02 9.59 L3.68 9.18 L4.05 8.71 L4.12 8.11 L3.95 7.35 L3.69 6.44 L3.51 5.49 L3.57 4.61 L3.94 3.94 L4.61 3.57 L5.49 3.51 L6.44 3.69 L7.35 3.95 L8.11 4.12 L8.71 4.05 L9.18 3.68 L9.59 3.02 L10.05 2.19 L10.60 1.39 L11.27 0.81 L12.00 0.60 L12.73 0.81 L13.40 1.39 L13.95 2.19 L14.41 3.02 L14.82 3.68 L15.29 4.05 L15.89 4.12 L16.65 3.95 L17.56 3.69 L18.51 3.51 L19.39 3.57 L20.06 3.94 L20.43 4.61 L20.49 5.49 L20.31 6.44 L20.05 7.35 L19.88 8.11 L19.95 8.71 L20.32 9.18 L20.98 9.59 L21.81 10.05 L22.61 10.60 L23.19 11.27Z" fill="#EAF3B2"></path><circle cx="12" cy="12" r="3.2" fill="#3D568F"></circle></svg>
+          <span style="font-size: 26px; font-weight: 800; letter-spacing: -0.04em; color: #FDFDF5">moa</span>
+        </div>
+        <div style="width: 72px; height: 72px; border-radius: 14px; background: #9FBAF1; display: flex; align-items: center; justify-content: center">
+          <svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><path d="M23.40 12.00 L23.19 12.73 L22.61 13.40 L21.81 13.95 L20.98 14.41 L20.32 14.82 L19.95 15.29 L19.88 15.89 L20.05 16.65 L20.31 17.56 L20.49 18.51 L20.43 19.39 L20.06 20.06 L19.39 20.43 L18.51 20.49 L17.56 20.31 L16.65 20.05 L15.89 19.88 L15.29 19.95 L14.82 20.32 L14.41 20.98 L13.95 21.81 L13.40 22.61 L12.73 23.19 L12.00 23.40 L11.27 23.19 L10.60 22.61 L10.05 21.81 L9.59 20.98 L9.18 20.32 L8.71 19.95 L8.11 19.88 L7.35 20.05 L6.44 20.31 L5.49 20.49 L4.61 20.43 L3.94 20.06 L3.57 19.39 L3.51 18.51 L3.69 17.56 L3.95 16.65 L4.12 15.89 L4.05 15.29 L3.68 14.82 L3.02 14.41 L2.19 13.95 L1.39 13.40 L0.81 12.73 L0.60 12.00 L0.81 11.27 L1.39 10.60 L2.19 10.05 L3.02 9.59 L3.68 9.18 L4.05 8.71 L4.12 8.11 L3.95 7.35 L3.69 6.44 L3.51 5.49 L3.57 4.61 L3.94 3.94 L4.61 3.57 L5.49 3.51 L6.44 3.69 L7.35 3.95 L8.11 4.12 L8.71 4.05 L9.18 3.68 L9.59 3.02 L10.05 2.19 L10.60 1.39 L11.27 0.81 L12.00 0.60 L12.73 0.81 L13.40 1.39 L13.95 2.19 L14.41 3.02 L14.82 3.68 L15.29 4.05 L15.89 4.12 L16.65 3.95 L17.56 3.69 L18.51 3.51 L19.39 3.57 L20.06 3.94 L20.43 4.61 L20.49 5.49 L20.31 6.44 L20.05 7.35 L19.88 8.11 L19.95 8.71 L20.32 9.18 L20.98 9.59 L21.81 10.05 L22.61 10.60 L23.19 11.27Z" fill="#EAF3B2"></path><circle cx="12" cy="12" r="3.2" fill="#3D568F"></circle></svg>
+        </div>
+      </div>
+      <div style="font-size: 13px; line-height: 1.55; color: #5E6880">팔레트의 물결 원을 그대로 가져와 "여럿이 둥글게 모인다"는 느낌으로 썼어요. 정식 로고 전까지 쓰는 자리 표시용이에요.</div>
+    </div>
+
+    <div style="flex: 1.7; background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">색</div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="height: 88px; border-radius: 14px; background: #3D568F; border: 1px solid rgba(31,42,68,0.08); padding: 12px; box-sizing: border-box; display: flex; align-items: flex-end; font-size: 13px; font-weight: 600; color: #FDFDF5">#3D568F</div>
+            <div style="font-size: 14px; font-weight: 700">네이비</div>
+            <div style="font-size: 12px; line-height: 1.45; color: #5E6880">주 버튼, 전원 가능한 날, 칠한 칸, 켜진 탭</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="height: 88px; border-radius: 14px; background: #9FBAF1; border: 1px solid rgba(31,42,68,0.08); padding: 12px; box-sizing: border-box; display: flex; align-items: flex-end; font-size: 13px; font-weight: 600; color: #1F2A44">#9FBAF1</div>
+            <div style="font-size: 14px; font-weight: 700">하늘</div>
+            <div style="font-size: 12px; line-height: 1.45; color: #5E6880">모임방 -1 날, 루틴 배경, 강조 배경. 내 일정에는 안 써요</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="height: 88px; border-radius: 14px; background: #EAF3B2; border: 1px solid rgba(31,42,68,0.08); padding: 12px; box-sizing: border-box; display: flex; align-items: flex-end; font-size: 13px; font-weight: 600; color: #1F2A44">#EAF3B2</div>
+            <div style="font-size: 14px; font-weight: 700">라임</div>
+            <div style="font-size: 12px; line-height: 1.45; color: #5E6880">오늘(네이비 테두리와 함께), 보조 버튼, 배지, 켜진 탭 아이콘</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="height: 88px; border-radius: 14px; background: #FDFDF5; border: 1px solid rgba(31,42,68,0.08); padding: 12px; box-sizing: border-box; display: flex; align-items: flex-end; font-size: 13px; font-weight: 600; color: #3D568F">#FDFDF5</div>
+            <div style="font-size: 14px; font-weight: 700">크림</div>
+            <div style="font-size: 12px; line-height: 1.45; color: #5E6880">앱 바탕색, 팝업 바탕</div>
+          </div>
+        
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; padding-top: 4px">
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #1F2A44; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">글자</div>
+            <div style="font-size: 11px; color: #5E6880">#1F2A44</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #5E6880; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">보조 글자</div>
+            <div style="font-size: 11px; color: #5E6880">#5E6880</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #62665E; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">회색 글자</div>
+            <div style="font-size: 11px; color: #5E6880">#62665E</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #A3A79C; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">흐린 글자</div>
+            <div style="font-size: 11px; color: #5E6880">#A3A79C</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #8A8F84; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">진한 회색</div>
+            <div style="font-size: 11px; color: #5E6880">#8A8F84</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #D5D6CA; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">테두리</div>
+            <div style="font-size: 11px; color: #5E6880">#D5D6CA</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #E6E6DA; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">선</div>
+            <div style="font-size: 11px; color: #5E6880">#E6E6DA</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #EFEFE8; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">내 일정·회색 칸</div>
+            <div style="font-size: 11px; color: #5E6880">#EFEFE8</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #FFFFFF; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">흰 바탕</div>
+            <div style="font-size: 11px; color: #5E6880">#FFFFFF</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #DCE6FB; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">연하늘</div>
+            <div style="font-size: 11px; color: #5E6880">#DCE6FB</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #F1F4FC; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">루틴 배경</div>
+            <div style="font-size: 11px; color: #5E6880">#F1F4FC</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #E03131; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">위험</div>
+            <div style="font-size: 11px; color: #5E6880">#E03131</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #C92A2A; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">위험 글자·일요일</div>
+            <div style="font-size: 11px; color: #5E6880">#C92A2A</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #F76707; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">2주 유지</div>
+            <div style="font-size: 11px; color: #5E6880">#F76707</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #FFF0E6; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">2주 유지 연한</div>
+            <div style="font-size: 11px; color: #5E6880">#FFF0E6</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <div style="height: 36px; border-radius: 8px; background: #FEE500; border: 1px solid rgba(31,42,68,0.08)"></div>
+            <div style="font-size: 12px; font-weight: 600">카카오 버튼</div>
+            <div style="font-size: 11px; color: #5E6880">#FEE500</div>
+          </div>
+        
+      </div>
+      <div style="font-size: 12px; line-height: 1.55; color: #5E6880">회색은 쓰임새로 나눠요. 흐린 글자는 다른 달·고를 수 없는 날, 진한 회색은 체크박스 테두리와 내 일정 점, 테두리는 입력칸과 손잡이, 선은 칸 구분선이에요. 이 목록 밖의 색은 쓰지 않아요.</div>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 24px">
+    <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">모임방 캘린더 날짜 표시 (R-04 현황에서만, 홈에는 안 보여요)</div>
+      <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">
+        
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="width: 64px; height: 64px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 16px; font-weight: 700; background: #3D568F; color: #FFFFFF"><span>18</span></div>
+            <div style="font-size: 13px; font-weight: 700; text-align: center">전원 가능</div>
+            <div style="font-size: 12px; color: #5E6880; text-align: center">네이비</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="width: 64px; height: 64px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 16px; font-weight: 700; background: #9FBAF1; color: #1F2A44"><span>18</span><span style="font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 6px; background: #EAF3B2; color: #1F2A44">-1</span></div>
+            <div style="font-size: 13px; font-weight: 700; text-align: center">1명만 안 됨</div>
+            <div style="font-size: 12px; color: #5E6880; text-align: center">하늘 + -1 배지</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="width: 64px; height: 64px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 16px; font-weight: 700; background: #DCE6FB; color: #1F2A44"><span>18</span><span style="font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 5px; border-radius: 6px; background: #FFFFFF; color: #3D568F">4/6</span></div>
+            <div style="font-size: 13px; font-weight: 700; text-align: center">최소 인원 이상</div>
+            <div style="font-size: 12px; color: #5E6880; text-align: center">연하늘 + 인원</div>
+          </div>
+        
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+            <div style="width: 64px; height: 64px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 16px; font-weight: 700; background: #EFEFE8; color: #62665E"><span>18</span></div>
+            <div style="font-size: 13px; font-weight: 700; text-align: center">최소 인원 미만</div>
+            <div style="font-size: 12px; color: #5E6880; text-align: center">회색</div>
+          </div>
+        
+      </div>
+      <div style="display: flex; gap: 20px; font-size: 13px; color: #5E6880; padding-top: 4px">
+        <div style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; height: 28px; border-radius: 50%; background: #EAF3B2; box-shadow: inset 0 0 0 1.5px #3D568F; color: #1F2A44; font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center">15</span>오늘</div>
+        <div style="display: flex; align-items: center; gap: 8px"><span style="width: 28px; height: 28px; border-radius: 8px; box-shadow: inset 0 0 0 2px #1F2A44; color: #1F2A44; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center">17</span>선택한 날</div>
+      </div>
+    </div>
+    <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">글자 (Pretendard)</div>
+      <div style="display: flex; align-items: baseline; gap: 14px"><span style="width: 88px; font-size: 12px; color: #5E6880">제목 1 · 24 / 800</span><span style="font-size: 24px; font-weight: 800; letter-spacing: -0.02em">모임이 확정됐어요</span></div>
+      <div style="display: flex; align-items: baseline; gap: 14px"><span style="width: 88px; font-size: 12px; color: #5E6880">제목 2 · 20 / 700</span><span style="font-size: 20px; font-weight: 700; letter-spacing: -0.01em">12월 17일 목요일</span></div>
+      <div style="display: flex; align-items: baseline; gap: 14px"><span style="width: 88px; font-size: 12px; color: #5E6880">소제목 · 17 / 600</span><span style="font-size: 17px; font-weight: 600">금요일 밤 롤 5인 랭크</span></div>
+      <div style="display: flex; align-items: baseline; gap: 14px"><span style="width: 88px; font-size: 12px; color: #5E6880">본문 · 15 / 400</span><span style="font-size: 15px">다들 가능한 시간을 칠해 주세요</span></div>
+      <div style="display: flex; align-items: baseline; gap: 14px"><span style="width: 88px; font-size: 12px; color: #5E6880">캡션 · 12 / 500</span><span style="font-size: 12px; font-weight: 500; color: #5E6880">6명 중 4명 기입 · 3분 전</span></div>
+    </div>
+  </div>
+
+  <div style="background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 16px">
+    <div style="display: flex; justify-content: space-between; align-items: baseline">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">아이콘 · 24px 꽉 찬 둥근 모양</div>
+      <div style="font-size: 12px; color: #5E6880">기본은 네이비, 꺼진 상태는 #5E6880</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 6px">
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 3.5a2.2 2.2 0 0 1 2.8 0l6.9 5.7c.5.4.7 1 .7 1.6V19a2 2 0 0 1-2 2h-3.5v-5a2.5 2.5 0 0 0-5 0v5H5a2 2 0 0 1-2-2v-8.2c0-.6.3-1.2.7-1.6z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">홈</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10a5 5 0 0 1 4.9 4l.9 5.2a3.2 3.2 0 0 1-5.4 2.4L15.6 16H8.4l-1.8 1.6a3.2 3.2 0 0 1-5.4-2.4L2.1 10A5 5 0 0 1 7 6zM6.7 8.6h1.6v1.6h1.6v1.6H8.3v1.6H6.7v-1.6H5.1v-1.6h1.6zM16.2 8.4a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM18.2 10.7a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">모임방</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM2.5 19a6.5 6.5 0 0 1 13 0 1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 19zM16.5 4.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 12.5a5.5 5.5 0 0 1 4.5 5.9 1.6 1.6 0 0 1-1.6 1.6h-2.6a8 8 0 0 0-2.9-7 5.5 5.5 0 0 1 2.6-.5z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">친구</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6 6 0 0 0-6 6v3.6l-1.6 2.9a1 1 0 0 0 .9 1.5h13.4a1 1 0 0 0 .9-1.5L18 12.1V8.5a6 6 0 0 0-6-6zM9.5 18.5h5a2.5 2.5 0 0 1-5 0z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">알림</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a4.2 4.2 0 1 1 0 8.4A4.2 4.2 0 0 1 12 3zM4 19.5a8 8 0 0 1 16 0 1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19.5z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">내 정보</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">추가</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" transform="rotate(45 12 12)" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">닫기</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.1 4.4a1.5 1.5 0 0 1 0 2.1L9.6 12l5.5 5.5a1.5 1.5 0 1 1-2.1 2.1l-6.6-6.5a1.5 1.5 0 0 1 0-2.2l6.6-6.5a1.5 1.5 0 0 1 2.1 0z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">뒤로</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">더보기</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 2.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM6 9a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM18 15.5a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM7.3 10.6l9.6-5.3.9 1.6-9.6 5.3zM8.2 11.8l9.6 5.3-.9 1.6-9.6-5.3z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">공유</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2.5h6a1 1 0 0 1 1 1V5h4a1 1 0 1 1 0 2H4a1 1 0 0 1 0-2h4V3.5a1 1 0 0 1 1-1zM5 8.5h14l-1 11a2 2 0 0 1-2 1.5H8a2 2 0 0 1-2-1.5z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">삭제</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 1 1 0 19 9.5 9.5 0 0 1 0-19zM12 6.5a1.3 1.3 0 0 1 1.3 1.3v5a1.3 1.3 0 0 1-2.6 0v-5A1.3 1.3 0 0 1 12 6.5zM12 15.2a1.4 1.4 0 1 1 0 2.8 1.4 1.4 0 0 1 0-2.8z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">색 설명</div>
+        </div>
+      
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 8px">
+          <div style="width: 56px; height: 56px; border-radius: 14px; background: #FFFFFF; border: 1px solid #E6E6DA; display: flex; align-items: center; justify-content: center; color: #3D568F">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5l4.6 4L12 4.5l4.4 7 4.6-4-1.7 10A2 2 0 0 1 17.3 19H6.7a2 2 0 0 1-2-1.5z" transform="" fill="currentColor" fill-rule="evenodd"></path></svg>
+          </div>
+          <div style="font-size: 12px; color: #1F2A44">방장</div>
+        </div>
+      
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 24px; align-items: stretch">
+    <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">버튼 · 큰 52 / 보통 44 / 작은 36</div>
+      <button style="height: 52px; border: 0; border-radius: 14px; background: #3D568F; color: #FFFFFF; font-size: 16px; font-weight: 700">후보 보고 확정하기</button>
+      <div style="display: flex; gap: 8px">
+        <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #EAF3B2; color: #1F2A44; font-size: 15px; font-weight: 700">루틴대로 등록</button>
+        <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #DCE6FB; color: #1F2A44; font-size: 15px; font-weight: 700">후보 보기</button>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: transparent; box-shadow: inset 0 0 0 1.5px #D5D6CA; color: #1F2A44; font-size: 15px; font-weight: 600">취소</button>
+        <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #E03131; color: #FFFFFF; font-size: 15px; font-weight: 700">모임방 삭제</button>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: center">
+        <button disabled="" style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #EFEFE8; color: #62665E; font-size: 15px; font-weight: 600">다음 (비활성)</button>
+        <button style="height: 36px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: #3D568F; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" fill="currentColor"></path></svg>가능한 시간</button>
+        <button style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: #EFEFE8; color: #1F2A44; font-size: 13px; font-weight: 600">하루 종일 불가능</button>
+      </div>
+      <div style="font-size: 12px; line-height: 1.5; color: #5E6880">주 버튼 네이비, 보조 버튼 라임·연하늘, 위험한 동작만 빨강</div>
+    </div>
+
+    <div style="flex: 1.15; background: #9FBAF1; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; font-weight: 700; color: #1F2A44">확인 팝업 · 토스트</div>
+      <div style="display: flex; gap: 12px">
+        <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 16px 40px rgba(31,42,68,0.18)">
+          <div style="font-size: 17px; font-weight: 700">이 시간으로 확정할까요?</div>
+          <div style="font-size: 13px; line-height: 1.5; color: #5E6880">12월 18일 (금) 21:00 ~ 24:00, 모두에게 알림이 가요.</div>
+          <div style="display: flex; gap: 8px; margin-top: 8px">
+            <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #EFEFE8; color: #1F2A44; font-size: 15px; font-weight: 600">취소</button>
+            <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #3D568F; color: #FFFFFF; font-size: 15px; font-weight: 700">확인</button>
+          </div>
+        </div>
+        <div style="flex: 1; background: #FDFDF5; border-radius: 18px; padding: 22px 18px 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 16px 40px rgba(31,42,68,0.18)">
+          <div style="font-size: 17px; font-weight: 700">모임방을 삭제할까요?</div>
+          <div style="font-size: 13px; line-height: 1.5; color: #5E6880">삭제한 방은 지난 모임에도 남지 않아요.</div>
+          <div style="display: flex; gap: 8px; margin-top: 8px">
+            <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #EFEFE8; color: #1F2A44; font-size: 15px; font-weight: 600">취소</button>
+            <button style="flex: 1; height: 44px; border: 0; border-radius: 12px; background: #E03131; color: #FFFFFF; font-size: 15px; font-weight: 700">삭제</button>
+          </div>
+        </div>
+      </div>
+      <div style="background: #1F2A44; color: #FDFDF5; border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; box-shadow: 0 10px 28px rgba(31,42,68,0.25)">
+        <span>12월 20일을 종일 불가능으로 바꿨어요</span>
+        <button style="background: none; border: 0; color: #EAF3B2; font-size: 14px; font-weight: 700; padding: 4px 2px">되돌리기</button>
+      </div>
+      <div style="align-self: flex-start; background: #1F2A44; color: #FDFDF5; border-radius: 14px; padding: 14px 16px; font-size: 14px; box-shadow: 0 10px 28px rgba(31,42,68,0.25)">링크를 복사했어요</div>
+    </div>
+  </div>
+
+  <div style="background: #FDFDF5; border-radius: 18px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 13px; font-weight: 700; color: #5E6880">모임방 전용 · 가능한 시간 입력 (R-03)</div>
+      <div style="font-size: 14px; line-height: 1.55; color: #1F2A44">모임방에서 협의할 시간을 넣을 때만 써요. [+ 가능한 시간]이나 빈 칸을 누르면 입력창이 열리고, 시작과 끝을 고르면 블록이 생겨요. 내 캘린더 일정은 회색 "내 일정(불가능)"으로 미리 들어오고, 잘못 들어갔으면 [내 일정 수정]으로 고쳐요. 홈에서는 이 입력창 대신 "일정 추가"(H-02, 제목과 시간)를 써요.</div>
+    </div>
+    <div style="display: flex; gap: 28px; align-items: flex-start">
+      <div style="width: 390px; flex: none; background: #FFFFFF; border-radius: 22px 22px 0 0; box-shadow: 0 -8px 28px rgba(31,42,68,0.12), 0 0 0 1px #E6E6DA; padding-bottom: 20px">
+        <div style="display: flex; justify-content: center; padding: 10px 0 8px"><div style="width: 44px; height: 5px; border-radius: 999px; background: #D5D6CA"></div></div>
+        <div style="padding: 4px 20px 0; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: baseline; justify-content: space-between">
+            <div style="font-size: 20px; font-weight: 700">가능한 시간 추가</div>
+            <div style="font-size: 14px; font-weight: 600; color: #5E6880">12월 18일 (금)</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px">
+            <button style="flex: 1; height: 72px; border: 0; border-radius: 14px; background: #DCE6FB; box-shadow: inset 0 0 0 2px #3D568F; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 16px; color: #1F2A44"><span style="font-size: 12px; font-weight: 600; color: #3D568F">시작</span><span style="font-size: 24px; font-weight: 800">22:00</span></button>
+            <span style="font-size: 18px; font-weight: 700; color: #5E6880">~</span>
+            <button style="flex: 1; height: 72px; border: 0; border-radius: 14px; background: #EFEFE8; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 0 16px; color: #1F2A44"><span style="font-size: 12px; font-weight: 600; color: #5E6880">끝</span><span style="font-size: 20px; font-weight: 800">다음날 01:00</span></button>
+          </div>
+          <div style="display: flex; gap: 6px; justify-content: center">
+            <span style="width: 60px; text-align: center; padding: 8px 0; border-radius: 8px; font-size: 15px; color: #5E6880; font-weight: 500">21:00</span><span style="width: 60px; text-align: center; padding: 8px 0; border-radius: 8px; font-size: 15px; color: #5E6880; font-weight: 500">21:30</span><span style="width: 60px; text-align: center; padding: 8px 0; border-radius: 8px; font-size: 15px; background: #3D568F; color: #FFFFFF; font-weight: 800">22:00</span><span style="width: 60px; text-align: center; padding: 8px 0; border-radius: 8px; font-size: 15px; color: #5E6880; font-weight: 500">22:30</span><span style="width: 60px; text-align: center; padding: 8px 0; border-radius: 8px; font-size: 15px; color: #5E6880; font-weight: 500">23:00</span>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline"><div style="font-size: 13px; font-weight: 700; color: #5E6880">빠른 선택</div><div style="font-size: 12px; color: #5E6880">플레이타임 3시간 기준</div></div>
+            <div style="display: flex; gap: 6px; flex-wrap: wrap">
+              <button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">19:00 ~ 22:00</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">20:00 ~ 23:00</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">21:00 ~ 24:00</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EAF3B2; color: #1F2A44; box-shadow: inset 0 0 0 1.5px #3D568F">22:00 ~ 01:00</button><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; font-size: 13px; font-weight: 600; background: #EFEFE8; color: #1F2A44">하루 종일</button>
+            </div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; align-items: center; justify-content: space-between">
+              <div style="font-size: 13px; font-weight: 700; color: #5E6880">같은 시간 넣을 날 더 고르기</div>
+              <div style="display: flex; align-items: center; gap: 2px">
+                <button aria-label="이전 달" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #3D568F; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.1 4.4a1.5 1.5 0 0 1 0 2.1L9.6 12l5.5 5.5a1.5 1.5 0 1 1-2.1 2.1l-6.6-6.5a1.5 1.5 0 0 1 0-2.2l6.6-6.5a1.5 1.5 0 0 1 2.1 0z" fill="currentColor"></path></svg></button>
+                <span style="font-size: 14px; font-weight: 700; min-width: 72px; text-align: center">2026년 12월</span>
+                <button aria-label="다음 달" style="width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: #3D568F; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.1 4.4a1.5 1.5 0 0 1 0 2.1L9.6 12l5.5 5.5a1.5 1.5 0 1 1-2.1 2.1l-6.6-6.5a1.5 1.5 0 0 1 0-2.2l6.6-6.5a1.5 1.5 0 0 1 2.1 0z" fill="currentColor" transform="rotate(180 12 12)"></path></svg></button>
+              </div>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">
+              <span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">일</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">월</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">화</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">수</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">목</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">금</span><span style="text-align: center; font-size: 11px; font-weight: 600; color: #5E6880">토</span>
+              <button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">29</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">30</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">1</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">2</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">3</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">4</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">5</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">6</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">7</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">8</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">9</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">10</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">11</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">12</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">13</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">14</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">15</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">16</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">17</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #3D568F; color: #FFFFFF">18</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #9FBAF1; color: #1F2A44">19</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">20</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">21</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">22</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">23</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">24</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #9FBAF1; color: #1F2A44">25</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">26</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">27</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">28</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">29</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">30</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: #EFEFE8; color: #1F2A44">31</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">1</button><button style="height: 36px; border: 0; border-radius: 8px; font-size: 13px; font-weight: 700; padding: 0; background: transparent; color: #A3A79C; font-weight: 500">2</button>
+            </div>
+            <div style="font-size: 12px; color: #5E6880">모임 날짜 범위(12/15 ~ 2/14) 밖은 고를 수 없어요. 3일 골랐어요.</div>
+          </div>
+          <div style="font-size: 12px; line-height: 1.5; color: #5E6880">끝이 시작보다 이르면 다음날로 이어져요. 내 일정과 겹치는 시간은 빼고 넣어요.</div>
+          <div style="display: flex; gap: 8px">
+            <button style="flex: 1; height: 52px; border: 0; border-radius: 14px; background: #EFEFE8; color: #1F2A44; font-size: 16px; font-weight: 600">취소</button>
+            <button style="flex: 2; height: 52px; border: 0; border-radius: 14px; background: #3D568F; color: #FFFFFF; font-size: 16px; font-weight: 700">3일에 추가하기</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <div style="font-size: 13px; font-weight: 700; color: #5E6880">모임방 시간표에 보이는 모습</div>
+        <div style="background: #FFFFFF; border-radius: 18px; box-shadow: 0 0 0 1px #E6E6DA; padding: 16px 18px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; justify-content: space-between">
+            <div style="font-size: 17px; font-weight: 700">12월 18일 금요일</div>
+            <div style="display: flex; gap: 6px"><button style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: #EFEFE8; color: #1F2A44; font-size: 13px; font-weight: 600">내 일정 수정</button>
+            <button style="height: 36px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: #3D568F; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; gap: 4px"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a1.5 1.5 0 0 1 1.5 1.5v4.5H18a1.5 1.5 0 0 1 0 3h-4.5V18a1.5 1.5 0 0 1-3 0v-4.5H6a1.5 1.5 0 0 1 0-3h4.5V6A1.5 1.5 0 0 1 12 4.5z" fill="currentColor"></path></svg>가능한 시간</button></div>
+          </div>
+          <div style="display: flex; flex-direction: column">
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)">19:00</div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px solid #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; "><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)"></div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px dashed #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #EFEFE8; color: #62665E; border-top-color: #E6E6DA; border-radius: 8px 8px 0 0;"><span>내 일정 · 저녁 약속 (불가능)</span><span style="font-size: 12px; font-weight: 700; color: #3D568F">수정</span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)">20:00</div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px solid #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #EFEFE8; color: #62665E; border-top-color: #EFEFE8; border-radius: 0 0 8px 8px;"><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)"></div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px dashed #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; "><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)">21:00</div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px solid #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; "><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)"></div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px dashed #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; "><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)">22:00</div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px solid #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #3D568F; color: #FFFFFF; border-top-color: #E6E6DA; border-radius: 8px 8px 0 0;"><span>가능 22:00 ~ 24:00 · 다음날 01:00까지 이어짐</span><span style="font-size: 12px; font-weight: 700; color: #EAF3B2">수정 · 삭제</span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)"></div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px dashed #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #3D568F; color: #FFFFFF; border-top-color: #3D568F; border-radius: 0;"><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)">23:00</div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px solid #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #3D568F; color: #FFFFFF; border-top-color: #3D568F; border-radius: 0;"><span></span></div>
+              </div>
+            
+              <div style="display: flex; height: 30px">
+                <div style="width: 46px; flex: none; font-size: 11px; color: #5E6880; transform: translateY(-7px)"></div>
+                <div style="flex: 1; box-sizing: border-box; border-top: 1px dashed #E6E6DA; font-size: 12px; font-weight: 600; padding: 6px 10px; display: flex; justify-content: space-between; background: #3D568F; color: #FFFFFF; border-top-color: #3D568F; border-radius: 0;"><span></span></div>
+              </div>
+            
+          </div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="height: 28px; border-radius: 6px; background: #3D568F"></span><span style="font-size: 13px; font-weight: 700">가능한 시간</span><span style="font-size: 12px; color: #5E6880">누르면 수정 · 삭제</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="height: 28px; border-radius: 6px; background: #EFEFE8"></span><span style="font-size: 13px; font-weight: 700">내 일정 (불가능)</span><span style="font-size: 12px; color: #5E6880">내 캘린더에서 자동으로 와요. 누르면 내 일정 수정</span></div>
+          <div style="display: flex; flex-direction: column; gap: 4px"><span style="height: 28px; border-radius: 6px; border: 1.5px dashed #D5D6CA; box-sizing: border-box"></span><span style="font-size: 13px; font-weight: 700">빈 칸</span><span style="font-size: 12px; color: #5E6880">누르면 그 시각부터 입력창</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+
+</body></html>
