@@ -26,6 +26,36 @@ export async function startKakaoLogin(next?: string): Promise<void> {
   if (error) throw error;
 }
 
+/** 전화번호 숫자만 남김 (010-1234-5678 → 01012345678) */
+export function phoneDigits(v: string) {
+  return v.replace(/\D/g, "").slice(0, 11);
+}
+/** 입력칸 표시용 하이픈 */
+export function formatPhone(v: string) {
+  const d = phoneDigits(v);
+  if (d.length < 4) return d;
+  if (d.length < 8) return `${d.slice(0, 3)}-${d.slice(3)}`;
+  return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
+}
+export const validPhone = (d: string) => /^01[016789]\d{7,8}$/.test(d);
+const phoneEmail = (d: string) => `${d}@phone.moa.test`;
+
+/** 전화번호 + 비밀번호 로그인 (인증 문자 없음) */
+export async function phoneLogin(phone: string, password: string) {
+  const { error } = await sb().auth.signInWithPassword({ email: phoneEmail(phoneDigits(phone)), password });
+  if (error) throw error;
+}
+
+/** 가입: 서버 함수가 계정을 만들고 바로 로그인. 결과 "ok" | "taken" | "invalid_phone" | "invalid_password" */
+export async function phoneSignup(phone: string, password: string): Promise<string> {
+  const d = phoneDigits(phone);
+  const { data, error } = await sb().rpc("phone_signup", { p_phone: d, p_password: password });
+  if (error) throw error;
+  if (data !== "ok") return data as string;
+  await phoneLogin(d, password);
+  return "ok";
+}
+
 /** 베타 테스트용 이메일 로그인 (NEXT_PUBLIC_TEST_LOGIN=1 일 때만 화면에 보임) */
 export async function testLogin(email: string, password: string) {
   const { error } = await sb().auth.signInWithPassword({ email, password });
@@ -40,5 +70,5 @@ export async function signOut() {
 export const LOGIN_FAILED_MESSAGE = "로그인하지 못했어요. 다시 시도해주세요.";
 
 /** 지금 약관 버전. 약관이 바뀌면 올리고 CHANGES에 바뀐 점을 적습니다 (A-02 재동의) */
-export const TERMS_VERSION = 1;
-export const TERMS_CHANGES: string[] = [];
+export const TERMS_VERSION = 2;
+export const TERMS_CHANGES: string[] = ["로그인 방식이 카카오 계정에서 휴대폰 번호·비밀번호로 바뀌었어요", "받는 개인정보가 휴대폰 번호로 바뀌었어요"];

@@ -21,7 +21,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 ## 3. 기술 스택과 제약
 
 - Next.js 16.5 (App Router), React 19.3, Tailwind CSS 4.3, TypeScript
-- Supabase (DB, 인증, 실시간), 카카오 로그인은 Supabase Auth의 Kakao provider
+- Supabase (DB, 인증, 실시간), 로그인은 휴대폰 번호+비밀번호(인증 문자 없음, `phone_signup` RPC가 계정 생성, 내부 이메일 `<번호>@phone.moa.test`)
 - 카카오톡 공유는 쓰지 않음(초대 링크 복사로 대신). 채팅방(디스코드·오픈채팅) 링크 칸도 두지 않음
 - 배포는 Vercel
 - **유료 서버는 쓰지 않습니다.** 모든 서비스는 무료 플랜 안에서만 씁니다.
