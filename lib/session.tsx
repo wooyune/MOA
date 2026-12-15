@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
+import { syncPush } from "@/lib/push";
 import { sb } from "@/lib/supabase/client";
 import type { Routine } from "@/lib/schedule";
 import type { Profile } from "@/lib/room";
@@ -77,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSettings(s.data as Settings | null);
     setLoading(false);
     void refreshCounts();
+    void syncPush().catch(() => {});
   }, [refreshCounts]);
 
   const patchSettings = useCallback(

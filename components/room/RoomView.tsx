@@ -13,6 +13,7 @@ import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { errorText } from "@/lib/data";
 import { computeRoom, memberName, roomPhase } from "@/lib/room";
+import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, shortDate } from "@/lib/time";
@@ -226,7 +227,7 @@ export default function RoomView({ id }: { id: string }) {
             onClick: async () => {
               setPushAsk(false);
               await patchSettings({ push_asked: true }).catch(() => {});
-              await Notification.requestPermission().catch(() => {});
+              await askPush().catch(() => {});
             },
           },
         ]}
