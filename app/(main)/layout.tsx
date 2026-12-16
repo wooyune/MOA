@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Header from "@/components/layout/Header";
 import BottomTab from "@/components/layout/BottomTab";
-import InstallGuide from "@/components/layout/InstallGuide";
 import SessionGate from "@/components/layout/SessionGate";
 import WelcomeToast from "@/components/layout/WelcomeToast";
 import { ToastProvider } from "@/components/common/Toast";
@@ -22,7 +21,6 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
       <Suspense fallback={null}>
         <BottomTab />
       </Suspense>
-      <InstallGuide />
       <WelcomeToast />
     </ToastProvider>
   );
