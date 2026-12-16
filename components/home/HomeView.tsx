@@ -19,32 +19,31 @@ import Flower, { flowerColor } from "@/components/calendar/Flower";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import WeekView from "@/components/calendar/WeekView";
 import type { SheetSnap } from "@/components/calendar/BottomSheet";
-import { deleteEvent, fetchDayOffs, fetchMyEvents, setDayOff } from "@/lib/data";
+import { useCategories } from "@/components/calendar/CategorySheet";
+import TodoEditor, { type TodoTarget } from "./TodoEditor";
+import TodoList, { sortItems, TodoRow, useSettling } from "./TodoList";
+import { deleteEvent, errorText, fetchDayOffs, fetchMyEvents, setDayOff } from "@/lib/data";
+import { createTodo, deleteTodo, fetchTodos, moveTodos, setTodoDone, TodoBook, type Todo, type TodoCheck, type TodoItem } from "@/lib/todos";
 import { routineSegments, segmentsOn, type EventRow, type Segment } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
-import { useIsShort } from "@/lib/useMedia";
-import {
-  addDays,
-  addMonths,
-  dateLabel,
-  dday,
-  durationLabel,
-  endLabel,
-  hhmm,
-  monthStart,
-  parseDate,
-  rangeLabel,
-  shortDate,
-  today,
-  weekStart,
-  type DateStr,
-} from "@/lib/time";
+import { useIsPC, useIsShort } from "@/lib/useMedia";
+import { addDays, addMonths, dateLabel, dday, durationLabel, endLabel, hhmm, monthStart, parseDate, rangeLabel, shortDate, today, weekStart, type DateStr } from "@/lib/time";
 
-/** H-01 홈: 큰 월 캘린더 + 다가오는 모임 + 그날 시간표 (모바일 바텀시트, PC 나란히) */
+/** "토익"을 / "과제"를 */
+const eulReul = (w: string) => {
+  const c = w.trim().charCodeAt(w.trim().length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "을" : "를";
+};
+const OVERDUE_KEY = "moa:overdue-hidden";
+const TODO_CAT_KEY = "moa:todo-cat";
+
+/** H-01 홈: 큰 월 캘린더 + 다가오는 모임 + 오늘 할 일 + 그날 칸([시간표 | 할 일], 모바일 바텀시트, PC 나란히) */
 export default function HomeView() {
   const t = today();
   const toast = useToast();
   const short = useIsShort();
+  const pc = useIsPC();
+  const categories = useCategories();
   const { settings } = useSession();
   const [month, setMonth] = useState(monthStart(t));
   const [view, setView] = useState<"month" | "week">("month");
@@ -56,7 +55,30 @@ export default function HomeView() {
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [meeting, setMeeting] = useState<Segment | null>(null);
   const [legend, setLegend] = useState(false);
-  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [selection, setSelection] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const [tab, setTab] = useState<"time" | "todo">("time");
+  const [todoData, setTodoData] = useState<{
+    todos: Todo[];
+    checks: TodoCheck[];
+  } | null>(null);
+  const [todoEditor, setTodoEditor] = useState<TodoTarget | null>(null);
+  const [converting, setConverting] = useState<{
+    todo: Todo;
+    date: DateStr;
+  } | null>(null);
+  const [overdueHidden, setOverdueHidden] = useState(() => typeof window !== "undefined" && localStorage.getItem(OVERDUE_KEY) === t);
+  const card = useSettling();
+
+  const loadTodos = useCallback(async () => {
+    try {
+      setTodoData(await fetchTodos(today()));
+    } catch {
+      // 할 일을 못 불러와도 캘린더는 그대로 써요
+    }
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -70,15 +92,20 @@ export default function HomeView() {
   }, []);
 
   useEffect(() => {
-    const id = setTimeout(load, 0);
+    const id = setTimeout(() => {
+      void load();
+      void loadTodos();
+    }, 0);
+    window.addEventListener("online", loadTodos);
     window.addEventListener("online", load);
     window.addEventListener("moa:categories", load); // 카테고리 색이 바뀌면 꽃 색도
     return () => {
       clearTimeout(id);
       window.removeEventListener("online", load);
+      window.removeEventListener("online", loadTodos);
       window.removeEventListener("moa:categories", load);
     };
-  }, [load]);
+  }, [load, loadTodos]);
 
   const list = useMemo(() => events ?? [], [events]);
   const minMonth = addMonths(monthStart(t), -12);
@@ -104,6 +131,86 @@ export default function HomeView() {
     }
   };
 
+  // 할 일
+  const book = useMemo(() => (todoData ? new TodoBook(todoData.todos, todoData.checks) : null), [todoData]);
+  const catColor = (id: string | null) => categories?.find((c) => c.id === id)?.color ?? null;
+  const dayItems = book?.itemsOn(selected) ?? [];
+  const todayItems = useMemo(() => book?.itemsOn(t) ?? [], [book, t]);
+  const overdue = selected === t && !overdueHidden ? (book?.overdue(t) ?? []) : [];
+
+  const setCheck = (item: TodoItem, on: boolean) =>
+    setTodoData(
+      (d) =>
+        d && {
+          ...d,
+          checks: on
+            ? [
+                ...d.checks,
+                {
+                  todo_id: item.todo.id,
+                  date: item.date,
+                  done_at: new Date().toISOString(),
+                },
+              ]
+            : d.checks.filter((c) => !(c.todo_id === item.todo.id && c.date === item.date)),
+        },
+    );
+  const toggleTodo = async (item: TodoItem) => {
+    const on = !item.done;
+    setCheck(item, on);
+    try {
+      await setTodoDone(item.todo.id, item.date, on);
+      if (on)
+        toast(`${item.todo.title}${eulReul(item.todo.title)} 끝냈어요`, {
+          label: "되돌리기",
+          onClick: async () => {
+            setCheck(item, false);
+            await setTodoDone(item.todo.id, item.date, false).catch(() => {});
+          },
+        });
+    } catch {
+      setCheck(item, !on);
+      toast("저장하지 못했어요. 다시 시도해주세요.");
+    }
+  };
+  const bringOverdue = async () => {
+    const ids = (book?.overdue(t) ?? []).map((i) => i.todo.id);
+    try {
+      await moveTodos(ids, t);
+      toast(`할 일 ${ids.length}개를 오늘로 가져왔어요`);
+      void loadTodos();
+    } catch (e) {
+      toast(errorText(e));
+    }
+  };
+  const hideOverdue = () => {
+    localStorage.setItem(OVERDUE_KEY, t);
+    setOverdueHidden(true);
+  };
+  const quickAdd = async (title: string) => {
+    const last = localStorage.getItem(TODO_CAT_KEY);
+    const cat = categories?.some((c) => c.id === last) ? last : null;
+    try {
+      await createTodo({
+        title,
+        date: selected,
+        category_id: cat,
+        memo: null,
+        repeat: null,
+      });
+      void loadTodos();
+    } catch (e) {
+      toast(errorText(e));
+      throw e;
+    }
+  };
+  const openTodos = () => {
+    setSelected(t);
+    setMonth(monthStart(t));
+    setTab("todo");
+    if (snap === "collapsed") setSnap("middle");
+  };
+
   // 다가오는 확정 모임
   const [nowMs] = useState(() => Date.now());
   const upcoming = useMemo(() => {
@@ -121,10 +228,13 @@ export default function HomeView() {
   const isOff = dayOffs.includes(selected);
   const meetings = segs.filter((s) => s.event.kind === "meeting").length;
   const mine = segs.length - meetings;
+  const todoLeft = dayItems.filter((i) => !i.done).length;
+  const todoPart = dayItems.length ? (todoLeft ? `할 일 ${todoLeft}개 남음` : "할 일 다 함") : null;
   const summary = isOff
-    ? "하루 종일 불가능"
-    : [selected === t ? "오늘" : null, meetings ? `모임 ${meetings}개` : null, mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null].filter(Boolean).join(" · ") ||
-      (selected === t ? "오늘 · 일정 없음" : "일정 없음");
+    ? [selected === t ? "오늘" : null, "하루 종일 불가능", todoPart].filter(Boolean).join(" · ")
+    : [selected === t ? "오늘" : null, meetings ? `모임 ${meetings}개` : null, mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null, todoPart || (meetings + mine ? null : "일정 없음")]
+        .filter(Boolean)
+        .join(" · ");
 
   const toBlock = (s: Segment): TBlock => ({
     key: `${s.event.id}-${s.occurrence}-${s.start}`,
@@ -171,109 +281,191 @@ export default function HomeView() {
             const ss = segmentsOn(list, d);
             // 꽃 색: 확정 모임(남색) 먼저, 그다음 카테고리 색을 나온 순서대로 (같은 색은 한 번만)
             const keys = [...new Set(ss.map((s) => (s.event.kind === "meeting" ? "meeting" : (s.event.color ?? "gray"))))].sort((a, b) => Number(b === "meeting") - Number(a === "meeting"));
+            const b = book && d.slice(0, 7) === month.slice(0, 7) ? book.badge(d, t) : { left: 0, total: 0 };
             return {
-              flower: { colors: keys.map((k) => flowerColor(k === "gray" ? null : k)), off },
-              label: off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : undefined,
+              flower: {
+                colors: keys.map((k) => flowerColor(k === "gray" ? null : k)),
+                off,
+              },
+              label: [off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
+              corner: b.total ? <TodoBadge left={b.left} /> : undefined,
             };
           }}
         />
       ) : (
-        <WeekCalendar
-          selected={selected}
-          setSelected={setSelected}
-          events={list}
-          dayOffs={dayOffs}
-          onLegend={() => setLegend(true)}
-          toggle={<ViewToggle view={view} onChange={setView} />}
-        />
+        <WeekCalendar selected={selected} setSelected={setSelected} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={<ViewToggle view={view} onChange={setView} />} />
       )}
     </div>
   );
 
-  const below = (
-    <section aria-label="다가오는 모임">
+  // 오늘 할 일: 남은 것만 (방금 체크한 건 잠깐 남겨 둠). 없으면 칸을 숨겨요
+  const todayShown = sortItems(
+    todayItems.filter((i) => !i.done || card.settling.has(i.todo.id)),
+    card.settling,
+  ).slice(0, pc ? 5 : short ? 1 : 3);
+  const todayDone = todayItems.filter((i) => i.done).length;
+  const todayCard = todayItems.length > 0 && (
+    <section aria-label="오늘 할 일">
       <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-body font-bold">다가오는 모임</h2>
-        {upcoming.length > 0 && (
-          <Link href="/rooms" className="text-caption font-semibold text-sub">
-            {short && upcoming.length > 1 ? `외 ${upcoming.length - 1}개 보기` : "모두 보기"}
-          </Link>
-        )}
+        <h2 className="text-body font-bold">
+          오늘 할 일{" "}
+          <span className="text-sub">
+            · {todayDone}/{todayItems.length}
+          </span>
+        </h2>
+        <button type="button" onClick={openTodos} className="-mr-1 flex min-h-9 items-center px-1 text-caption font-semibold text-sub">
+          할 일 보기 ›
+        </button>
       </div>
-      {failed ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl bg-surface p-5 text-center shadow-[0_0_0_1px_var(--color-line)]">
-          <p className="text-body font-bold">일정을 불러오지 못했어요</p>
-          <p className="text-caption font-normal text-sub">인터넷 연결을 확인하고 다시 시도해 주세요</p>
-          <Button size="sm" variant="soft" onClick={load}>
-            다시 시도
-          </Button>
-        </div>
-      ) : !events ? (
-        <div className="flex flex-col gap-2">
-          {Array.from({ length: short ? 1 : 3 }, (_, i) => (
-            <Skeleton key={i} className="h-14 w-full rounded-xl" />
-          ))}
-        </div>
-      ) : upcoming.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-5">
-          <p className="text-sm font-bold">다가오는 모임이 없어요</p>
-          <Link href="/rooms/new" className="flex h-9 items-center rounded-full bg-lime px-4 text-[13px] font-bold">
-            모임 만들기
-          </Link>
-        </div>
+      {todayShown.length === 0 ? (
+        <p className="flex h-11 items-center gap-2 rounded-xl bg-surface px-3.5 text-sm font-semibold shadow-[0_0_0_1px_var(--color-line)]">
+          <span className="flex size-5 items-center justify-center rounded-full bg-navy text-lime">
+            <Icon name="check" size={13} />
+          </span>
+          오늘 할 일을 다 했어요
+        </p>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {upcoming.slice(0, short ? 1 : 3).map(({ ev, date }) => (
-            <li key={ev.id}>
-              <button
-                type="button"
-                onClick={() => setMeeting({ event: ev, occurrence: date, start: ev.start_min, end: ev.end_min, continued: false })}
-                className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]"
-              >
-                <Badge tone="dday">{dday(date)}</Badge>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold">{ev.title}</span>
-                  <span className="block text-caption font-normal text-sub">
-                    {shortDate(date)} {hhmm(ev.start_min)}
-                  </span>
-                </span>
-                <MiniAvatars names={ev.meeting?.members.map((m) => m.name) ?? []} />
-              </button>
-            </li>
+        <ul className="divide-y divide-line rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+          {todayShown.map((i) => (
+            <TodoRow
+              key={i.todo.id}
+              compact
+              item={i}
+              color={catColor(i.todo.category_id)}
+              onToggle={() => {
+                if (!i.done) card.hold(i.todo.id);
+                void toggleTodo(i);
+              }}
+              onOpen={() =>
+                setTodoEditor({
+                  mode: "edit",
+                  todo: i.todo,
+                  occurrence: i.date,
+                })
+              }
+            />
           ))}
         </ul>
       )}
     </section>
   );
 
+  const below = (
+    <>
+      <section aria-label="다가오는 모임">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="text-body font-bold">다가오는 모임</h2>
+          {upcoming.length > 0 && (
+            <Link href="/rooms" className="text-caption font-semibold text-sub">
+              {short && upcoming.length > 1 ? `외 ${upcoming.length - 1}개 보기` : "모두 보기"}
+            </Link>
+          )}
+        </div>
+        {failed ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl bg-surface p-5 text-center shadow-[0_0_0_1px_var(--color-line)]">
+            <p className="text-body font-bold">일정을 불러오지 못했어요</p>
+            <p className="text-caption font-normal text-sub">인터넷 연결을 확인하고 다시 시도해 주세요</p>
+            <Button size="sm" variant="soft" onClick={load}>
+              다시 시도
+            </Button>
+          </div>
+        ) : !events ? (
+          <div className="flex flex-col gap-2">
+            {Array.from({ length: short ? 1 : 3 }, (_, i) => (
+              <Skeleton key={i} className="h-14 w-full rounded-xl" />
+            ))}
+          </div>
+        ) : upcoming.length === 0 ? (
+          <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-5">
+            <p className="text-sm font-bold">다가오는 모임이 없어요</p>
+            <Link href="/rooms/new" className="flex h-9 items-center rounded-full bg-lime px-4 text-[13px] font-bold">
+              모임 만들기
+            </Link>
+          </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {upcoming.slice(0, short ? 1 : 3).map(({ ev, date }) => (
+              <li key={ev.id}>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMeeting({
+                      event: ev,
+                      occurrence: date,
+                      start: ev.start_min,
+                      end: ev.end_min,
+                      continued: false,
+                    })
+                  }
+                  className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]"
+                >
+                  <Badge tone="dday">{dday(date)}</Badge>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold">{ev.title}</span>
+                    <span className="block text-caption font-normal text-sub">
+                      {shortDate(date)} {hhmm(ev.start_min)}
+                    </span>
+                  </span>
+                  <MiniAvatars names={ev.meeting?.members.map((m) => m.name) ?? []} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      {todayCard}
+    </>
+  );
+
   const header = (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <DatePickTitle
-          value={selected}
-          min={minMonth}
-          max={addDays(addMonths(maxMonth, 1), -1)}
-          onChange={(d) => {
-            setSelected(d);
-            setMonth(monthStart(d));
-          }}
-        />
-        <p className="text-caption font-normal text-sub">{summary}</p>
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <DatePickTitle
+            value={selected}
+            min={minMonth}
+            max={addDays(addMonths(maxMonth, 1), -1)}
+            onChange={(d) => {
+              setSelected(d);
+              setMonth(monthStart(d));
+            }}
+          />
+          <p className="text-caption font-normal text-sub">{summary}</p>
+        </div>
+        {tab === "todo" ? (
+          <Button size="sm" onClick={() => setTodoEditor({ mode: "new", date: selected })}>
+            <Icon name="plus" size={16} className="text-lime" />할 일 추가
+          </Button>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-pressed={isOff}
+              disabled={!events}
+              onClick={() => toggleDayOff(selected)}
+              className={`flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold disabled:text-faint ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
+            >
+              {isOff && <Icon name="check" size={14} />}
+              종일 불가능
+            </button>
+            <Button
+              size="sm"
+              onClick={() =>
+                setEditor({
+                  mode: "new",
+                  date: selected,
+                  start: 19 * 60,
+                  end: 19 * 60 + 60,
+                })
+              }
+            >
+              <Icon name="plus" size={16} className="text-lime" />
+              일정 추가
+            </Button>
+          </>
+        )}
       </div>
-      <button
-        type="button"
-        aria-pressed={isOff}
-        disabled={!events}
-        onClick={() => toggleDayOff(selected)}
-        className={`flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold disabled:text-faint ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
-      >
-        {isOff && <Icon name="check" size={14} />}
-        종일 불가능
-      </button>
-      <Button size="sm" onClick={() => setEditor({ mode: "new", date: selected, start: 19 * 60, end: 19 * 60 + 60 })}>
-        <Icon name="plus" size={16} className="text-lime" />
-        일정 추가
-      </Button>
+      <DayTabs tab={tab} onChange={setTab} left={todoLeft} />
     </div>
   );
 
@@ -283,6 +475,7 @@ export default function HomeView() {
         calendar={calendar}
         below={below}
         header={header}
+        collapsedHeight={short ? 196 : 224}
         snap={selection ? "full" : snap}
         onSnapChange={setSnap}
         footer={
@@ -294,7 +487,12 @@ export default function HomeView() {
               <Button
                 block
                 onClick={() => {
-                  setEditor({ mode: "new", date: selected, start: selection.start, end: selection.end });
+                  setEditor({
+                    mode: "new",
+                    date: selected,
+                    start: selection.start,
+                    end: selection.end,
+                  });
                   setSelection(null);
                 }}
               >
@@ -304,7 +502,31 @@ export default function HomeView() {
           ) : undefined
         }
       >
-        {!events ? (
+        {tab === "todo" ? (
+          !todoData ? (
+            <div className="flex flex-col gap-2 pt-2">
+              <Skeleton className="h-11 w-full" />
+              <Skeleton className="h-11 w-3/4" />
+            </div>
+          ) : (
+            <TodoList
+              items={dayItems}
+              overdue={overdue}
+              onToggle={toggleTodo}
+              onOpen={(i) =>
+                setTodoEditor({
+                  mode: "edit",
+                  todo: i.todo,
+                  occurrence: i.date,
+                })
+              }
+              onAdd={() => setTodoEditor({ mode: "new", date: selected })}
+              onBringOverdue={bringOverdue}
+              onDismissOverdue={hideOverdue}
+              quickAdd={pc ? quickAdd : undefined}
+            />
+          )
+        ) : !events ? (
           <div className="flex flex-col gap-2 pt-2">
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-10 w-3/4" />
@@ -317,17 +539,95 @@ export default function HomeView() {
             dayOff={isOff}
             selection={selection}
             onSelectionChange={setSelection}
-            onEmptyClick={(min) => setEditor({ mode: "new", date: selected, start: min, end: min + 30 })}
+            onEmptyClick={(min) =>
+              setEditor({
+                mode: "new",
+                date: selected,
+                start: min,
+                end: min + 30,
+              })
+            }
             emptyHint="빈칸을 눌러 일정을 추가해보세요."
-            nextDay={{ label: `다음날 ${shortDate(next)}`, blocks: segmentsOn(list, next).map(toBlock) }}
+            nextDay={{
+              label: `다음날 ${shortDate(next)}`,
+              blocks: segmentsOn(list, next).map(toBlock),
+            }}
           />
         )}
       </CalendarLayout>
 
-      <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={load} />
+      <EventEditor
+        target={editor}
+        onClose={() => {
+          setEditor(null);
+          setConverting(null);
+        }}
+        onSaved={() => {
+          void load();
+          if (converting) {
+            // 할 일 → 일정: 일정이 저장되면 할 일은 지워요 (반복이면 그날만)
+            void deleteTodo(converting.todo, converting.date, converting.todo.repeat ? "this" : "all").finally(loadTodos);
+            setTab("time");
+          }
+        }}
+      />
+      <TodoEditor
+        target={todoEditor}
+        onClose={() => setTodoEditor(null)}
+        onSaved={loadTodos}
+        onMakeEvent={(todo, date) => {
+          setTodoEditor(null);
+          setConverting({ todo, date });
+          setEditor({
+            mode: "new",
+            date,
+            start: 19 * 60,
+            end: 20 * 60,
+            prefill: {
+              title: todo.title,
+              categoryId: todo.category_id,
+              memo: todo.memo,
+            },
+          });
+        }}
+      />
       <MeetingCard seg={meeting} onClose={() => setMeeting(null)} onRemoved={load} />
       <Modal open={legend} title="캘린더 표시" actions={[]} cancelLabel="닫기" onClose={() => setLegend(false)} description={<Legend />} />
     </div>
+  );
+}
+
+/** 그날 칸 전환: [시간표 | 할 일] */
+function DayTabs({ tab, onChange, left }: { tab: "time" | "todo"; onChange: (t: "time" | "todo") => void; left: number }) {
+  return (
+    <div role="tablist" aria-label="그날 보기" className="flex h-11 rounded-full bg-fill p-1">
+      {(["time", "todo"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={tab === v}
+          onClick={() => onChange(v)}
+          className={`flex flex-1 items-center justify-center gap-1.5 rounded-full text-[13px] font-bold ${tab === v ? "bg-surface text-ink shadow-[0_1px_2px_rgba(31,42,68,0.15)]" : "text-sub"}`}
+        >
+          {v === "time" ? "시간표" : "할 일"}
+          {v === "todo" && left > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-navy px-1 text-[11px] text-white">{left}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** 꽃 오른쪽 위: 남은 할 일 수(흰 알약) / 다 끝낸 날(남색 + 라임 체크) */
+function TodoBadge({ left }: { left: number }) {
+  return left ? (
+    <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-surface px-1 text-[10px] font-bold leading-none text-ink shadow-[0_0_0_1px_var(--color-border)]">
+      {left > 9 ? "9+" : left}
+    </span>
+  ) : (
+    <span className="flex size-4 items-center justify-center rounded-full bg-navy text-lime">
+      <Icon name="check" size={11} />
+    </span>
   );
 }
 
@@ -412,6 +712,8 @@ function Legend() {
     [f([], { selected: true }), "선택한 날"],
     [f([], { off: true }), "종일 불가능"],
     [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
+    [<TodoBadge key="t" left={3} />, "남은 할 일 수 (반복 할 일은 오늘만 세요)"],
+    [<TodoBadge key="d" left={0} />, "그날 할 일을 다 했어요"],
   ];
   return (
     <div className="flex flex-col gap-2.5 pt-1 text-sm text-ink">
@@ -435,7 +737,9 @@ export function MiniAvatars({ names, max = 3 }: { names: string[]; max?: number 
           {n.slice(0, 1)}
         </span>
       ))}
-      {names.length > max && <span className="-ml-2 flex size-7 items-center justify-center rounded-full bg-fill text-[10px] font-bold shadow-[0_0_0_2px_var(--color-surface)]">+{names.length - max}</span>}
+      {names.length > max && (
+        <span className="-ml-2 flex size-7 items-center justify-center rounded-full bg-fill text-[10px] font-bold shadow-[0_0_0_2px_var(--color-surface)]">+{names.length - max}</span>
+      )}
     </span>
   );
 }
@@ -517,4 +821,3 @@ function MeetingCard({ seg, onClose, onRemoved }: { seg: Segment | null; onClose
     </>
   );
 }
-

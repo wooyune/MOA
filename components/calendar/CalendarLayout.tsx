@@ -20,6 +20,8 @@ type Props = {
   /** 모바일에서 시트를 띄울 높이 (하단 탭 64, 모임방 주 버튼 자리 등) */
   bottom?: number;
   coverTab?: boolean;
+  /** 모바일 시트 접힘 높이 (머리가 두 줄인 홈은 더 높게) */
+  collapsedHeight?: number;
   /** PC 왼쪽 폭 비율 */
   pcHeight?: string;
 };
@@ -28,7 +30,7 @@ type Props = {
  * 반응형 틀 (C-01). 모바일은 위에 월 캘린더, 아래 바텀시트에 시간표.
  * PC(768px 이상)는 시트 없이 왼쪽 캘린더, 오른쪽 시간표를 나란히.
  */
-export default function CalendarLayout({ calendar, below, header, children, footer, snap, onSnapChange, bottom = 64, coverTab = true, pcHeight = "calc(100dvh - 180px)" }: Props) {
+export default function CalendarLayout({ calendar, below, header, children, footer, snap, onSnapChange, bottom = 64, coverTab = true, collapsedHeight, pcHeight = "calc(100dvh - 180px)" }: Props) {
   const pc = useIsPC();
   const short = useIsShort();
   if (pc) {
@@ -48,7 +50,7 @@ export default function CalendarLayout({ calendar, below, header, children, foot
       </div>
     );
   }
-  const collapsed = short ? 150 : 176;
+  const collapsed = collapsedHeight ?? (short ? 150 : 176);
   return (
     <>
       <div className="flex flex-col gap-4" style={{ paddingBottom: collapsed + 12 }}>
