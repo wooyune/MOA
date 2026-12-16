@@ -27,6 +27,7 @@ import {
   addMonths,
   dateLabel,
   dday,
+  durationLabel,
   endLabel,
   hhmm,
   monthStart,
@@ -130,8 +131,9 @@ export default function HomeView() {
     end: s.end,
     tone: s.event.kind === "meeting" ? "meeting" : "mine",
     className: s.event.kind === "meeting" ? undefined : `${eventColor(s.event.color).block} ${eventColor(s.event.color).line} text-ink`,
-    title: s.event.title ?? "",
-    sub: `${hhmm(s.event.start_min)} ~ ${endLabel(s.event.end_min, { short: true })}`,
+    // 제목 앞에 시작 시간: [14:00] 오버워치
+    title: `[${hhmm(s.event.start_min)}] ${s.event.title ?? ""}`,
+    sub: `~ ${endLabel(s.event.end_min, { short: true })} · ${durationLabel(s.event.end_min - s.event.start_min)}`,
     continued: s.continued,
     onClick: () => (s.event.kind === "meeting" ? setMeeting(s) : setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence })),
   });
