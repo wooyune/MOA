@@ -11,6 +11,8 @@ export type RoomRow = {
   range_start: DateStr;
   range_end: DateStr;
   min_members: number | null;
+  /** 총원(방장 포함). 예전 방은 null → 지금 멤버 수를 총원으로 봄 */
+  capacity: number | null;
   host_id: string | null;
   invite_code: string;
   created_at: string;
@@ -73,11 +75,22 @@ export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
 
 export type RoomCalc = ReturnType<typeof computeRoom>;
 
+/** 총원: 정해 둔 값, 없으면(예전 방) 지금 멤버 수 */
+export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) => room.capacity ?? memberCount;
+
+/** 모두 기입 완료: 총원만큼 들어왔고 모두 시간을 넣음 */
+export function roomComplete(room: Pick<RoomRow, "capacity">, members: Pick<MemberRow, "submitted_at">[]) {
+  return members.length >= Math.max(2, roomTotal(room, members.length)) && members.every((m) => m.submitted_at);
+}
+
 export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow[], busy: BusyRow[]) {
   const submitted = members.filter((m) => m.submitted_at).map((m) => m.user_id);
   const maps = freeMaps(room, avail, busy);
   const n = submitted.length;
-  const need = room.min_members ?? n;
+  /** 날짜 상태는 총원 기준. 총원이 다 들어와 모두 넣기 전에는 "전원 가능"·"-1"이 나오지 않음 */
+  const total = roomTotal(room, members.length);
+  const complete = roomComplete(room, members);
+  const need = room.min_members ?? total;
   const len = room.playtime_min / 30;
   const t = today();
   const now = nowMin();
@@ -104,17 +117,18 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
     }
     let status: DayStatus = "none";
     if (n > 0 && best > 0) {
-      if (best === n) status = "all";
-      else if (best === n - 1 && n >= 2) status = "minus1";
+      if (complete && best === total) status = "all";
+      else if (complete && best === total - 1 && total >= 2) status = "minus1";
       else if (best >= need) status = "enough";
       else status = "low";
     }
-    stats.set(date, { date, best, start, status, n });
+    stats.set(date, { date, best, start, status, n: total });
   }
 
   const names = new Map(members.map((m) => [m.user_id, memberName(m.profiles)]));
   const candidates: Candidate[] = [];
-  const future = [...stats.values()].filter((s) => s.date >= t && s.start !== null);
+  // 후보는 총원이 다 들어와 모두 넣은 뒤에만
+  const future = complete ? [...stats.values()].filter((s) => s.date >= t && s.start !== null) : [];
   for (const s of future) if (candidates.length < 5 && s.status === "all") candidates.push({ date: s.date, start: s.start!, status: "all", missing: [] });
   for (const s of future) {
     if (candidates.length >= 5) break;
@@ -124,7 +138,7 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   }
   candidates.sort((a, b) => (a.status === b.status ? a.date.localeCompare(b.date) : a.status === "all" ? -1 : 1));
 
-  return { maps, stats, candidates, startsOn, submitted, n, need, names };
+  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names };
 }
 
 /** 날짜 창: 플레이타임 이상 이어지는 시간대와 인원 */

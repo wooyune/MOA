@@ -25,7 +25,8 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void }) {
   const toast = useToast();
 
   const members = room.room_members;
-  const allIn = members.length >= 2 && members.every((m) => m.submitted_at);
+  const allIn = calc.complete;
+  const waitingJoin = calc.total - members.length; // 아직 안 들어온 자리
   const stats = [...calc.stats.values()].filter((s) => s.date >= t);
   const allGray = calc.n > 0 && stats.length > 0 && stats.every((s) => s.status === "low" || s.status === "none");
 
@@ -47,6 +48,16 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void }) {
     <div className="flex flex-1 flex-col gap-4 pt-1 md:pt-4">
       <MemberChips {...props} />
 
+      {!allIn && (
+        <p className="rounded-xl bg-surface px-4 py-3 text-sm shadow-[0_0_0_1px_var(--color-line)]">
+          <b>
+            총원 {calc.total}명 중 {members.length}명 참여 · {calc.n}명 기입
+          </b>
+          <span className="block text-caption font-normal text-sub">
+            {waitingJoin > 0 ? `${waitingJoin}명이 더 들어와야 해요. ` : ""}모두 들어와 시간을 넣으면 가능한 날짜와 추천 후보가 나와요.
+          </span>
+        </p>
+      )}
       {allIn && (
         <div className="flex flex-col gap-2 rounded-xl bg-lime px-4 py-3 md:flex-row md:items-center">
           <p className="flex-1 text-sm font-bold">
@@ -94,7 +105,8 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void }) {
             </div>
           ) : (
             <div className="rounded-card bg-surface p-5 text-caption font-normal leading-normal text-sub shadow-[0_0_0_1px_var(--color-line)]">
-              모두 시간을 넣으면 여기에 추천 후보가 나와요. 날짜를 누르면 그날 누가 되는지 볼 수 있어요.
+              총원 {calc.total}명이 모두 들어와 시간을 넣으면 여기에 추천 후보가 나와요.
+              {waitingJoin > 0 ? ` 아직 ${waitingJoin}명이 더 들어와야 해요.` : ""} 날짜를 누르면 그날 누가 되는지 볼 수 있어요.
             </div>
           )}
         </aside>
@@ -282,8 +294,8 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
                       {startRangeLabel({ from: w.start, to: w.end - room.playtime_min })}
                       <span className="ml-1.5 text-caption font-normal text-sub">~{endLabel(w.end, { short: true })}까지 플레이</span>
                     </span>
-                    <span className={`text-caption font-bold ${w.ok.length === calc.n ? "text-navy" : "text-sub"}`}>
-                      {w.ok.length}/{calc.n}명
+                    <span className={`text-caption font-bold ${w.ok.length === calc.total ? "text-navy" : "text-sub"}`}>
+                      {w.ok.length}/{calc.total}명
                     </span>
                   </li>
                 ))}

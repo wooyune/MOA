@@ -12,7 +12,7 @@ import InviteCard from "./InviteCard";
 import KakaoLoginButton from "./KakaoLoginButton";
 import RoomUnavailable, { type UnavailableReason } from "./RoomUnavailable";
 
-type Preview = { status: "ok" | "deleted" | "ended" | "past" | "invalid"; room_id?: string; name?: string; inviter?: string; member_count?: number };
+type Preview = { status: "ok" | "deleted" | "ended" | "past" | "invalid" | "full"; room_id?: string; name?: string; inviter?: string; member_count?: number };
 
 /**
  * 초대 링크 (/invite/코드).
@@ -32,7 +32,7 @@ export default function InviteGate({ code }: { code: string }) {
 
   useEffect(() => {
     if (session.loading || !session.user || !preview) return;
-    if (preview.status === "deleted" || preview.status === "ended" || preview.status === "invalid") return;
+    if (preview.status === "deleted" || preview.status === "ended" || preview.status === "invalid" || preview.status === "full") return;
     const target = needsOnboarding(session);
     if (target) {
       rememberNext(`/invite/${code}`);
@@ -44,14 +44,14 @@ export default function InviteGate({ code }: { code: string }) {
     rpc<{ status: string; room_id?: string }>("join_by_code", { p_code: code }).then(
       (r) => {
         if (r.room_id && (r.status === "joined" || r.status === "member" || r.status === "past")) router.replace(`/rooms/${r.room_id}`);
-        else setBlocked(r.status === "deleted" ? "deleted" : r.status === "ended" ? "ended" : "blocked");
+        else setBlocked(r.status === "deleted" ? "deleted" : r.status === "ended" ? "ended" : r.status === "full" ? "full" : "blocked");
       },
       () => setBlocked("blocked"),
     );
   }, [session, preview, code, router]);
 
   const reason: UnavailableReason | null =
-    blocked ?? (preview?.status === "deleted" ? "deleted" : preview?.status === "ended" ? "ended" : preview?.status === "invalid" ? "blocked" : null);
+    blocked ?? (preview?.status === "deleted" ? "deleted" : preview?.status === "ended" ? "ended" : preview?.status === "full" ? "full" : preview?.status === "invalid" ? "blocked" : null);
   if (reason) return <RoomUnavailable reason={reason} loggedIn={!!session.user} />;
 
   if (!preview || session.loading || session.user) {
