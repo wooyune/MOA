@@ -146,7 +146,7 @@ export default function RoomView({ id }: { id: string }) {
   return (
     <div className="flex flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl md:px-2">{top}</div>
-      <MemberStrip room={room} me={me} onMember={setMemberId} />
+      <MemberStrip room={room} me={me} onMember={setMemberId} onKick={isHost && !ended ? (uid, name) => setKick({ id: uid, name }) : undefined} />
       <MemberSheet
         member={room.room_members.find((m) => m.user_id === memberId) ?? null}
         me={me}
@@ -326,7 +326,8 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
 }
 
 /** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 기입 완료, 회색 = 미기입, 방장 왕관, 남은 자리는 점선 */
-function MemberStrip({ room, me, onMember }: { room: RoomWithMembers; me: string; onMember: (id: string) => void }) {
+/** 방장에게는 다른 사람 옆 x(내보내기). 이름을 누르면 멤버 창 */
+function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me: string; onMember: (id: string) => void; onKick?: (id: string, name: string) => void }) {
   const members = [...room.room_members].sort(
     (a, b) => Number(b.user_id === room.host_id) - Number(a.user_id === room.host_id) || a.joined_at.localeCompare(b.joined_at),
   );
@@ -335,12 +336,11 @@ function MemberStrip({ room, me, onMember }: { room: RoomWithMembers; me: string
     <div className="mx-auto w-full max-w-6xl px-4 md:px-6">
       <ul aria-label={`멤버 ${members.length}명`} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
         {members.map((m) => (
-          <li key={m.user_id} className="shrink-0">
-            <button
-              type="button"
-              onClick={() => onMember(m.user_id)}
-              className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
-            >
+          <li
+            key={m.user_id}
+            className={`flex shrink-0 items-center rounded-full ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
+          >
+            <button type="button" onClick={() => onMember(m.user_id)} className={`flex items-center gap-1.5 py-1 pl-1 ${onKick && m.user_id !== me ? "pr-1" : "pr-3"}`}>
             <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
             <span className="text-caption font-bold text-ink">
               {memberName(m.profiles)}
@@ -349,6 +349,16 @@ function MemberStrip({ room, me, onMember }: { room: RoomWithMembers; me: string
             {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
             <span className={`text-[11px] font-semibold ${m.submitted_at ? "text-navy" : "text-faint"}`}>{m.submitted_at ? "기입" : "미기입"}</span>
             </button>
+            {onKick && m.user_id !== me && (
+              <button
+                type="button"
+                aria-label={`${memberName(m.profiles)}님 내보내기`}
+                onClick={() => onKick(m.user_id, memberName(m.profiles))}
+                className="flex size-8 items-center justify-center rounded-full text-sub"
+              >
+                <Icon name="close" size={14} />
+              </button>
+            )}
           </li>
         ))}
         {empty > 0 && (
