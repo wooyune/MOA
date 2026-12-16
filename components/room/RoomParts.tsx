@@ -12,10 +12,12 @@ export type PaneProps = {
   isHost: boolean;
   reload: () => Promise<void>;
   onKick: (userId: string, name: string) => void;
+  /** 멤버 이름을 누르면 멤버 창 (친구 신청·차단·내보내기) */
+  onMember: (userId: string) => void;
 };
 
-/** 참여자 칩: 기입 완료 하늘색, 미기입 회색. 방장은 왕관, 방장에게는 다른 사람 옆 x(내보내기) */
-export function MemberChips({ data, me, isHost, onKick, readOnly }: Pick<PaneProps, "data" | "me" | "isHost" | "onKick"> & { readOnly?: boolean }) {
+/** 참여자 칩: 기입 완료 하늘색, 미기입 회색. 방장은 왕관. 누르면 멤버 창 */
+export function MemberChips({ data, me, onMember }: Pick<PaneProps, "data" | "me" | "onMember"> & { readOnly?: boolean }) {
   const members = data.room.room_members;
   const done = members.filter((m) => m.submitted_at).length;
   return (
@@ -28,18 +30,16 @@ export function MemberChips({ data, me, isHost, onKick, readOnly }: Pick<PanePro
           const name = memberName(m.profiles);
           const host = m.user_id === data.room.host_id;
           return (
-            <li
-              key={m.user_id}
-              className={`flex h-8 items-center gap-1 rounded-full pl-3 text-[13px] font-semibold ${m.submitted_at ? "bg-sky-light text-ink" : "bg-fill text-gray-text"} ${isHost && !readOnly && m.user_id !== me ? "pr-1" : "pr-3"}`}
-            >
-              {host && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-              {name}
-              {m.user_id === me && <span className="text-sub">(나)</span>}
-              {isHost && !readOnly && m.user_id !== me && (
-                <button type="button" aria-label={`${name}님 내보내기`} onClick={() => onKick(m.user_id, name)} className="flex size-7 items-center justify-center rounded-full text-sub">
-                  <Icon name="close" size={14} />
-                </button>
-              )}
+            <li key={m.user_id}>
+              <button
+                type="button"
+                onClick={() => onMember(m.user_id)}
+                className={`flex h-8 items-center gap-1 rounded-full px-3 text-[13px] font-semibold ${m.submitted_at ? "bg-sky-light text-ink" : "bg-fill text-gray-text"}`}
+              >
+                {host && <Icon name="crown" size={13} className="text-navy" label="방장" />}
+                {name}
+                {m.user_id === me && <span className="text-sub">(나)</span>}
+              </button>
             </li>
           );
         })}

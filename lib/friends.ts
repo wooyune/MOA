@@ -27,5 +27,5 @@ export async function fetchBlocked(): Promise<Profile[]> {
 }
 
 export function fullName(p: Pick<Profile, "nickname" | "tag"> | null | undefined) {
-  return p ? `${p.nickname ?? ""}#${p.tag ?? ""}` : "";
+  return p ? `${p.nickname ?? ""}${p.tag ? `#${p.tag}` : ""}` : "";
 }
