@@ -6,6 +6,7 @@ import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
+import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
@@ -43,8 +44,10 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [title, setTitle] = useState(ev?.title ?? prefill?.title?.slice(0, 20) ?? "");
   const [memo, setMemo] = useState(ev?.memo ?? prefill?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
-  const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
-  const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
+  const [timed, setTimed] = useState(!ev?.all_day);
+  const [blocksDay, setBlocksDay] = useState(!!ev?.blocks_day);
+  const [start, setStart] = useState(ev?.all_day ? 19 * 60 : (ev?.start_min ?? (target.mode === "new" ? target.start : 0)));
+  const [end, setEnd] = useState(ev?.all_day ? 20 * 60 : (ev?.end_min ?? (target.mode === "new" ? target.end : 30)));
   const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
   const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? prefill?.categoryId ?? null);
   const [manage, setManage] = useState(false);
@@ -61,8 +64,10 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const draft = (): EventDraft => ({
     title: title.trim(),
     date,
-    start_min: start,
-    end_min: end,
+    start_min: timed ? start : 0,
+    end_min: timed ? end : 1440,
+    all_day: !timed,
+    blocks_day: !timed && blocksDay,
     repeat_days: repeat && repeat.length ? repeat : null,
     repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
@@ -180,7 +185,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
               error={titleErr ? "제목을 넣어 주세요" : undefined}
             />
             <p className="mt-1 text-caption font-normal text-sub">
-              {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
+              {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : !timed && !blocksDay ? "나에게만 보이고, 모임방에는 들어가지 않아요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
             </p>
           </div>
 
@@ -225,16 +230,37 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold">시간</span>
-            <TimeRangePicker
-              start={start}
-              end={end}
-              quick={QUICK}
-              onChange={(s, e) => {
-                setStart(s);
-                setEnd(e);
-              }}
-            />
+            <Switch checked={timed} onChange={setTimed} label="시간 정하기" description={timed ? undefined : "시간 없이 날짜에만 둬요 (예: 생일, 시험 기간)"} />
+            {timed ? (
+              <TimeRangePicker
+                start={start}
+                end={end}
+                quick={QUICK}
+                onChange={(s, e) => {
+                  setStart(s);
+                  setEnd(e);
+                }}
+              />
+            ) : (
+              <div role="radiogroup" aria-label="모임방에서" className="flex flex-col gap-1.5">
+                {[
+                  { on: false, label: "모임방에 영향 없음", sub: "그날 다른 시간에는 모임을 잡을 수 있어요" },
+                  { on: true, label: "하루 종일 안 돼요", sub: "모임방에서 이 날은 안 되는 날로 계산돼요" },
+                ].map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={blocksDay === o.on}
+                    onClick={() => setBlocksDay(o.on)}
+                    className={`flex flex-col items-start rounded-lg px-4 py-2.5 text-left ${blocksDay === o.on ? "bg-surface shadow-[inset_0_0_0_2px_var(--color-ink)]" : "bg-fill"}`}
+                  >
+                    <span className="text-sm font-bold">{o.label}</span>
+                    <span className="text-caption font-normal text-sub">{o.sub}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-col gap-2">
@@ -337,7 +363,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         title="일정을 삭제할까요?"
         description={
           <>
-            <b className="text-ink">{ev?.title}</b> · {rangeLabel(start, end)}
+            <b className="text-ink">{ev?.title}</b> · {timed ? rangeLabel(start, end) : "시간 없음"}
             <br />
             참여한 모임방에서도 빠져요.
           </>

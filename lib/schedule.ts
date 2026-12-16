@@ -17,6 +17,10 @@ export type EventRow = {
   color?: string | null;
   category_id?: string | null;
   memo?: string | null;
+  /** 시간을 정하지 않은 일정 (시간 칸은 0~24시로 채워 둠) */
+  all_day?: boolean;
+  /** 시간 없는 일정이 그날 모임을 막는지 */
+  blocks_day?: boolean;
   meeting_room_id?: string | null;
   meeting?: { name: string; game: string; playtime: number; members: { name: string; host?: boolean }[] } | null;
 };
@@ -53,6 +57,7 @@ export function segmentsOn(events: EventRow[], date: DateStr): Segment[] {
   const prev = addDays(date, -1);
   const out: Segment[] = [];
   for (const ev of events) {
+    if (ev.all_day) continue; // 시간 없는 일정은 untimedOn으로
     if (occursOn(ev, date)) {
       out.push({ event: ev, occurrence: date, start: ev.start_min, end: Math.min(ev.end_min, DAY), continued: false });
     }
@@ -63,8 +68,13 @@ export function segmentsOn(events: EventRow[], date: DateStr): Segment[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
+/** 그날 시간 없는 일정 */
+export function untimedOn(events: EventRow[], date: DateStr): EventRow[] {
+  return events.filter((ev) => ev.all_day && occursOn(ev, date));
+}
+
 export function hasEventOn(events: EventRow[], date: DateStr) {
-  return segmentsOn(events, date).length > 0;
+  return segmentsOn(events, date).length > 0 || untimedOn(events, date).length > 0;
 }
 
 export function repeatLabel(days: number[] | null): string {
@@ -206,7 +216,7 @@ export function busyMap(base: DateStr, days: number, events: EventRow[], dayOffs
   const from = addDays(base, -1);
   const to = addDays(base, days - 1);
   for (const date of range(from, to)) {
-    for (const ev of events) if (occursOn(ev, date)) m.set(date, ev.start_min, ev.end_min, 1);
+    for (const ev of events) if ((!ev.all_day || ev.blocks_day) && occursOn(ev, date)) m.set(date, ev.start_min, ev.end_min, 1);
   }
   for (const d of dayOffs) m.set(d, 0, DAY, 1);
   return m;
