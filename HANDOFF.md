@@ -81,6 +81,8 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `supabase/migrations/0017_default_category_name.sql`: `user_settings.default_category_name`(카테고리 없는 일정 "기본"의 이름, null이면 "기본"). 화면은 `useDefaultCategoryName()`.
 - `supabase/migrations/0019_register_step.sql`: 들어오기와 등록 분리. `join_by_code`·`invite_friends`는 채우지 않음, `register_room`이 `_prefill_member` + 알림, `room_busy`는 등록한 사람(과 나) 것만, `_room_filled`·`run_jobs`는 `submitted_at` 기준. 화면 `room/RoomRegister.tsx`.
 - `supabase/migrations/0020_todos.sql`: 할 일(`todos`: 제목 40자, 날짜, 카테고리, 메모, 반복 daily/weekdays/weekly, `repeat_until`, `skips`) + 체크 기록(`todo_checks`, (할 일, 날짜)). 나만 봄(RLS). 화면은 탭 없이 홈 그날 칸 `[시간표 | 할 일]`(`home/TodoList.tsx`, `TodoEditor.tsx`, `lib/todos.ts` `TodoBook`), 다가오는 모임 아래 "오늘 할 일", 꽃 오른쪽 위 남은 수 알약. 시안 `T-01`(브랜치 `claude/project-thread-jmtmcy`)의 별도 탭안은 쓰는 사람이 많아지면 다시 봄.
+- 홈 개편(계획 문서 2단계): 모바일 홈은 바텀시트 없이 캘린더 → 24시간 안 모임 카드 → 그날 `[일정 N | 할 일 N]` 목록(`home/DayList.tsx`), 시간표는 전체 화면 칸 `home/DayPanel.tsx`(history 한 칸, 뒤로 가기로 닫힘). PC는 그대로 나란히. 꽃 위 할 일은 점. 오늘 할 일 카드는 없앰.
+- `supabase/migrations/0021_untimed_events.sql`: 시간 없는 일정 `events.all_day`·`blocks_day`. 시간 칸은 0~24시로 채움(예전 앱 호환). `segmentsOn`은 건너뛰고 `untimedOn`으로 따로, `busyMap`·`room_busy`는 `blocks_day`인 것만 막음. 친구 시간표에는 아직 안 보임.
 - R-03(`RoomInput.tsx`)은 결과만 보여줌: 되는 날/안 되는 날, 시작 가능 블록, 내 일정. [여러 날 고르기] → `DayTimeSheet`(되는 시간 정하기)로 여러 날 한 번에 바꿈. 빗금·풀기·AvailEditor는 없앰(`kind='start'` 칸은 그날을 다시 정하면 지움).
 - 웹 푸시 점검: 내 정보 [테스트 알림 보내기](`/api/push/test`, 로그인 토큰으로 내 기기에만). 보내기 실패 이유는 `/api/push` 응답 `errors`(DB `net._http_response`에서 볼 수 있음)와 Vercel 로그에 남음. 403(키 안 맞음)·404·410이면 구독을 지우고, 앱이 다시 열릴 때 지금 키로 다시 구독함(`lib/push.ts` `syncPush`).
 - `supabase/migrations/0018_event_memo.sql`: `events.memo`(200자, 나만 봄. `friend_calendar`·`room_busy`는 정해 둔 칸만 돌려줘서 안 나감).
@@ -95,7 +97,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 ## 6. 반응형 규칙
 
 - 기준은 Tailwind `md` (768px). **768px 이상은 태블릿 포함 PC 화면**입니다.
-- 모바일: 하단 탭(홈 · 모임방 · 친구) + 캘린더 아래 바텀시트
+- 모바일: 하단 탭(홈 · 모임방 · 친구). 홈은 캘린더 아래 그날 목록 + 전체 화면 시간표 칸, 모임방·친구 시간표는 캘린더 아래 바텀시트
 - PC: 메뉴가 헤더 가운데로 올라가고 하단 탭은 숨김. 캘린더와 시간표를 나란히 보여주고 바텀시트는 쓰지 않음
 
 ## 7. 꼭 지켜야 할 핵심 결정 (요약, 자세한 건 docs)
