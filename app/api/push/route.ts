@@ -25,7 +25,7 @@ const LABEL: Record<string, string> = {
   confirmed: "모임 확정",
   confirm_canceled: "확정 취소",
   reminder: "30분 전",
-  all_submitted: "전원 등록 완료",
+  all_submitted: "후보가 나왔어요",
   change_request: "변경 요청",
   change_kept: "변경 요청 결과",
   submit_reminder: "시간 등록 요청",
@@ -49,7 +49,7 @@ function body(n: Noti): string {
     case "reminder":
       return "30분 뒤에 시작해요.";
     case "all_submitted":
-      return `모두 등록했어요! 추천 후보 ${n.data.candidates ?? 0}개가 있어요.`;
+      return "모두 모였어요. 후보를 확인해 보세요.";
     case "change_request":
       return `${actor}님이 시간 변경을 요청했어요.`;
     case "change_kept":
@@ -63,7 +63,7 @@ function body(n: Noti): string {
     case "became_host":
       return "모임방의 방장이 됐어요.";
     case "deadline_member":
-      return "협의 기간이 끝났어요. 시작 가능 시간을 등록해 주세요.";
+      return "협의 기간이 끝났어요. 방을 열어 후보를 확인해 주세요.";
     case "deadline_host":
       return "만든 지 2주가 지났어요. 모임을 유지할까요?";
     case "friend_request":

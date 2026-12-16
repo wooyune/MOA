@@ -34,9 +34,8 @@ export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string
     items: [
       { key: "confirm", label: "모임 확정 · 확정 취소", types: ["confirmed", "confirm_canceled"] },
       { key: "reminder", label: "30분 전 알림", types: ["reminder"] },
-      { key: "all_submitted", label: "전원 등록 완료", types: ["all_submitted"] },
+      { key: "all_submitted", label: "모두 모여 후보가 나왔을 때", types: ["all_submitted"] },
       { key: "change", label: "변경 요청", types: ["change_request", "change_kept"] },
-      { key: "submit_reminder", label: "시간 등록 요청", types: ["submit_reminder"] },
     ],
   },
   {
@@ -85,7 +84,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
   const [rooms, setRooms] = useState<RoomWithMembers[] | null>(null);
   const [past, setPast] = useState<RoomWithMembers[] | null>(null);
-  const [routineAsk, setRoutineAsk] = useState<{ routine: Routine; submitted: RoomWithMembers[]; open: RoomWithMembers[] } | null>(null);
+  const [routineAsk, setRoutineAsk] = useState<{ routine: Routine; submitted: RoomWithMembers[] } | null>(null);
   const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
 
@@ -112,13 +111,10 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const saveRoutine = async (routine: Routine) => {
     try {
       await patchSettings({ routine });
-      const live = (rooms ?? []).filter((r) => !r.confirmed_date);
-      const mine = (r: RoomWithMembers) => r.room_members.find((m) => m.user_id === me);
-      const submitted = live.filter((r) => mine(r)?.submitted_at);
-      const open = live.filter((r) => !mine(r)?.submitted_at && mine(r)?.prefilled);
-      await applyRoutine(open, me, routine); // 아직 기입 안 한 방에는 바로 반영
+      // 참여 중인(확정 전) 방은 모두 루틴으로 계산돼 있으니, 다시 계산할지 묻는다.
+      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me));
       setSheet(null);
-      if (submitted.length) setRoutineAsk({ routine, submitted, open });
+      if (submitted.length) setRoutineAsk({ routine, submitted });
       else toast("루틴을 저장했어요");
     } catch {
       toast("저장하지 못했어요. 다시 시도해주세요.");
@@ -282,7 +278,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
 
       <Modal
         open={!!routineAsk}
-        title={`이미 기입한 방 ${routineAsk?.submitted.length ?? 0}개에도 적용할까요?`}
+        title={`참여 중인 방 ${routineAsk?.submitted.length ?? 0}개에도 적용할까요?`}
         description={routineAsk?.submitted.map((r) => r.name).join(", ")}
         actions={[
           {

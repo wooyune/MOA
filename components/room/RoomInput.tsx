@@ -10,18 +10,17 @@ import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
-import { computeRoom, roomDays, startRangeLabel, startRanges } from "@/lib/room";
+import { roomDays, startRangeLabel, startRanges } from "@/lib/room";
 import { busyMap, prefillRows, repeatLabel, routineSegments, routineSummary, segmentsOn, type SlotMap } from "@/lib/schedule";
 import { eventColor } from "@/lib/eventColors";
 import { useSession } from "@/lib/session";
-import { rpc } from "@/lib/supabase/client";
 import { useIsPC } from "@/lib/useMedia";
 import { addDays, dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, type DateStr } from "@/lib/time";
 import AvailEditor, { type AvailTarget } from "./AvailEditor";
 import { BottomBar, type PaneProps } from "./RoomParts";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 
-/** R-03 모임방 상세: 시간 입력 */
+/** 모임방 자세히 보기: 루틴·내 일정·플레이 시간으로 계산한 시간표. 이 방에만 적용되는 예외를 넣음 */
 export default function RoomInput({ data, me, reload, onDone }: PaneProps & { onDone: () => void }) {
   const toast = useToast();
   const pc = useIsPC();
@@ -37,10 +36,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
   const [mySheet, setMySheet] = useState(false);
   const [review, setReview] = useState(false);
   const [unlock, setUnlock] = useState<{ date: DateStr; start: number; end: number } | null>(null);
-  const [noTime, setNoTime] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  const mine = data.room.room_members.find((m) => m.user_id === me)!;
   const days = roomDays(room);
   const myMap = useMemo(() => myAvailMap(room, data.avail, me), [room, data.avail, me]);
   /** 빗금을 풀어 "그래도 시작 가능"으로 둔 칸 */
@@ -71,33 +67,6 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     } catch {
       toast("저장하지 못했어요. 다시 시도해주세요.");
       throw new Error("save failed");
-    }
-  };
-
-  const submit = async (force = false) => {
-    if (mine.submitted_at) {
-      onDone();
-      return;
-    }
-    let any = false;
-    const last = (myMap.index(max, 0) + 48) | 0;
-    for (let i = Math.max(0, myMap.index(min, 0)); i < last; i++) if (effective.bits[i]) any = true;
-    if (!any && !force) {
-      setNoTime(true);
-      return;
-    }
-    setBusy(true);
-    try {
-      const members = room.room_members.map((m) => (m.user_id === me ? { ...m, submitted_at: new Date().toISOString() } : m));
-      const cands = computeRoom(room, members, data.avail, data.busy).candidates.length;
-      await rpc("submit_availability", { p_room: room.id, p_candidates: cands });
-      toast("시작 가능 시간을 등록했어요");
-      onDone();
-      await reload();
-    } catch {
-      toast("등록하지 못했어요. 다시 시도해주세요.");
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -166,11 +135,11 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
 
   const next = addDays(selected, 1);
   const routineText = routineSummary(settings?.routine);
-  const prefillNote = mine.submitted_at ? "고친 내용은 바로 저장돼요." : "루틴과 내 일정으로 계산했어요. 맞으면 등록하세요.";
+  const prefillNote = "루틴과 내 일정으로 계산했어요. 고친 내용은 바로 저장되고 후보에 반영돼요.";
 
   const submitBtn = (
-    <Button size="lg" block loading={busy} onClick={() => submit()} className="md:max-w-[360px]">
-      {mine.submitted_at ? "현황 보기" : "이대로 등록"}
+    <Button size="lg" block onClick={onDone} className="md:max-w-[360px]">
+      후보로 돌아가기
     </Button>
   );
 
@@ -524,22 +493,6 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
 
       <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={reload} />
 
-      <Modal
-        open={noTime}
-        title="시작할 수 있는 시간이 없어요"
-        description="이대로 등록하면 모든 날에 안 돼요로 계산돼요."
-        cancelLabel="시간 넣기"
-        actions={[
-          {
-            label: "등록",
-            onClick: () => {
-              setNoTime(false);
-              void submit(true);
-            },
-          },
-        ]}
-        onClose={() => setNoTime(false)}
-      />
     </div>
   );
 }

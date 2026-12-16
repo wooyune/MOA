@@ -5,7 +5,7 @@ import type { MemberRow, RoomRow } from "@/lib/room";
 
 export type RoomWithMembers = RoomRow & { room_members: MemberRow[] };
 
-const SELECT = "*, room_members(room_id, user_id, joined_at, submitted_at, prefilled, via_link, confirm_seen_at, join_prompt, profiles(id, nickname, tag, avatar_url, kakao_nickname))";
+const SELECT = "*, room_members(room_id, user_id, joined_at, submitted_at, prefilled, via_link, confirm_seen_at, join_prompt, seen_at, profiles(id, nickname, tag, avatar_url, kakao_nickname))";
 
 /** 내가 들어간 방. past=true면 끝난 모임(지난 모임) */
 export async function fetchMyRooms(past = false): Promise<RoomWithMembers[]> {

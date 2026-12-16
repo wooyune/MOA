@@ -2,7 +2,7 @@ import Icon from "./Icon";
 
 export type Member = { id: string; name: string; done: boolean; host?: boolean };
 
-/** C-01 멤버 아바타 묶음. 하늘 = 기입 완료, 회색 = 미기입, 방장은 왕관 배지 */
+/** C-01 멤버 아바타 묶음. 하늘 = 방 확인함, 회색 = 확인 전, 방장은 왕관 배지 */
 export default function AvatarStack({ members, max = 4 }: { members: Member[]; max?: number }) {
   const shown = members.slice(0, max);
   const rest = members.length - shown.length;
@@ -12,7 +12,7 @@ export default function AvatarStack({ members, max = 4 }: { members: Member[]; m
         <span
           key={m.id}
           role="listitem"
-          aria-label={`${m.name}${m.host ? " (방장)" : ""}, ${m.done ? "기입 완료" : "미기입"}`}
+          aria-label={`${m.name}${m.host ? " (방장)" : ""}${m.done ? "" : ", 확인 전"}`}
           className={`relative flex size-9 items-center justify-center rounded-full text-[13px] font-bold shadow-[0_0_0_2px_var(--color-cream)] ${
             i > 0 ? "-ml-2" : ""
           } ${m.done ? "bg-sky text-ink" : "bg-fill text-gray-text"}`}

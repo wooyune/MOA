@@ -4,7 +4,7 @@ type Tone = "dday" | "todo" | "talking" | "confirmed" | "keep" | "count";
 
 const TONE: Record<Tone, string> = {
   dday: "bg-lime text-ink",
-  todo: "bg-lime text-ink", // 미기입
+  todo: "bg-lime text-ink", // 새 모임(아직 안 열어 봄)
   talking: "bg-sky-light text-ink", // 협의 중
   confirmed: "bg-navy text-white", // 확정
   keep: "bg-keep-light text-ink", // 2주 유지: 주황은 점으로만

@@ -21,6 +21,9 @@ export type RoomRow = {
   confirmed_date: DateStr | null;
   confirmed_start: number | null;
   ended_at: string | null;
+  /** 선호 시작 시간대(분). 끝이 1440을 넘으면 다음 날 새벽까지. 둘 다 null이면 상관없음 */
+  pref_start: number | null;
+  pref_end: number | null;
 };
 
 export type MemberRow = {
@@ -32,6 +35,8 @@ export type MemberRow = {
   via_link: boolean;
   confirm_seen_at: string | null;
   join_prompt: boolean;
+  /** 방을 처음 연 시각. null이면 "확인 전" */
+  seen_at: string | null;
   profiles: Profile;
 };
 
@@ -42,15 +47,38 @@ export type BusyRow = { user_id: string; events: EventRow[]; day_offs: DateStr[]
 
 export type DayStatus = "all" | "minus1" | "enough" | "low" | "none";
 export type DayStat = { date: DateStr; best: number; start: number | null; status: DayStatus; n: number };
-export type Candidate = { date: DateStr; start: number; status: "all" | "minus1"; missing: string[] };
+export type Candidate = { date: DateStr; start: number; status: "all" | "minus1"; missing: string[]; ok: string[] };
+
+/** 방 만들기에서 고르는 선호 시작 시간대 */
+export const PREF_OPTIONS: { key: string; label: string; desc: string; start: number | null; end: number | null }[] = [
+  { key: "evening", label: "저녁", desc: "19~24시", start: 19 * 60, end: 24 * 60 },
+  { key: "night", label: "밤", desc: "21~02시", start: 21 * 60, end: 26 * 60 },
+  { key: "day", label: "낮", desc: "12~18시", start: 12 * 60, end: 18 * 60 },
+  { key: "any", label: "상관없음", desc: "언제든", start: null, end: null },
+];
+
+export function prefLabel(room: Pick<RoomRow, "pref_start" | "pref_end">) {
+  const o = PREF_OPTIONS.find((x) => x.start === room.pref_start && x.end === room.pref_end);
+  if (o) return `${o.label}(${o.desc})`;
+  if (room.pref_start === null || room.pref_end === null) return "상관없음";
+  return `${hhmm(room.pref_start)}~${hhmm(room.pref_end % 1440)}`;
+}
+
+/** 후보로 볼 시작 시각(그날 0~1410분)을 선호 순서대로. 시간대가 없으면 이른 순 전부 */
+export function prefStarts(room: Pick<RoomRow, "pref_start" | "pref_end">): number[] {
+  if (room.pref_start === null || room.pref_end === null) return Array.from({ length: 48 }, (_, k) => k * 30);
+  const out: number[] = [];
+  for (let t = room.pref_start; t < room.pref_end; t += 30) out.push(t % 1440);
+  return out;
+}
 
 export function memberName(p: Profile | null | undefined) {
   return p?.nickname ?? p?.kakao_nickname ?? "알 수 없음";
 }
 
-export function roomPhase(room: RoomRow, me: MemberRow | undefined): "input" | "status" | "confirmed" {
-  if (room.confirmed_date) return "confirmed";
-  return me?.submitted_at ? "status" : "input";
+/** 들어오면 바로 계산되므로 확정 전에는 늘 후보 화면 */
+export function roomPhase(room: RoomRow): "status" | "confirmed" {
+  return room.confirmed_date ? "confirmed" : "status";
 }
 
 /** 칸 지도 범위: 날짜 범위 + 자정 넘는 계산용 하루 */
@@ -97,23 +125,25 @@ export type RoomCalc = ReturnType<typeof computeRoom>;
 /** 총원: 정해 둔 값, 없으면(예전 방) 지금 멤버 수 */
 export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) => room.capacity ?? memberCount;
 
-/** 모두 기입 완료: 총원만큼 들어왔고 모두 시간을 넣음 */
-export function roomComplete(room: Pick<RoomRow, "capacity">, members: Pick<MemberRow, "submitted_at">[]) {
-  return members.length >= Math.max(2, roomTotal(room, members.length)) && members.every((m) => m.submitted_at);
+/** 총원이 다 들어옴: 이때부터 방장이 확정할 수 있음 (들어오면 바로 계산되므로 따로 등록하지 않음) */
+export function roomComplete(room: Pick<RoomRow, "capacity">, members: unknown[]) {
+  return members.length >= Math.max(2, roomTotal(room, members.length));
 }
 
 export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow[], busy: BusyRow[]) {
-  const submitted = members.filter((m) => m.submitted_at).map((m) => m.user_id);
+  // 들어온 사람은 모두 계산에 넣음 (루틴·내 일정으로 바로 채워짐)
+  const submitted = members.map((m) => m.user_id);
   const maps = freeMaps(room, avail, busy);
   const oks = startOkMaps(room, avail);
   const n = submitted.length;
-  /** 날짜 상태는 총원 기준. 총원이 다 들어와 모두 넣기 전에는 "전원 가능"·"-1"이 나오지 않음 */
   const total = roomTotal(room, members.length);
+  /** 총원이 다 들어옴. 그 전에는 "지금 들어온 사람 기준" 임시 후보 */
   const complete = roomComplete(room, members);
   const need = room.min_members ?? total;
   const len = room.playtime_min / 30;
   const t = today();
   const now = nowMin();
+  const order = prefStarts(room);
 
   /** 그날 시작 시각별로 되는 사람 */
   const startsOn = (date: DateStr) => {
@@ -126,39 +156,45 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
 
   const stats = new Map<DateStr, DayStat>();
   for (const date of range(room.range_start, room.range_end)) {
+    const starts = startsOn(date);
     let best = 0;
     let start: number | null = null;
-    for (const s of startsOn(date)) {
-      if (date === t && s.start < now) continue; // 오늘 지난 시각은 빼기
-      if (s.ok.length > best) {
-        best = s.ok.length;
-        start = s.start;
+    // 선호 시간대 안에서, 되는 사람이 가장 많은 시각(같으면 선호 순서가 앞선 것)
+    for (const st of order) {
+      if (date === t && st < now) continue; // 오늘 지난 시각은 빼기
+      const c = starts[st / 30].ok.length;
+      if (c > best) {
+        best = c;
+        start = st;
       }
     }
     let status: DayStatus = "none";
     if (n > 0 && best > 0) {
-      if (complete && best === total) status = "all";
-      else if (complete && best === total - 1 && total >= 2) status = "minus1";
+      if (best === n) status = "all";
+      else if (best === n - 1 && n >= 2) status = "minus1";
       else if (best >= need) status = "enough";
       else status = "low";
     }
-    stats.set(date, { date, best, start, status, n: total });
+    stats.set(date, { date, best, start, status, n });
   }
 
   const names = new Map(members.map((m) => [m.user_id, memberName(m.profiles)]));
+  const okAt = (s: DayStat) => startsOn(s.date)[s.start! / 30].ok;
   const candidates: Candidate[] = [];
-  // 후보는 총원이 다 들어와 모두 넣은 뒤에만
-  const future = complete ? [...stats.values()].filter((s) => s.date >= t && s.start !== null) : [];
-  for (const s of future) if (candidates.length < 5 && s.status === "all") candidates.push({ date: s.date, start: s.start!, status: "all", missing: [] });
+  const future = [...stats.values()].filter((s) => s.date >= t && s.start !== null);
+  for (const s of future) if (candidates.length < 5 && s.status === "all") candidates.push({ date: s.date, start: s.start!, status: "all", missing: [], ok: okAt(s) });
   for (const s of future) {
     if (candidates.length >= 5) break;
     if (s.status !== "minus1") continue;
-    const ok = startsOn(s.date).find((x) => x.start === s.start)!.ok;
-    candidates.push({ date: s.date, start: s.start!, status: "minus1", missing: submitted.filter((u) => !ok.includes(u)).map((u) => names.get(u)!) });
+    const ok = okAt(s);
+    candidates.push({ date: s.date, start: s.start!, status: "minus1", missing: submitted.filter((u) => !ok.includes(u)).map((u) => names.get(u)!), ok });
   }
   candidates.sort((a, b) => (a.status === b.status ? a.date.localeCompare(b.date) : a.status === "all" ? -1 : 1));
 
-  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names };
+  /** 아직 방을 열어 보지 않은 사람 */
+  const unseen = members.filter((m) => !m.seen_at).map((m) => memberName(m.profiles));
+
+  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen };
 }
 
 /** 날짜 창: 플레이타임 이상 이어지는 시간대와 인원 */

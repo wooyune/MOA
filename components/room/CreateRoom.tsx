@@ -12,6 +12,7 @@ import TopBar from "@/components/layout/TopBar";
 import MiniCalendar from "@/components/calendar/MiniCalendar";
 import { errorText } from "@/lib/data";
 import { rpc } from "@/lib/supabase/client";
+import { PREF_OPTIONS } from "@/lib/room";
 import { addDays, addMonths, dateLabel, diffDays, durationLabel, monthEnd, today, type DateStr } from "@/lib/time";
 
 const PLAY_CHIPS = [120, 240, 360, 480, 600];
@@ -41,6 +42,7 @@ export default function CreateRoom() {
   const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
   const [min, setMin] = useState<number | null>(null);
   const [cap, setCapRaw] = useState<number | null>(null);
+  const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const setCap = (v: number) => {
     setCapRaw(v);
     if (min !== null && min >= v) setMin(null); // 최소 인원은 총원보다 적어야
@@ -52,6 +54,7 @@ export default function CreateRoom() {
   const [busy, setBusy] = useState(false);
 
   const dirty = !!(name || game || play);
+  const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
   const ready = name.trim().length > 0 && game.trim().length > 0 && !!play && !!cap;
   const deadline = addDays(t, 14);
 
@@ -61,7 +64,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap });
+      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end });
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
     } catch (e) {
@@ -160,6 +163,27 @@ export default function CreateRoom() {
       </div>
     </div>
   );
+  const prefField = (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-semibold">선호 시작 시간대</span>
+      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-4 gap-1.5">
+        {PREF_OPTIONS.map((o) => (
+          <button
+            key={o.key}
+            type="button"
+            role="radio"
+            aria-checked={pref === o.key}
+            onClick={() => setPref(o.key)}
+            className={`flex min-h-12 flex-col items-center justify-center rounded-lg px-1 ${pref === o.key ? "bg-navy text-white" : "bg-fill text-ink"}`}
+          >
+            <span className="text-[13px] font-bold">{o.label}</span>
+            <span className={`text-[11px] ${pref === o.key ? "text-white/80" : "text-sub"}`}>{o.desc}</span>
+          </button>
+        ))}
+      </div>
+      <p className="text-caption font-normal text-sub">추천 후보는 이 시간대에 시작하는 것만 골라요.</p>
+    </div>
+  );
   const row = (label: string, title: string, desc: string, btn: string, onClick: () => void) => (
     <div className="flex flex-col gap-1.5">
       <span className="text-[13px] font-semibold">{label}</span>
@@ -190,8 +214,8 @@ export default function CreateRoom() {
           <Icon name="home" size={16} />
         </span>
         <div>
-          <p className="text-sm font-bold">내 캘린더가 자동으로 적용돼요</p>
-          <p className="text-caption font-normal leading-normal text-sub">일정 있는 칸은 &quot;불가능&quot;, 루틴 시간은 &quot;가능&quot;으로 미리 채워져요. 방에 들어가서 고칠 수 있어요.</p>
+          <p className="text-sm font-bold">따로 등록하지 않아도 돼요</p>
+          <p className="text-caption font-normal leading-normal text-sub">들어오는 순간 각자의 루틴과 내 일정으로 계산돼서 바로 추천 후보가 나와요. 안 되는 후보만 [안 돼요]를 누르면 돼요.</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -215,6 +239,7 @@ export default function CreateRoom() {
               {gameField}
               {capField}
               {playField}
+              {prefField}
             </div>
             <div className="flex flex-col gap-5">
               {rangeField}
