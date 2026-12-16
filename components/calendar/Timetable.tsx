@@ -15,6 +15,8 @@ export type TBlock = {
   sub?: string;
   /** 전날에서 이어진 조각 */
   continued?: boolean;
+  /** 색을 바꿀 때 (일정 색). 없으면 tone 색 */
+  className?: string;
   onClick?: () => void;
 };
 
@@ -228,11 +230,15 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
               data-block
               disabled={!b.onClick}
               onClick={b.onClick}
-              className={`absolute flex flex-col overflow-hidden rounded-sm px-2 py-1 text-left disabled:cursor-default ${TONE[b.tone]}`}
+              className={`absolute flex flex-col overflow-hidden rounded-sm px-2 py-1 text-left disabled:cursor-default ${b.className ?? TONE[b.tone]}`}
               style={{ top: (b.start / 30) * ROW + 1, height: h - 2, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
             >
-              <span className="truncate text-[13px] font-bold leading-tight">{b.title}</span>
-              {h > 34 && <span className={`truncate text-[11px] ${b.tone === "meeting" || b.tone === "avail" ? "text-white/80" : "text-sub"}`}>{b.sub ?? rangeLabel(b.start, b.end)}</span>}
+              {b.tone === "short" ? (
+                <span className="max-w-full self-start truncate rounded-full bg-surface px-2 py-0.5 text-[12px] font-bold leading-tight text-gray-text shadow-[0_0_0_1px_var(--color-border)]">{b.title}</span>
+              ) : (
+                <span className="truncate text-[13px] font-bold leading-tight">{b.title}</span>
+              )}
+              {h > 34 && b.tone !== "short" && <span className={`truncate text-[11px] ${b.tone === "meeting" || b.tone === "avail" ? "text-white/80" : "text-sub"}`}>{b.sub ?? rangeLabel(b.start, b.end)}</span>}
             </button>
           );
         })}
@@ -262,7 +268,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
             {nextDay.blocks
               .filter((b) => b.start < 120)
               .map((b) => (
-                <div key={b.key} className={`absolute inset-x-0.5 rounded-sm px-2 py-1 text-[12px] font-bold ${TONE[b.tone]}`} style={{ top: (b.start / 30) * ROW + 1, height: ((Math.min(b.end, 120) - b.start) / 30) * ROW - 2 }}>
+                <div key={b.key} className={`absolute inset-x-0.5 rounded-sm px-2 py-1 text-[12px] font-bold ${b.className ?? TONE[b.tone]}`} style={{ top: (b.start / 30) * ROW + 1, height: ((Math.min(b.end, 120) - b.start) / 30) * ROW - 2 }}>
                   {b.title}
                 </div>
               ))}

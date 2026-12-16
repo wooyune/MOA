@@ -178,9 +178,10 @@ export default function MonthCalendar({
   );
 }
 
-/** 날짜 아래 점들 (확정 모임 = 남색, 내 일정 = 회색) */
-export function Dots({ navy = 0, gray = 0 }: { navy?: number; gray?: number }) {
-  const list = [...Array(Math.min(navy, 2)).fill("bg-navy"), ...Array(Math.min(gray, 3 - Math.min(navy, 2))).fill("bg-gray-strong")];
+/** 날짜 아래 점들 (확정 모임 = 남색, 내 일정 = 고른 색, 기본 회색) */
+export function Dots({ navy = 0, gray = 0, colors }: { navy?: number; gray?: number; colors?: string[] }) {
+  const mine = colors ?? Array(gray).fill("bg-gray-strong");
+  const list = [...Array(Math.min(navy, 2)).fill("bg-navy"), ...mine.slice(0, 3 - Math.min(navy, 2))];
   if (!list.length) return null;
   return (
     <span className="flex gap-[3px]" aria-hidden>

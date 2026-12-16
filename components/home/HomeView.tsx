@@ -13,6 +13,7 @@ import { useToast } from "@/components/common/Toast";
 import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import MonthCalendar, { Dots } from "@/components/calendar/MonthCalendar";
+import { eventColor } from "@/lib/eventColors";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import WeekView from "@/components/calendar/WeekView";
 import type { SheetSnap } from "@/components/calendar/BottomSheet";
@@ -124,6 +125,7 @@ export default function HomeView() {
     start: s.start,
     end: s.end,
     tone: s.event.kind === "meeting" ? "meeting" : "mine",
+    className: s.event.kind === "meeting" ? undefined : `${eventColor(s.event.color).block} ${eventColor(s.event.color).line} text-ink`,
     title: s.event.title ?? "",
     sub: `${hhmm(s.event.start_min)} ~ ${endLabel(s.event.end_min, { short: true })}`,
     continued: s.continued,
@@ -163,7 +165,7 @@ export default function HomeView() {
             const navy = ss.filter((s) => s.event.kind === "meeting").length;
             return {
               className: off ? "bg-fill text-gray-text" : d === t ? "bg-lime" : undefined,
-              marks: off ? <span className="text-[10px] font-bold">불가</span> : <Dots navy={navy} gray={ss.length - navy} />,
+              marks: off ? <span className="text-[10px] font-bold">불가</span> : <Dots navy={navy} colors={ss.filter((s) => s.event.kind !== "meeting").map((s) => eventColor(s.event.color).dot)} />,
               label: off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : undefined,
             };
           }}
@@ -383,7 +385,7 @@ function LegendButton({ onClick }: { onClick: () => void }) {
 function Legend() {
   const rows: [React.ReactNode, string][] = [
     [<span key="a" className="size-2 rounded-full bg-navy" />, "확정된 모임"],
-    [<span key="b" className="size-2 rounded-full bg-gray-strong" />, "내 일정"],
+    [<span key="b" className="flex gap-0.5"><span className="size-2 rounded-full bg-gray-strong" /><span className="size-2 rounded-full bg-ev-red" /><span className="size-2 rounded-full bg-ev-blue" /></span>, "내 일정 (고른 색)"],
     [<span key="c" className="size-5 rounded-xs bg-lime" />, "오늘"],
     [<span key="d" className="size-5 rounded-xs shadow-[inset_0_0_0_2px_var(--color-navy)]" />, "선택한 날"],
     [<span key="e" className="flex size-5 items-center justify-center rounded-xs bg-fill text-[8px] font-bold text-gray-text">불가</span>, "종일 불가능"],
