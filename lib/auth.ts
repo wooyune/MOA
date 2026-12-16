@@ -14,18 +14,6 @@ export function takeNext(): string {
   return v ?? "/";
 }
 
-/** 카카오 로그인 시작 (A-01). 실패·취소면 /auth/callback 이 /login?error=login 으로 보냅니다. */
-export async function startKakaoLogin(next?: string): Promise<void> {
-  rememberNext(next);
-  const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(next ?? "/")}`;
-  const { error } = await sb().auth.signInWithOAuth({
-    provider: "kakao",
-    // 이메일·전화번호는 받지 않습니다 (기획서: 최소 정보)
-    options: { redirectTo, scopes: "profile_nickname profile_image" },
-  });
-  if (error) throw error;
-}
-
 /** 전화번호 숫자만 남김 (010-1234-5678 → 01012345678) */
 export function phoneDigits(v: string) {
   return v.replace(/\D/g, "").slice(0, 11);

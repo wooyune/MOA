@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
+import Icon from "@/components/common/Icon";
 import EmptyState from "@/components/common/EmptyState";
 import Modal from "@/components/common/Modal";
 import MoreMenu, { type MenuItem } from "@/components/common/MoreMenu";
@@ -19,10 +21,12 @@ import { rpc, sb } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, shortDate } from "@/lib/time";
 import { INVITE_FLAG } from "./CreateRoom";
 import InviteSheet from "./InviteSheet";
+import MemberSheet from "./MemberSheet";
 import RoomConfirmed from "./RoomConfirmed";
 import RoomInput from "./RoomInput";
 import RoomStatus from "./RoomStatus";
 import { useRoomData } from "./useRoomData";
+import type { RoomWithMembers } from "@/lib/rooms";
 
 /** R-03 ~ R-05 모임방 상세. 미기입이면 시간 입력, 기입 완료면 현황, 확정이면 확정 후 */
 export default function RoomView({ id }: { id: string }) {
@@ -35,6 +39,7 @@ export default function RoomView({ id }: { id: string }) {
   const [invite, setInvite] = useState<"created" | "menu" | null>(null);
   const [ask, setAsk] = useState<"leave" | "delete" | "transfer" | null>(null);
   const [kick, setKick] = useState<{ id: string; name: string } | null>(null);
+  const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
   const [seen, setSeen] = useState(false);
 
@@ -136,11 +141,20 @@ export default function RoomView({ id }: { id: string }) {
     />
   );
 
-  const common = { data, calc, me, isHost, reload, onKick: (uid: string, name: string) => setKick({ id: uid, name }) };
+  const common = { data, calc, me, isHost, reload, onKick: (uid: string, name: string) => setKick({ id: uid, name }), onMember: setMemberId };
 
   return (
     <div className="flex flex-1 flex-col">
       <div className="mx-auto w-full max-w-6xl md:px-2">{top}</div>
+      <MemberStrip room={room} me={me} onMember={setMemberId} />
+      <MemberSheet
+        member={room.room_members.find((m) => m.user_id === memberId) ?? null}
+        me={me}
+        hostId={room.host_id}
+        canKick={isHost && !ended && memberId !== me}
+        onKick={(uid, name) => setKick({ id: uid, name })}
+        onClose={() => setMemberId(null)}
+      />
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
         {phase === "input" ? (
           <RoomInput {...common} onDone={() => setEditing(false)} />
@@ -308,5 +322,41 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
         ))}
       </div>
     </Sheet>
+  );
+}
+
+/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 기입 완료, 회색 = 미기입, 방장 왕관, 남은 자리는 점선 */
+function MemberStrip({ room, me, onMember }: { room: RoomWithMembers; me: string; onMember: (id: string) => void }) {
+  const members = [...room.room_members].sort(
+    (a, b) => Number(b.user_id === room.host_id) - Number(a.user_id === room.host_id) || a.joined_at.localeCompare(b.joined_at),
+  );
+  const empty = Math.max(0, (room.capacity ?? 0) - members.length);
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 md:px-6">
+      <ul aria-label={`멤버 ${members.length}명`} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
+        {members.map((m) => (
+          <li key={m.user_id} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => onMember(m.user_id)}
+              className={`flex items-center gap-1.5 rounded-full py-1 pl-1 pr-3 ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
+            >
+            <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
+            <span className="text-caption font-bold text-ink">
+              {memberName(m.profiles)}
+              {m.user_id === me ? " (나)" : ""}
+            </span>
+            {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
+            <span className={`text-[11px] font-semibold ${m.submitted_at ? "text-navy" : "text-faint"}`}>{m.submitted_at ? "기입" : "미기입"}</span>
+            </button>
+          </li>
+        ))}
+        {empty > 0 && (
+          <li className="flex shrink-0 items-center rounded-full px-3 py-1 text-caption font-semibold text-sub shadow-[inset_0_0_0_1px_var(--color-border)]">
+            빈 자리 {empty}
+          </li>
+        )}
+      </ul>
+    </div>
   );
 }

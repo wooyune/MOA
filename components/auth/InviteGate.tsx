@@ -9,7 +9,7 @@ import { rememberNext } from "@/lib/auth";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
 import InviteCard from "./InviteCard";
-import KakaoLoginButton from "./KakaoLoginButton";
+import Button from "@/components/common/Button";
 import RoomUnavailable, { type UnavailableReason } from "./RoomUnavailable";
 
 type Preview = { status: "ok" | "deleted" | "ended" | "past" | "invalid" | "full"; room_id?: string; name?: string; inviter?: string; member_count?: number };
@@ -74,11 +74,13 @@ export default function InviteGate({ code }: { code: string }) {
       </section>
       <div className="mt-8 flex flex-col gap-3">
         <InviteCard inviter={preview.inviter ?? ""} roomName={preview.name ?? ""} memberCount={preview.member_count ?? 0} />
-        <KakaoLoginButton next={`/invite/${code}`} />
-        <p className="text-center text-caption font-normal text-sub">로그인하면 바로 참여돼요. 처음이면 가입이 함께 진행돼요.</p>
-        <button type="button" onClick={() => router.push(`/login?next=${encodeURIComponent(`/invite/${code}`)}`)} className="h-10 text-caption font-semibold text-sub underline">
-          다른 방법으로 로그인
-        </button>
+        <Button size="lg" block onClick={() => router.push(`/login?next=${encodeURIComponent(`/invite/${code}`)}`)}>
+          로그인하고 참여하기
+        </Button>
+        <Button size="lg" variant="secondary" block onClick={() => router.push(`/login?mode=signup&next=${encodeURIComponent(`/invite/${code}`)}`)}>
+          처음이에요 · 가입하고 참여하기
+        </Button>
+        <p className="text-center text-caption font-normal text-sub">로그인하면 바로 참여돼요. 처음이면 가입을 마친 뒤 참여돼요.</p>
       </div>
     </div>
   );
