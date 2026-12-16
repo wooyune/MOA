@@ -123,25 +123,6 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         }
       >
         <div className="flex flex-col gap-5 pt-1">
-          <div>
-            <TextField
-              label="제목"
-              autoFocus={target.mode === "new"}
-              value={title}
-              maxLength={20}
-              showCount
-              placeholder="예: 학원, 저녁 약속"
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setTitleErr(false);
-              }}
-              error={titleErr ? "제목을 넣어 주세요" : undefined}
-            />
-            <p className="mt-1 text-caption font-normal text-sub">
-              {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
-            </p>
-          </div>
-
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold">날짜</span>
             <button
@@ -164,6 +145,24 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
                 />
               </div>
             )}
+          </div>
+
+          <div>
+            <TextField
+              label="제목"
+              value={title}
+              maxLength={20}
+              showCount
+              placeholder="예: 학원, 저녁 약속"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setTitleErr(false);
+              }}
+              error={titleErr ? "제목을 넣어 주세요" : undefined}
+            />
+            <p className="mt-1 text-caption font-normal text-sub">
+              {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
+            </p>
           </div>
 
           <div className="flex flex-col gap-2">
