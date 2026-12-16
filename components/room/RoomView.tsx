@@ -28,7 +28,7 @@ import RoomStatus from "./RoomStatus";
 import { useRoomData } from "./useRoomData";
 import type { RoomWithMembers } from "@/lib/rooms";
 
-/** R-03 ~ R-05 모임방 상세. 미기입이면 시간 입력, 기입 완료면 현황, 확정이면 확정 후 */
+/** 모임방 상세. 확정 전에는 후보 화면(자세히 보기 = 시간표), 확정이면 확정 후 */
 export default function RoomView({ id }: { id: string }) {
   const router = useRouter();
   const toast = useToast();
@@ -62,6 +62,13 @@ export default function RoomView({ id }: { id: string }) {
 
   const room = data?.room;
   const mine = room?.room_members.find((m) => m.user_id === me);
+
+  // 처음 열면 "확인 전"을 지움
+  const unseen = !!mine && !mine.seen_at;
+  useEffect(() => {
+    if (!unseen) return;
+    void sb().from("room_members").update({ seen_at: new Date().toISOString() }).eq("room_id", id).eq("user_id", me).is("seen_at", null).then(() => reload());
+  }, [unseen, id, me, reload]);
   const calc = useMemo(() => (data ? computeRoom(data.room, data.room.room_members, data.avail, data.busy) : null), [data]);
 
   if (state === "gone" || (state === "ok" && room && !mine)) {
@@ -100,7 +107,7 @@ export default function RoomView({ id }: { id: string }) {
 
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
-  const phase = editing && !room.confirmed_date ? "input" : roomPhase(room, mine);
+  const phase = editing && !room.confirmed_date ? "input" : roomPhase(room);
   const others = room.room_members.filter((m) => m.user_id !== me);
 
   const run = async (fn: () => Promise<unknown>, done?: string, after?: () => void) => {
@@ -132,7 +139,6 @@ export default function RoomView({ id }: { id: string }) {
       title={
         <span className="flex items-center gap-2">
           <span className="truncate">{room.name}</span>
-          {phase === "input" && !mine.submitted_at && <span className="shrink-0 rounded-full bg-lime px-2 py-0.5 text-caption font-extrabold">미기입</span>}
           {ended && <span className="shrink-0 rounded-full bg-fill px-2 py-0.5 text-caption font-bold text-gray-text">지난 모임</span>}
         </span>
       }
@@ -159,7 +165,7 @@ export default function RoomView({ id }: { id: string }) {
         {phase === "input" ? (
           <RoomInput {...common} onDone={() => setEditing(false)} />
         ) : phase === "status" ? (
-          <RoomStatus {...common} onEdit={() => setEditing(true)} />
+          <RoomStatus {...common} onEdit={() => setEditing(true)} onInvite={isHost ? () => setInvite("menu") : undefined} />
         ) : (
           <RoomConfirmed {...common} ended={ended} />
         )}
@@ -178,27 +184,9 @@ export default function RoomView({ id }: { id: string }) {
         />
       )}
 
-      {/* 링크로 들어온 사람: 일정을 등록할까요? */}
-      <Modal
-        open={mine.join_prompt && !mine.submitted_at && !invite}
-        title="일정을 등록할까요?"
-        description={`"${room.name}" 모임에 들어왔어요. 루틴과 내 일정으로 시작 가능 시간을 계산해 뒀어요.`}
-        cancelLabel="나중에"
-        actions={[
-          {
-            label: "등록하기",
-            onClick: () => {
-              void sb().from("room_members").update({ join_prompt: false }).eq("room_id", room.id).eq("user_id", me).then(reload);
-              setEditing(true);
-            },
-          },
-        ]}
-        onClose={() => void sb().from("room_members").update({ join_prompt: false }).eq("room_id", room.id).eq("user_id", me).then(reload)}
-      />
-
       {/* 확정 뒤 처음 열 때 */}
       <Modal
-        open={!!room.confirmed_date && !mine.confirm_seen_at && !seen && !ended && !mine.join_prompt}
+        open={!!room.confirmed_date && !mine.confirm_seen_at && !seen && !ended}
         title="모임이 확정됐어요"
         description={
           room.confirmed_date ? (
@@ -231,7 +219,7 @@ export default function RoomView({ id }: { id: string }) {
       />
 
       <Modal
-        open={pushAsk && !invite && !mine.join_prompt}
+        open={pushAsk && !invite}
         title="모임 소식을 알림으로 받을까요?"
         description="확정, 변경 요청, 시작 30분 전 같은 소식을 알려드려요."
         cancelLabel="나중에"
@@ -325,7 +313,7 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
   );
 }
 
-/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 기입 완료, 회색 = 미기입, 방장 왕관, 남은 자리는 점선 */
+/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 방을 열어 봄, 흰 바탕 + "확인 전" = 아직 안 봄, 방장 왕관, 남은 자리는 점선 */
 /** 방장에게는 다른 사람 옆 x(내보내기). 이름을 누르면 멤버 창 */
 function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me: string; onMember: (id: string) => void; onKick?: (id: string, name: string) => void }) {
   const members = [...room.room_members].sort(
@@ -338,16 +326,16 @@ function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me
         {members.map((m) => (
           <li
             key={m.user_id}
-            className={`flex shrink-0 items-center rounded-full ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
+            className={`flex shrink-0 items-center rounded-full ${m.seen_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
           >
             <button type="button" onClick={() => onMember(m.user_id)} className={`flex items-center gap-1.5 py-1 pl-1 ${onKick && m.user_id !== me ? "pr-1" : "pr-3"}`}>
-            <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
+            <Avatar profile={m.profiles} size={24} tone={m.seen_at ? "sky" : "fill"} />
             <span className="text-caption font-bold text-ink">
               {memberName(m.profiles)}
               {m.user_id === me ? " (나)" : ""}
             </span>
             {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-            <span className={`text-[11px] font-semibold ${m.submitted_at ? "text-navy" : "text-faint"}`}>{m.submitted_at ? "기입" : "미기입"}</span>
+            {!m.seen_at && <span className="text-[11px] font-semibold text-faint">확인 전</span>}
             </button>
             {onKick && m.user_id !== me && (
               <button
