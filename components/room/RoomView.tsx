@@ -119,7 +119,7 @@ export default function RoomView({ id }: { id: string }) {
         ]
       : [{ label: "나가기", onSelect: () => setAsk("leave") }];
 
-  const sub = `${room.game} · ${durationLabel(room.playtime_min)} · ${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+  const sub = `${room.game} · ${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
 
   const top = (
     <TopBar

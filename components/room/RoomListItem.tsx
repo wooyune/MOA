@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AvatarStack from "@/components/common/AvatarStack";
 import Badge from "@/components/common/Badge";
-import { memberName } from "@/lib/room";
+import { memberName, roomComplete, roomTotal } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { dateLabel, dday, durationLabel, hhmm } from "@/lib/time";
 
@@ -13,7 +13,8 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
   const done = members.filter((m) => m.submitted_at).length;
   const todo = !confirmed && !mine?.submitted_at;
   const keep = !confirmed && room.kept && (room.host_id === me || todo);
-  const allIn = !confirmed && done === members.length && members.length >= 2;
+  const total = roomTotal(room, members.length);
+  const allIn = !confirmed && roomComplete(room, members);
   return (
     <Link
       href={`/rooms/${room.id}`}
@@ -53,10 +54,10 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
           {!confirmed && (
             <div className="mt-1.5 flex items-center gap-2">
               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill">
-                <span className="block h-full rounded-full bg-sky" style={{ width: `${(done / Math.max(1, members.length)) * 100}%` }} />
+                <span className="block h-full rounded-full bg-sky" style={{ width: `${(done / Math.max(1, total)) * 100}%` }} />
               </span>
               <span className="text-caption text-sub">
-                {done}/{members.length}명 기입
+                {done}/{total}명 기입{members.length < total ? ` · ${total - members.length}자리 남음` : ""}
               </span>
             </div>
           )}

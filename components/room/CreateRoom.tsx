@@ -14,14 +14,14 @@ import { errorText } from "@/lib/data";
 import { rpc } from "@/lib/supabase/client";
 import { addDays, addMonths, dateLabel, diffDays, durationLabel, monthEnd, today, type DateStr } from "@/lib/time";
 
-const PLAY_CHIPS = [60, 120, 180];
-const MIN_OPTIONS: { v: number | null; label: string; desc?: string }[] = [
-  { v: null, label: "전원", desc: "모두 되는 날만 \"가능\"" },
-  { v: 5, label: "5명 이상", desc: "5명 이상 되는 날도 연한 색 + \"5/6\"" },
-  { v: 4, label: "4명 이상" },
-  { v: 3, label: "3명 이상" },
-  { v: 2, label: "2명 이상" },
-];
+const PLAY_CHIPS = [120, 240, 360, 480, 600];
+const CAP_CHIPS = [2, 3, 4, 5, 6];
+/** 최소 인원 고르기: 전원 + 총원보다 적은 수 (큰 수부터) */
+function minOptions(cap: number): { v: number | null; label: string; desc?: string }[] {
+  const out: { v: number | null; label: string; desc?: string }[] = [{ v: null, label: "전원", desc: `${cap}명 모두 되는 날만 "가능"` }];
+  for (let k = cap - 1; k >= 2; k--) out.push({ v: k, label: `${k}명 이상`, desc: k === cap - 1 ? `${k}명 이상 되는 날도 연한 색 + "${k}/${cap}"` : undefined });
+  return out;
+}
 
 /** 방을 만든 뒤 모임방 상세에서 친구 불러오기 시트를 띄우라는 표시 */
 export const INVITE_FLAG = "moa:invite-after-create";
@@ -40,6 +40,11 @@ export default function CreateRoom() {
   const [start, setStart] = useState<DateStr>(t);
   const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
   const [min, setMin] = useState<number | null>(null);
+  const [cap, setCapRaw] = useState<number | null>(null);
+  const setCap = (v: number) => {
+    setCapRaw(v);
+    if (min !== null && min >= v) setMin(null); // 최소 인원은 총원보다 적어야
+  };
   const [rangeOpen, setRangeOpen] = useState(false);
   const [minOpen, setMinOpen] = useState(false);
   const [leave, setLeave] = useState(false);
@@ -47,7 +52,7 @@ export default function CreateRoom() {
   const [busy, setBusy] = useState(false);
 
   const dirty = !!(name || game || play);
-  const ready = name.trim().length > 0 && game.trim().length > 0 && !!play;
+  const ready = name.trim().length > 0 && game.trim().length > 0 && !!play && !!cap;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -56,7 +61,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min });
+      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap });
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
     } catch (e) {
@@ -90,13 +95,46 @@ export default function CreateRoom() {
       error={touched.game && !game.trim() ? "게임 이름을 넣어 주세요" : undefined}
     />
   );
+  const capField = (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex justify-between">
+        <span className="text-[13px] font-semibold">모임 총원 (나 포함)</span>
+        <span className="text-caption text-sub">2~20명</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {CAP_CHIPS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-pressed={cap === c}
+            onClick={() => setCap(c)}
+            className={`h-9 rounded-full px-3.5 text-[13px] ${cap === c ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
+          >
+            {c}명
+          </button>
+        ))}
+        <div className="ml-auto flex h-9 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+          <button type="button" aria-label="한 명 줄이기" disabled={!cap || cap <= 2} onClick={() => setCap(Math.max(2, (cap ?? 3) - 1))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+            −
+          </button>
+          <span className="min-w-[52px] text-center text-[13px] font-bold" aria-live="polite">
+            {cap ? `${cap}명` : "-"}
+          </span>
+          <button type="button" aria-label="한 명 늘리기" disabled={!!cap && cap >= 20} onClick={() => setCap(Math.min(20, (cap ?? 1) + 1))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+            +
+          </button>
+        </div>
+      </div>
+      <p className="text-caption font-normal text-sub">이만큼 모두 들어와 시간을 넣으면 가능한 날짜와 추천 후보가 나와요. 다 차면 더 들어올 수 없어요.</p>
+    </div>
+  );
   const playField = (
     <div className="flex flex-col gap-1.5">
       <div className="flex justify-between">
         <span className="text-[13px] font-semibold">예상 플레이타임</span>
         <span className="text-caption text-sub">30분 단위</span>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {PLAY_CHIPS.map((p) => (
           <button
             key={p}
@@ -138,7 +176,13 @@ export default function CreateRoom() {
   );
   const days = diffDays(start, end) + 1;
   const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · 멤버가 시간을 넣을 수 있는 기간`, "직접 설정", () => setRangeOpen(true));
-  const minField = row("최소 인원", min ? `${min}명 이상` : "전원", min ? `${min}명 이상 되는 날도 연한 색으로 보여요` : "모두 되는 날만 \"가능\"으로 봐요", "바꾸기", () => setMinOpen(true));
+  const minField = row(
+    "최소 인원",
+    !cap ? "총원을 먼저 정해 주세요" : min ? `${min}명 이상` : "전원",
+    !cap ? "총원보다 적은 수만 고를 수 있어요" : min ? `${min}명 이상 되는 날도 연한 색으로 보여요` : `${cap}명 모두 되는 날만 "가능"으로 봐요`,
+    "바꾸기",
+    () => cap && setMinOpen(true),
+  );
   const notice = (
     <>
       <div className="flex gap-3 rounded-xl bg-sky-light/60 p-4">
@@ -169,6 +213,7 @@ export default function CreateRoom() {
             <div className="flex flex-col gap-5">
               {nameField}
               {gameField}
+              {capField}
               {playField}
             </div>
             <div className="flex flex-col gap-5">
@@ -204,8 +249,9 @@ export default function CreateRoom() {
           }}
         />
       )}
-      {minOpen && (
+      {minOpen && cap && (
         <MinSheet
+          cap={cap}
           value={min}
           onClose={() => setMinOpen(false)}
           onApply={(v) => {
@@ -279,7 +325,7 @@ function RangeSheet({ start, end, min, max, onClose, onApply }: { start: DateStr
   );
 }
 
-function MinSheet({ value, onClose, onApply }: { value: number | null; onClose: () => void; onApply: (v: number | null) => void }) {
+function MinSheet({ cap, value, onClose, onApply }: { cap: number; value: number | null; onClose: () => void; onApply: (v: number | null) => void }) {
   const [v, setV] = useState<number | null>(value);
   return (
     <Sheet
@@ -298,7 +344,7 @@ function MinSheet({ value, onClose, onApply }: { value: number | null; onClose: 
       }
     >
       <div role="radiogroup" aria-label="최소 인원" className="flex flex-col">
-        {MIN_OPTIONS.map((o) => (
+        {minOptions(cap).map((o) => (
           <label key={o.label} className="flex min-h-14 cursor-pointer items-center gap-3 border-b border-line last:border-0">
             <input type="radio" name="min" className="peer sr-only" checked={v === o.v} onChange={() => setV(o.v)} />
             <span aria-hidden className="flex size-[22px] shrink-0 items-center justify-center rounded-full shadow-[inset_0_0_0_1.5px_var(--color-gray-strong)] peer-checked:shadow-[inset_0_0_0_6px_var(--color-navy)] peer-focus-visible:outline-2 peer-focus-visible:outline-navy" />
@@ -309,7 +355,7 @@ function MinSheet({ value, onClose, onApply }: { value: number | null; onClose: 
           </label>
         ))}
       </div>
-      <p className="pt-3 text-caption font-normal leading-normal text-sub">아직 인원이 정해지지 않았으니 &quot;전원&quot;은 들어온 사람 모두예요. 숫자를 고르면 그 인원 이상인 날을 모임방 캘린더에 연한 색으로 보여줘요.</p>
+      <p className="pt-3 text-caption font-normal leading-normal text-sub">&quot;전원&quot;은 총원 {cap}명 모두예요. 숫자를 고르면 그 인원 이상인 날을 모임방 캘린더에 연한 색으로 보여줘요.</p>
     </Sheet>
   );
 }

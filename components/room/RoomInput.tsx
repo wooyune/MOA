@@ -10,12 +10,12 @@ import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
-import { computeRoom, roomDays } from "@/lib/room";
+import { computeRoom, roomDays, startRangeLabel, startRanges } from "@/lib/room";
 import { busyMap, repeatLabel, routineSegments, routineSummary, segmentsOn, type SlotMap } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { rpc } from "@/lib/supabase/client";
 import { useIsPC } from "@/lib/useMedia";
-import { addDays, dateLabel, endLabel, hhmm, monthStart, shortDate, today, type DateStr } from "@/lib/time";
+import { addDays, dateLabel, durationLabel, endLabel, hhmm, rangeLabel, monthStart, shortDate, today, type DateStr } from "@/lib/time";
 import AvailEditor, { type AvailTarget } from "./AvailEditor";
 import { BottomBar, type PaneProps } from "./RoomParts";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
@@ -105,15 +105,22 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     sub: s.event.kind === "meeting" ? "확정된 모임" : s.event.title ?? undefined,
     onClick: s.event.kind === "meeting" ? undefined : () => setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence }),
   });
-  const availBlocks = (d: DateStr, click: boolean): TBlock[] =>
-    effective.segmentsOn(d).map((s) => ({
+  // 블록은 비어 있는 시간 전체, 글자는 "언제 시작할 수 있는지" (플레이 시간만큼 이어져야 시작 가능)
+  const availBlocks = (d: DateStr, click: boolean): TBlock[] => {
+    const starts = startRanges(effective, d, room.playtime_min);
+    return effective.segmentsOn(d).map((s) => {
+      const inSeg = starts.filter((r) => r.from >= s.start && r.from < s.end);
+      return {
       key: `a-${d}-${s.start}`,
       start: s.start,
       end: s.end,
-      tone: "avail",
-      title: "가능",
+      tone: "avail" as const,
+      title: inSeg.length ? inSeg.map(startRangeLabel).join(", ") : "가능",
+      sub: inSeg.length ? `${rangeLabel(s.start, s.end)} 비어 있음` : `${durationLabel(room.playtime_min)}보다 짧아 시작은 안 돼요`,
       onClick: click ? () => setAvail({ mode: "edit", date: d, start: s.start, end: s.end }) : undefined,
-    }));
+      };
+    });
+  };
 
   const next = addDays(selected, 1);
   const routineText = routineSummary(settings?.routine);

@@ -2,13 +2,14 @@ import Link from "next/link";
 import Icon from "@/components/common/Icon";
 import type { IconName } from "@/lib/icons";
 
-export type UnavailableReason = "blocked" | "deleted" | "ended";
+export type UnavailableReason = "blocked" | "deleted" | "ended" | "full";
 
 const COPY: Record<UnavailableReason, { icon: IconName; title: string; body: string }> = {
   // 강퇴·망가진 링크: 이유를 드러내지 않습니다
   blocked: { icon: "lock", title: "이 모임방에 들어갈 수 없어요", body: "링크가 맞는지 초대한 친구에게\n확인해 보세요." },
   deleted: { icon: "roomGone", title: "없어진 모임방이에요", body: "방장이 모임방을 지웠어요." },
   ended: { icon: "roomDone", title: "이미 끝난 모임이에요", body: "모임 날짜가 지나서\n더 이상 참여할 수 없어요." },
+  full: { icon: "lock", title: "모임방이 다 찼어요", body: "정해 둔 총원이 모두 들어왔어요.\n방장에게 물어보세요." },
 };
 
 /**

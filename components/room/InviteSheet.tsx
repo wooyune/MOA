@@ -55,7 +55,7 @@ export default function InviteSheet({ roomId, roomName, inviteCode, me, memberId
     setBusy(true);
     try {
       const n = await rpc<number>("invite_friends", { p_room: roomId, p_users: picked });
-      toast(n ? `${n}명을 불렀어요` : "부를 수 있는 친구가 없었어요");
+      toast(n ? `${n}명을 불렀어요${n < picked.length ? " (총원이 차서 일부는 못 불렀어요)" : ""}` : "부를 수 없었어요. 총원이 찼거나 부를 수 없는 친구예요");
       onAdded();
       onClose();
     } catch (e) {
