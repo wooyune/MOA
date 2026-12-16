@@ -7,13 +7,13 @@ import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import TextField from "@/components/common/TextField";
-import { EVENT_COLORS } from "@/lib/eventColors";
 import { useToast } from "@/components/common/Toast";
 import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
 import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
 import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 import MiniCalendar from "./MiniCalendar";
 import TimeRangePicker from "./TimeRangePicker";
+import CategorySheet, { FlowerDot, useCategories } from "./CategorySheet";
 
 export type EditorTarget =
   | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string }
@@ -44,7 +44,9 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
   const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
   const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
-  const [color, setColor] = useState<string | null>(ev?.color ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? null);
+  const [manage, setManage] = useState(false);
+  const categories = useCategories();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
   const [showDate, setShowDate] = useState(false);
   const [showUntil, setShowUntil] = useState(false);
@@ -61,14 +63,15 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     repeat_days: repeat && repeat.length ? repeat : null,
     repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
-    color,
+    category_id: categoryId,
+    color: null, // 색은 카테고리를 따라감 (DB가 채움)
   });
 
   // 처음 값과 달라졌으면 바깥 누르기·Esc·닫기(✕)로 닫을 때 한 번 묻습니다
   const [initial] = useState(() => JSON.stringify(draft()));
   const dirty = JSON.stringify(draft()) !== initial;
   const tryClose = () => {
-    if (busy || ask) return;
+    if (busy || ask || manage) return;
     if (dirty) setAsk("leave");
     else onClose();
   };
@@ -177,27 +180,28 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             </p>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold">색</span>
-            <div role="radiogroup" aria-label="일정 색" className="-mx-1.5 flex flex-wrap">
-              {EVENT_COLORS.map((c) => {
-                const on = (color ?? null) === c.key;
+          <div className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold">카테고리</span>
+            <div role="radiogroup" aria-label="카테고리" className="flex flex-wrap gap-1.5">
+              {[{ id: null as string | null, name: "기본", color: null as string | null }, ...(categories ?? [])].map((c) => {
+                const on = categoryId === c.id;
                 return (
                   <button
-                    key={c.label}
+                    key={c.id ?? "none"}
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    aria-label={c.label}
-                    onClick={() => setColor(c.key)}
-                    className="flex size-11 items-center justify-center"
+                    onClick={() => setCategoryId(c.id)}
+                    className={`flex h-11 items-center gap-1.5 rounded-full pl-3 pr-3.5 text-[13px] font-semibold ${on ? "bg-surface text-ink shadow-[inset_0_0_0_2px_var(--color-ink)]" : "bg-fill text-ink"}`}
                   >
-                    <span className={`flex size-7 items-center justify-center rounded-full ${c.dot} ${on ? "shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)]" : ""}`}>
-                      {on && <Icon name="check" size={16} className="text-white" />}
-                    </span>
+                    <FlowerDot color={c.color} />
+                    {c.name}
                   </button>
                 );
               })}
+              <button type="button" onClick={() => setManage(true)} className="flex h-11 items-center gap-1 rounded-full px-3 text-[13px] font-semibold text-navy shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+                <Icon name="plus" size={16} /> 카테고리 관리
+              </button>
             </div>
           </div>
 
@@ -281,6 +285,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         </div>
       </Sheet>
 
+      {manage && <CategorySheet z="z-[60]" onClose={() => setManage(false)} />}
       <Modal
         open={ask === "leave"}
         title={target.mode === "new" ? "쓰던 일정을 그만둘까요?" : "고친 내용을 버릴까요?"}

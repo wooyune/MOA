@@ -12,8 +12,9 @@ import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
 import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
-import MonthCalendar, { Dots } from "@/components/calendar/MonthCalendar";
+import MonthCalendar from "@/components/calendar/MonthCalendar";
 import { eventColor } from "@/lib/eventColors";
+import Flower, { flowerColor } from "@/components/calendar/Flower";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import WeekView from "@/components/calendar/WeekView";
 import type { SheetSnap } from "@/components/calendar/BottomSheet";
@@ -69,9 +70,11 @@ export default function HomeView() {
   useEffect(() => {
     const id = setTimeout(load, 0);
     window.addEventListener("online", load);
+    window.addEventListener("moa:categories", load); // 카테고리 색이 바뀌면 꽃 색도
     return () => {
       clearTimeout(id);
       window.removeEventListener("online", load);
+      window.removeEventListener("moa:categories", load);
     };
   }, [load]);
 
@@ -160,13 +163,13 @@ export default function HomeView() {
           titleAside={<LegendButton onClick={() => setLegend(true)} />}
           controls={<ViewToggle view={view} onChange={setView} />}
           look={(d) => {
-            if (!events) return { marks: <Skeleton className="mt-1 h-1.5 w-4" /> };
+            if (!events) return { flower: { colors: [] } };
             const off = dayOffs.includes(d);
             const ss = segmentsOn(list, d);
-            const navy = ss.filter((s) => s.event.kind === "meeting").length;
+            // 꽃 색: 확정 모임(남색) 먼저, 그다음 카테고리 색을 나온 순서대로 (같은 색은 한 번만)
+            const keys = [...new Set(ss.map((s) => (s.event.kind === "meeting" ? "meeting" : (s.event.color ?? "gray"))))].sort((a, b) => Number(b === "meeting") - Number(a === "meeting"));
             return {
-              className: off ? "bg-fill text-gray-text" : d === t ? "bg-lime" : undefined,
-              marks: off ? <span className="text-[10px] font-bold">불가</span> : <Dots navy={navy} colors={ss.filter((s) => s.event.kind !== "meeting").map((s) => eventColor(s.event.color).dot)} />,
+              flower: { colors: keys.map((k) => flowerColor(k === "gray" ? null : k)), off },
               label: off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : undefined,
             };
           }}
@@ -385,19 +388,25 @@ function LegendButton({ onClick }: { onClick: () => void }) {
 }
 
 function Legend() {
+  const f = (colors: string[], o: { today?: boolean; selected?: boolean; off?: boolean } = {}) => (
+    <span className="relative size-6">
+      <Flower colors={colors} size={24} {...o} />
+    </span>
+  );
   const rows: [React.ReactNode, string][] = [
-    [<span key="a" className="size-2 rounded-full bg-navy" />, "확정된 모임"],
-    [<span key="b" className="flex gap-0.5"><span className="size-2 rounded-full bg-gray-strong" /><span className="size-2 rounded-full bg-ev-red" /><span className="size-2 rounded-full bg-ev-blue" /></span>, "내 일정 (고른 색)"],
-    [<span key="c" className="size-5 rounded-xs bg-lime" />, "오늘"],
-    [<span key="d" className="size-5 rounded-xs shadow-[inset_0_0_0_2px_var(--color-navy)]" />, "선택한 날"],
-    [<span key="e" className="flex size-5 items-center justify-center rounded-xs bg-fill text-[8px] font-bold text-gray-text">불가</span>, "종일 불가능"],
-    [<span key="f" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
+    [f([flowerColor("meeting")]), "확정된 모임 (남색)"],
+    [f([flowerColor("red")]), "내 일정 (카테고리 색, 기본은 회색)"],
+    [f([flowerColor("meeting"), flowerColor("blue"), flowerColor("green")]), "여러 일정이면 꽃잎을 나눠 섞어요"],
+    [f([], { today: true }), "오늘 (가운데 라임)"],
+    [f([], { selected: true }), "선택한 날"],
+    [f([], { off: true }), "종일 불가능"],
+    [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
   ];
   return (
     <div className="flex flex-col gap-2.5 pt-1 text-sm text-ink">
       {rows.map(([icon, label]) => (
         <div key={label} className="flex items-center gap-3">
-          <span className="flex w-5 justify-center">{icon}</span>
+          <span className="flex w-6 justify-center">{icon}</span>
           {label}
         </div>
       ))}

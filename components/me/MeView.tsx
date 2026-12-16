@@ -101,7 +101,12 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
     rpc<string | null>("my_recovery_question").then(setMyQ, () => setMyQ(undefined));
     const t = setTimeout(() => {
       setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
-      if (new URLSearchParams(window.location.search).has("withdraw")) void openWithdraw();
+      const q = new URLSearchParams(window.location.search);
+      if (q.has("withdraw")) void openWithdraw();
+      if (q.has("routine")) {
+        setSheet("routine");
+        window.history.replaceState(null, "", "/me");
+      }
     }, 0);
     return () => clearTimeout(t);
   }, []);
