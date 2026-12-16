@@ -55,7 +55,7 @@ function body(n: Noti): string {
     case "change_kept":
       return "방장이 일정을 유지하기로 했어요.";
     case "submit_reminder":
-      return "아직 가능한 시간을 넣지 않았어요.";
+      return "아직 시작 가능 시간을 등록하지 않았어요.";
     case "room_invite":
       return `${actor}님이 모임에 초대했어요.`;
     case "member_left":
@@ -63,7 +63,7 @@ function body(n: Noti): string {
     case "became_host":
       return "모임방의 방장이 됐어요.";
     case "deadline_member":
-      return "협의 기간이 끝났어요. 가능한 시간을 넣어 주세요.";
+      return "협의 기간이 끝났어요. 시작 가능 시간을 등록해 주세요.";
     case "deadline_host":
       return "만든 지 2주가 지났어요. 모임을 유지할까요?";
     case "friend_request":

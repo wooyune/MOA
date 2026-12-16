@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { hhmm, rangeLabel } from "@/lib/time";
 
-export type BlockTone = "mine" | "meeting" | "avail" | "busy" | "friend";
+/** short: 모임방에서 비어 있지만 플레이 시간이 모자라 시작할 수 없는 칸 (빗금) */
+export type BlockTone = "mine" | "meeting" | "avail" | "busy" | "friend" | "short";
 
 export type TBlock = {
   key: string;
@@ -44,6 +45,7 @@ const TONE: Record<BlockTone, string> = {
   friend: "bg-fill text-gray-text",
   meeting: "bg-navy text-white",
   avail: "bg-navy text-white",
+  short: "bg-hatch text-sub shadow-[inset_0_0_0_1px_var(--color-border)]",
 };
 
 /** 겹치는 블록을 나란히 놓기 */
