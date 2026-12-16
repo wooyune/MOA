@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Avatar from "@/components/common/Avatar";
 import TextField from "@/components/common/TextField";
-import { nicknameError, TAG_ERROR, TAG_TAKEN, validNickname } from "@/lib/nickname";
+import { NICK_TAKEN, nicknameError, TAG_ERROR, TAG_TAKEN, validNickname } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import type { Profile } from "@/lib/room";
 
@@ -33,6 +33,21 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
     const t = setTimeout(() => setShowTagErr(tag.length > 0), 500);
     return () => clearTimeout(t);
   }, [tag]);
+
+  // 닉네임은 누구와도 겹치면 안 됨 (로그인 아이디). 멈추면 확인
+  const [nickTaken, setNickTaken] = useState(false);
+  useEffect(() => {
+    if (!nickOk) return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      const ok = await rpc<boolean>("nickname_available", { p_nick: nickname }).catch(() => true);
+      if (alive) setNickTaken(!ok);
+    }, 400);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [nickname, nickOk]);
 
   // 닉네임이 맞으면 비어 있는 태그 3개를 추천(태그 칸 아래 칩). 4자리가 차면 겹치는지 확인
   const [free, setFree] = useState<string[]>([]);
@@ -72,6 +87,7 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
     tag,
     setNickname: (v: string) => {
       setNickname(v.slice(0, 10));
+      setNickTaken(false);
       setShowNickErr(false);
     },
     setTag: (v: string) => {
@@ -86,11 +102,12 @@ export function useNicknameForm(initialNick: string, initialTag: string) {
     },
     blurNick: () => setShowNickErr(nickname.length > 0),
     blurTag: () => setShowTagErr(true),
-    nickError: showNickErr ? nickErr : null,
+    nickError: nickTaken ? NICK_TAKEN : showNickErr ? nickErr : null,
+    markNickTaken: () => setNickTaken(true),
     tagError: taken ? TAG_TAKEN : showTagErr && !/^\d{4}$/.test(tag) ? TAG_ERROR : null,
     suggestions: shown,
     markTaken: (s: string[]) => setTaken(s),
-    valid: nickOk && /^\d{4}$/.test(tag) && !taken && !checking,
+    valid: nickOk && !nickTaken && /^\d{4}$/.test(tag) && !taken && !checking,
   };
 }
 
@@ -109,6 +126,7 @@ export default function NicknameFields({ form, profile }: { form: NicknameForm; 
         onChange={(e) => form.setNickname(e.target.value)}
         onBlur={form.blurNick}
         error={form.nickError ?? undefined}
+        hint="로그인할 때 이 닉네임을 써요 (태그 없이)"
       />
       <div className="flex flex-col gap-2">
         <TextField

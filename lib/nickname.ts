@@ -17,3 +17,4 @@ export function validNickname(s: string | null | undefined): s is string {
 
 export const TAG_ERROR = "태그는 숫자 4자리를 모두 채워주세요";
 export const TAG_TAKEN = "이미 쓰고 있는 태그예요. 다른 숫자를 골라주세요.";
+export const NICK_TAKEN = "이미 쓰는 닉네임이에요. 다른 이름을 골라주세요.";

@@ -66,7 +66,7 @@ async function applyRoutine(rooms: RoomWithMembers[], me: string, routine: Routi
     // 지난 날은 그대로 두고, 오늘부터는 루틴으로
     const cut = m.index(from, 0);
     for (let i = 0; i < cut; i++) fresh.bits[i] = m.bits[i];
-    for (const row of prefillRows(routine, from, r.range_end)) fresh.set(row.date, row.start_min, row.end_min, 1);
+    for (const row of prefillRows(routine, from, r.range_end, r.playtime_min)) fresh.set(row.date, row.start_min, row.end_min, 1);
     await saveMyAvail(r.id, me, fresh);
   }
 }
@@ -141,7 +141,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             {profile?.nickname}
             <span className="font-normal text-sub">#{profile?.tag}</span>
           </p>
-          <p className="text-caption font-normal text-sub">{user?.email?.endsWith("@phone.moa.test") ? `${formatPhone(user.email.split("@")[0])}로 로그인했어요` : `${user?.email ?? ""}로 로그인했어요`}</p>
+          <p className="text-caption font-normal text-sub">{user?.phone ? `${formatPhone(user.phone)} · 로그인은 닉네임으로 해요` : `${user?.email ?? ""}로 로그인했어요`}</p>
         </div>
         <Button size="sm" variant="ghost" onClick={() => setSheet("profile")}>
           수정
@@ -382,6 +382,11 @@ function ProfileSheet({ onClose }: { onClose: () => void }) {
     try {
       if (changed) {
         const r = await rpc<string>("set_profile", { p_nick: form.nickname, p_tag: form.tag });
+        if (r === "nick_taken") {
+          form.markNickTaken();
+          setBusy(false);
+          return;
+        }
         if (r === "taken") {
           const s = await rpc<{ suggestions: string[] }>("check_tag", { p_nick: form.nickname, p_tag: form.tag });
           form.markTaken(s.suggestions);
@@ -492,7 +497,7 @@ function RoutineSheet({ initial, onClose, onSave }: { initial: Routine | null | 
         </Button>
       }
     >
-      <p className="pb-4 text-[13px] text-sub">모임방에 들어가면 이 시간이 &apos;가능&apos;으로 미리 채워져요.</p>
+      <p className="pb-4 text-[13px] text-sub">고르는 시간은 <b className="font-semibold text-ink">게임을 시작할 수 있는 시간</b>이에요. 모임방에서는 그 방의 플레이 시간만큼 뒤까지 &apos;가능&apos;으로 채워져요.</p>
       <RoutineEditor state={state} />
     </Sheet>
   );

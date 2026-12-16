@@ -5,7 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/common/Button";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import { formatPhone, phoneDigits, phoneLogin, phoneSignup, RECOVERY_QUESTION, rememberNext, resetPassword, testLogin, validPhone } from "@/lib/auth";
+import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTION, rememberNext, resetPassword, testLogin, validPhone } from "@/lib/auth";
+import { NICK_TAKEN, nicknameError } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
 import InviteCard from "./InviteCard";
@@ -14,13 +15,13 @@ type Preview = { status: string; name?: string; inviter?: string; member_count?:
 type Mode = "login" | "signup" | "reset";
 
 const RESET_ERRORS: Record<string, string> = {
-  no_account: "가입하지 않은 번호예요",
+  no_account: "닉네임과 번호가 맞는 계정이 없어요",
   no_question: "본인확인 질문을 등록하지 않은 계정이에요. 운영자에게 문의해 주세요",
   wrong: "답이 맞지 않아요. 5번 틀리면 1시간 동안 막혀요",
   locked: "여러 번 틀려서 잠겼어요. 1시간 뒤에 다시 해 주세요",
 };
 
-/** A-01 로그인: 초대 카드 + 전화번호·비밀번호 로그인/가입/비밀번호 찾기 (인증 문자 없음) */
+/** A-01 로그인: 초대 카드 + 닉네임·비밀번호 로그인 / 번호·닉네임·비밀번호 가입 / 비밀번호 찾기 (인증 문자 없음) */
 export default function LoginView() {
   const params = useSearchParams();
   const next = params.get("next") ?? undefined;
@@ -30,11 +31,12 @@ export default function LoginView() {
   const [invite, setInvite] = useState<Preview | null>(null);
   const code = next?.match(/^\/invite\/([\w-]+)/)?.[1];
   const [mode, setMode] = useState<Mode>("login");
+  const [nick, setNick] = useState("");
   const [phone, setPhone] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [answer, setAnswer] = useState("");
-  const [err, setErr] = useState<{ phone?: string; pw?: string; pw2?: string; answer?: string }>({});
+  const [err, setErr] = useState<{ nick?: string; phone?: string; pw?: string; pw2?: string; answer?: string }>({});
   const [busy, setBusy] = useState(false);
 
   // 이미 로그인했으면 바로 이동
@@ -60,7 +62,10 @@ export default function LoginView() {
     e.preventDefault();
     const d = phoneDigits(phone);
     const ne: typeof err = {};
-    if (!validPhone(d)) ne.phone = "휴대폰 번호를 확인해 주세요 (예: 010-1234-5678)";
+    const n = nick.trim();
+    if (!n) ne.nick = "닉네임을 써 주세요";
+    else if (mode === "signup" && nicknameError(n)) ne.nick = nicknameError(n) ?? undefined;
+    if (isNew && !validPhone(d)) ne.phone = "휴대폰 번호를 확인해 주세요 (예: 010-1234-5678)";
     if (isNew && !answer.trim()) ne.answer = "답을 써 주세요";
     if (isNew && pw.length < 8) ne.pw = "비밀번호는 8자 이상으로 만들어 주세요";
     if (isNew && pw !== pw2) ne.pw2 = "비밀번호가 서로 달라요";
@@ -70,9 +75,9 @@ export default function LoginView() {
     rememberNext(next);
     try {
       if (mode === "login") {
-        await phoneLogin(d, pw);
+        await nicknameLogin(n, pw);
       } else if (mode === "reset") {
-        const r = await resetPassword(d, answer, pw);
+        const r = await resetPassword(n, d, answer, pw);
         if (RESET_ERRORS[r]) {
           setErr(r === "no_account" ? { phone: RESET_ERRORS[r] } : { answer: RESET_ERRORS[r] });
           setBusy(false);
@@ -81,9 +86,9 @@ export default function LoginView() {
         if (r !== "ok") throw new Error(r);
         toast("비밀번호를 바꿨어요");
       } else {
-        const r = await phoneSignup(d, pw, answer);
-        if (r === "taken") {
-          setErr({ phone: "이미 가입한 번호예요. 로그인해 주세요" });
+        const r = await phoneSignup(d, n, pw, answer);
+        if (r === "taken" || r === "nick_taken") {
+          setErr(r === "taken" ? { phone: "이미 가입한 번호예요. 로그인해 주세요" } : { nick: NICK_TAKEN });
           setBusy(false);
           return;
         }
@@ -91,7 +96,7 @@ export default function LoginView() {
       }
       router.replace(next ?? "/");
     } catch {
-      toast(mode === "login" ? "번호나 비밀번호가 맞지 않아요" : mode === "reset" ? "바꾸지 못했어요. 다시 시도해 주세요" : "가입하지 못했어요. 다시 시도해 주세요");
+      toast(mode === "login" ? "닉네임이나 비밀번호가 맞지 않아요" : mode === "reset" ? "바꾸지 못했어요. 다시 시도해 주세요" : "가입하지 못했어요. 다시 시도해 주세요");
       setBusy(false);
     }
   };
@@ -123,31 +128,32 @@ export default function LoginView() {
       </div>
       )}
       <form className="flex flex-col gap-3 text-left" onSubmit={submit} noValidate>
-        <TextField
-          label="휴대폰 번호"
-          type="tel"
-          inputMode="numeric"
-          autoComplete="tel"
-          placeholder="010-1234-5678"
-          value={formatPhone(phone)}
-          onChange={(e) => setPhone(phoneDigits(e.target.value))}
-          error={err.phone}
-        />
         {isNew && (
           <TextField
-            label={`본인확인 질문: ${RECOVERY_QUESTION}`}
-            autoComplete="off"
-            maxLength={40}
-            placeholder={mode === "signup" ? "예: 메이플스토리" : "가입할 때 쓴 답"}
-            value={answer}
-            onChange={(e) => {
-              setAnswer(e.target.value);
-              setErr((x) => ({ ...x, answer: undefined }));
-            }}
-            error={err.answer}
-            hint={mode === "signup" ? "비밀번호를 잊었을 때 이 답으로 찾아요. 띄어쓰기·대소문자는 안 따져요" : undefined}
+            label="휴대폰 번호"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel"
+            placeholder="010-1234-5678"
+            value={formatPhone(phone)}
+            onChange={(e) => setPhone(phoneDigits(e.target.value))}
+            error={err.phone}
+            hint={mode === "reset" ? "가입할 때 쓴 번호" : undefined}
           />
         )}
+        <TextField
+          label="닉네임"
+          autoComplete="username"
+          maxLength={10}
+          placeholder={mode === "signup" ? "2~10자, 한글·영문·숫자" : "태그(#0000) 없이 닉네임만"}
+          value={nick}
+          onChange={(e) => {
+            setNick(e.target.value.slice(0, 10));
+            setErr((x) => ({ ...x, nick: undefined }));
+          }}
+          error={err.nick}
+          hint={mode === "signup" ? "로그인할 때 이 닉네임을 써요. 다른 사람과 겹칠 수 없어요" : undefined}
+        />
         <TextField
           label={mode === "reset" ? "새 비밀번호" : "비밀번호"}
           type="password"
@@ -167,7 +173,22 @@ export default function LoginView() {
             error={err.pw2}
           />
         )}
-        <Button type="submit" size="lg" block loading={busy} disabled={!phone || !pw || (isNew && (!pw2 || !answer))}>
+        {isNew && (
+          <TextField
+            label={`본인확인 질문: ${RECOVERY_QUESTION}`}
+            autoComplete="off"
+            maxLength={40}
+            placeholder={mode === "signup" ? "예: 메이플스토리" : "가입할 때 쓴 답"}
+            value={answer}
+            onChange={(e) => {
+              setAnswer(e.target.value);
+              setErr((x) => ({ ...x, answer: undefined }));
+            }}
+            error={err.answer}
+            hint={mode === "signup" ? "비밀번호를 잊었을 때 이 답으로 찾아요. 띄어쓰기·대소문자는 안 따져요" : undefined}
+          />
+        )}
+        <Button type="submit" size="lg" block loading={busy} disabled={!nick || !pw || (isNew && (!phone || !pw2 || !answer))}>
           {mode === "login" ? "로그인" : mode === "reset" ? "비밀번호 바꾸고 로그인" : "가입하고 시작하기"}
         </Button>
       </form>
@@ -176,7 +197,7 @@ export default function LoginView() {
           비밀번호를 잊었어요
         </button>
       )}
-      {mode === "signup" && <p className="text-center text-caption font-normal text-sub">인증 문자 없이 바로 가입돼요. 번호는 로그인에만 써요.</p>}
+      {mode === "signup" && <p className="text-center text-caption font-normal text-sub">인증 문자 없이 바로 가입돼요. 번호는 비밀번호 찾기에만 쓰고 다른 사람에게 보이지 않아요.</p>}
       {process.env.NEXT_PUBLIC_TEST_LOGIN === "1" && <TestLogin next={next} />}
     </div>
   );
