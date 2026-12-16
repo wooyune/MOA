@@ -128,7 +128,7 @@ export default function CreateRoom() {
           </button>
         </div>
       </div>
-      <p className="text-caption font-normal text-sub">이만큼 모두 들어와 시간을 넣으면 가능한 날짜와 추천 후보가 나와요. 다 차면 더 들어올 수 없어요.</p>
+      <p className="text-caption font-normal text-sub">그 전에는 임시 후보가 보이고, 이만큼 모두 들어오면 방장이 확정할 수 있어요. 다 차면 더 들어올 수 없어요.</p>
     </div>
   );
   const playField = (
