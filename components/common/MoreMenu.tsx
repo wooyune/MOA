@@ -6,7 +6,8 @@ import Icon from "./Icon";
 export type MenuItem = { label: string; onSelect: () => void; danger?: boolean };
 
 /** C-01 ⋯ 메뉴. 위험한 항목은 맨 아래, 선으로 나누고 빨간색 */
-export default function MoreMenu({ items, label = "더보기" }: { items: MenuItem[]; label?: string }) {
+/** plain: 헤더처럼 바탕 없는 버튼 */
+export default function MoreMenu({ items, label = "더보기", plain }: { items: MenuItem[]; label?: string; plain?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -46,7 +47,7 @@ export default function MoreMenu({ items, label = "더보기" }: { items: MenuIt
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((v) => !v)}
-        className="flex size-11 items-center justify-center rounded-lg bg-fill text-navy"
+        className={`flex size-11 items-center justify-center text-navy ${plain ? "rounded-full" : "rounded-lg bg-fill"}`}
       >
         <Icon name="more" size={22} />
       </button>

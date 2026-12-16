@@ -2,7 +2,7 @@
 
 import { segmentsOn, type EventRow } from "@/lib/schedule";
 import { eventColor } from "@/lib/eventColors";
-import { addDays, today, WEEKDAYS, type DateStr } from "@/lib/time";
+import { addDays, hhmm, today, WEEKDAYS, type DateStr } from "@/lib/time";
 
 /** H-01 주 보기: 7일이 한 줄, 날짜마다 일정 제목 1~2개 (확정 모임 = 네이비, 내 일정 = 회색), 넘치면 "+N" */
 export default function WeekView({
@@ -41,9 +41,10 @@ export default function WeekView({
             {segs.slice(0, 2).map((s) => (
               <span
                 key={s.event.id + s.occurrence + s.start}
-                className={`line-clamp-2 rounded-xs px-1 py-0.5 text-[10px] font-bold leading-tight ${s.event.kind === "meeting" ? "bg-navy text-white" : `${eventColor(s.event.color).chip} text-ink`}`}
+                className={`rounded-xs px-1 py-0.5 text-[10px] font-bold leading-tight ${s.event.kind === "meeting" ? "bg-navy text-white" : `${eventColor(s.event.color).chip} text-ink`}`}
               >
-                {s.event.title}
+                <span className="block font-semibold tabular-nums opacity-80">{hhmm(s.event.start_min)}</span>
+                <span className="line-clamp-2">{s.event.title}</span>
               </span>
             ))}
             {segs.length > 2 && <span className="text-center text-[10px] font-bold text-sub">+{segs.length - 2}</span>}

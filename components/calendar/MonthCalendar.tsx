@@ -2,6 +2,7 @@
 
 import { useRef, type ReactNode } from "react";
 import Icon from "@/components/common/Icon";
+import Flower from "./Flower";
 import { addMonths, monthGrid, monthLabel, monthStart, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 
 export type CellLook = {
@@ -13,6 +14,8 @@ export type CellLook = {
   corner?: ReactNode;
   disabled?: boolean;
   label?: string;
+  /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능 */
+  flower?: { colors: string[]; off?: boolean };
 };
 
 type Props = {
@@ -126,7 +129,9 @@ export default function MonthCalendar({
           const isToday = d === t;
           const sunday = weekday(d) === 0;
           if (hideOutside && !inMonth) return <span key={d} />;
-          const base = l.className ?? (isToday ? "bg-lime" : "");
+          const fl = l.flower;
+          const base = fl ? "" : l.className ?? (isToday ? "bg-lime" : "");
+          const flowerText = fl ? (fl.off ? "text-gray-text" : fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
           return (
             <button
               key={d}
@@ -163,11 +168,16 @@ export default function MonthCalendar({
                 }
                 onSelect?.(d);
               }}
-              className={`relative mx-auto flex w-full max-w-[60px] flex-col items-center justify-start gap-0.5 rounded-md pt-1.5 text-sm font-semibold transition-colors md:max-w-[76px] ${H[size]} ${base} ${
-                isSel ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : ""
-              } ${!inMonth || l.disabled ? "opacity-45" : ""} ${!l.className && sunday ? "text-danger-text" : ""} ${!inMonth && !l.className ? "text-faint" : ""}`}
+              className={
+                fl
+                  ? `relative mx-auto flex w-full max-w-[60px] items-center justify-center text-sm font-bold md:max-w-[76px] ${H[size]} ${flowerText} ${!inMonth ? "opacity-40" : ""}`
+                  : `relative mx-auto flex w-full max-w-[60px] flex-col items-center justify-start gap-0.5 rounded-md pt-1.5 text-sm font-semibold transition-colors md:max-w-[76px] ${H[size]} ${base} ${
+                      isSel ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : ""
+                    } ${!inMonth || l.disabled ? "opacity-45" : ""} ${!l.className && sunday ? "text-danger-text" : ""} ${!inMonth && !l.className ? "text-faint" : ""}`
+              }
             >
-              <span>{Number(d.slice(8))}</span>
+              {fl && <Flower colors={inMonth ? fl.colors : []} off={fl.off} today={isToday} selected={isSel} size={size === "md" ? 44 : 40} />}
+              <span className="relative">{Number(d.slice(8))}</span>
               {l.marks}
               {l.corner && <span className="absolute -right-1 -top-1.5 z-[1]">{l.corner}</span>}
             </button>
