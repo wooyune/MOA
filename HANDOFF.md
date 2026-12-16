@@ -72,6 +72,14 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 3. 실제 폰(아이폰 홈 화면 추가)에서 푸시·바텀시트 손잡이 확인.
 4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
 
+**운영 (무료 플랜 대비)**
+- `.github/workflows/db-keepalive-backup.yml`: 매일 Supabase API를 한 번 불러 7일 무사용 정지를 막고, 매주 월 03:43(KST) DB(`public`, `auth`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
+- 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업만 건너뜀. Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
+- 복원: 아티팩트를 받아 `gpg -d moa-YYYYMMDD.dump.gpg > moa.dump` → `pg_restore --no-owner -d "<DB 연결 문자열>" moa.dump`.
+- 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔. 그때는 Actions 탭에서 다시 켬.
+- `supabase/migrations/0014_perf.sql`: 보안 규칙의 `auth.uid()`를 `(select auth.uid())`로, 연결 키 12개에 인덱스.
+- `app/robots.txt`: 검색엔진에는 `/login`만 열고 나머지(초대 링크, 개인 화면)는 막음. `proxy.ts`에서 로그인 검사 제외.
+
 **테스트**
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.

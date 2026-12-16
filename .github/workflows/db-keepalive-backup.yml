@@ -1,0 +1,68 @@
+# Supabase 무료 플랜 대비
+# 1) 매일: Supabase API를 한 번 불러서 "7일 동안 안 씀 → 멈춤"을 막음
+# 2) 매주 일요일 새벽(한국 시간 월요일 03:43): DB를 내보내 암호화한 뒤 Actions 아티팩트로 90일 보관
+#    저장소가 공개라서 반드시 암호화해서 올림. 비밀 값 두 개가 없으면 백업은 건너뜀:
+#    - SUPABASE_DB_URL: Supabase 대시보드 > Connect > Session pooler 연결 문자열 (비밀번호 포함)
+#    - BACKUP_PASSPHRASE: 아무 긴 문자열 (복원할 때 필요, 따로 안전하게 보관)
+name: DB keepalive & backup
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 매일 12:17 KST
+    - cron: "43 18 * * 0"  # 매주 월 03:43 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase API 한 번 부르기
+        env:
+          URL: https://jdgoewuqjhichxdyukgy.supabase.co
+          KEY: sb_publishable_OgpHbmmI716HWL_s6t4ypA_342ENSKZ # 사이트에 이미 공개된 키
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/auth/v1/health" -H "apikey: $KEY")
+          echo "auth health: $code"
+          test "$code" = "200"
+
+  backup:
+    if: github.event.schedule == '43 18 * * 0' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 비밀 값 확인
+        id: check
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$PASS" ]; then
+            echo "SUPABASE_DB_URL / BACKUP_PASSPHRASE 가 없어 백업을 건너뜀"
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: pg_dump 17 설치
+        if: steps.check.outputs.skip != '1'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: 내보내고 암호화
+        if: steps.check.outputs.skip != '1'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          f=moa-$(date -u +%Y%m%d).dump
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n auth -f "$f"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
+          rm "$f"
+          ls -lh "$f.gpg"
+      - uses: actions/upload-artifact@v4
+        if: steps.check.outputs.skip != '1'
+        with:
+          name: moa-db-backup
+          path: "*.dump.gpg"
+          retention-days: 90

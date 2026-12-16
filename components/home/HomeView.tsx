@@ -80,6 +80,7 @@ export default function HomeView() {
   const maxMonth = addMonths(monthStart(t), 12);
 
   const toggleDayOff = async (date: DateStr) => {
+    if (!events) return; // 불러오는 중에는 바꾸지 않음
     const on = !dayOffs.includes(date);
     setDayOffs((d) => (on ? [...d, date] : d.filter((x) => x !== date)));
     try {
@@ -248,8 +249,9 @@ export default function HomeView() {
       <button
         type="button"
         aria-pressed={isOff}
+        disabled={!events}
         onClick={() => toggleDayOff(selected)}
-        className={`flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
+        className={`flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold disabled:text-faint ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
       >
         {isOff && <Icon name="check" size={14} />}
         종일 불가능
