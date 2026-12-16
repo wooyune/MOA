@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import * as webpush from "web-push";
+import { sendAll } from "@/lib/pushServer";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 
 // 알림이 생기면 DB(dispatch_push)가 이 주소로 { id }를 보냅니다. 알림 설정에서 끈 종류는 보내지 않아요.
@@ -95,7 +95,6 @@ export async function POST(req: Request) {
   const { data: subs } = await db.from("push_subscriptions").select("endpoint,p256dh,auth").eq("user_id", n.user_id);
   if (!subs?.length) return Response.json({ ok: true, sent: 0 });
 
-  webpush.setVapidDetails(process.env.VAPID_SUBJECT ?? "mailto:admin@moa.app", pub, priv);
   const room = (n.data.room_name as string) ?? "";
   const payload = JSON.stringify({
     title: room ? `${room} · ${LABEL[n.type] ?? "알림"}` : `MOA · ${LABEL[n.type] ?? "알림"}`,
@@ -104,17 +103,6 @@ export async function POST(req: Request) {
     tag: `moa-${n.id}`,
   });
 
-  let sent = 0;
-  await Promise.all(
-    subs.map(async (s) => {
-      try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
-        sent++;
-      } catch (e) {
-        const code = (e as { statusCode?: number }).statusCode;
-        if (code === 404 || code === 410) await db.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
-      }
-    }),
-  );
-  return Response.json({ ok: true, sent });
+  const r = await sendAll(db, subs, payload);
+  return Response.json({ ok: true, ...r });
 }

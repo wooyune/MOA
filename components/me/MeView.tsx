@@ -21,7 +21,7 @@ import { fullName } from "@/lib/friends";
 import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
 import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
-import { askPush } from "@/lib/push";
+import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { useSession, type Settings } from "@/lib/session";
@@ -89,6 +89,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const [routineAsk, setRoutineAsk] = useState<{ routine: Routine; submitted: RoomWithMembers[] } | null>(null);
   const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
+  const [testing, setTesting] = useState(false);
 
   const openWithdraw = async () => {
     setWithdrawInfo(await rpc<{ rooms: number; host_rooms: number }>("withdraw_preview").catch(() => ({ rooms: 0, host_rooms: 0 })));
@@ -210,6 +211,22 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             ))}
           </div>
         ))}
+        <Button
+          variant="soft"
+          size="sm"
+          block
+          className="mb-2 mt-3"
+          loading={testing}
+          onClick={async () => {
+            setTesting(true);
+            const msg = await sendTestPush().catch(() => "보내지 못했어요. 다시 시도해주세요.");
+            setTesting(false);
+            if (typeof Notification !== "undefined") setPerm(Notification.permission);
+            toast(msg);
+          }}
+        >
+          <Icon name="bell" size={16} /> 테스트 알림 보내기
+        </Button>
       </section>
 
       <section className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)]">
