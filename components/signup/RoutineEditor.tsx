@@ -6,7 +6,7 @@ import Icon from "@/components/common/Icon";
 import Sheet from "@/components/common/Sheet";
 import TimeRangePicker from "@/components/calendar/TimeRangePicker";
 import { daysLabel, EXCLUSIVE_PRESET, groupRoutine, ordered, ROUTINE_PRESETS, routineByDay, type Routine } from "@/lib/schedule";
-import { DAY, durationLabel, endLabel, hhmm, WEEKDAYS } from "@/lib/time";
+import { DAY, endLabel, hhmm, WEEKDAYS } from "@/lib/time";
 
 type ByDay = (null | { start: number; end: number })[];
 
@@ -158,12 +158,19 @@ export default function RoutineEditor({ state, showPresets = true }: { state: Ro
                 );
               })}
             </div>
-            <TimeRangePicker start={edit.start} end={edit.end} onChange={(s, e) => setEdit({ ...edit, start: s, end: e })} />
+            <p className="text-caption text-sub">게임을 시작할 수 있는 시간대예요. 이 사이 언제든 시작할 수 있어요.</p>
+            <TimeRangePicker
+              start={edit.start}
+              end={edit.end}
+              keepEnd
+              labels={["이때부터 시작 가능", "이때까지 시작 가능"]}
+              onChange={(s, e) => setEdit({ ...edit, start: s, end: e })}
+            />
             {edit.start === edit.end % DAY && <p className="text-caption font-semibold text-danger-text">시작과 끝이 같아요</p>}
             {edit.days.length === 0 && <p className="text-caption text-sub">요일을 모두 끄면 이 줄이 지워져요.</p>}
             {edit.end > DAY && (
               <p className="text-caption text-sub">
-                다음 날 {hhmm(edit.end)}까지 · {durationLabel(edit.end - edit.start)}
+                다음 날 {hhmm(edit.end)}까지 시작할 수 있어요
               </p>
             )}
           </div>

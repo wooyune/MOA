@@ -13,13 +13,17 @@ type Props = {
   quick?: Quick[];
   /** 시작을 바꿀 때 끝을 이만큼 뒤로 (모임방은 플레이타임). 없으면 지금 길이를 그대로 */
   followDuration?: number;
+  /** 시작을 바꿔도 끝 시각을 그대로 둠 (루틴: 사용자가 끝을 직접 바꿀 때까지) */
+  keepEnd?: boolean;
+  /** 두 칸 이름 (기본 "시작" / "끝") */
+  labels?: [string, string];
 };
 
 /**
  * C-01 "가능한 시간 추가" 와 H-02 시간 선택: [시작] [끝] 두 칸, 누른 칸 아래에 30분 단위 시간 줄.
  * 끝이 시작보다 이르면 다음날로 이어지는 시간으로 처리하고 "다음날 01:00"처럼 표시.
  */
-export default function TimeRangePicker({ start, end, onChange, quick, followDuration }: Props) {
+export default function TimeRangePicker({ start, end, onChange, quick, followDuration, keepEnd, labels = ["시작", "끝"] }: Props) {
   const [active, setActive] = useState<"start" | "end" | null>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const len = end - start;
@@ -28,7 +32,15 @@ export default function TimeRangePicker({ start, end, onChange, quick, followDur
     rowRef.current?.querySelector<HTMLElement>("[data-on=true]")?.scrollIntoView({ inline: "center", block: "nearest" });
   }, [active]);
 
-  const pickStart = (s: number) => onChange(s, s + (followDuration ?? len));
+  const pickStart = (s: number) => {
+    if (keepEnd) {
+      // 끝 시각(시:분)은 그대로, 새 시작보다 이르거나 같으면 다음날로
+      const clock = end % DAY;
+      onChange(s, clock <= s ? clock + DAY : clock);
+      return;
+    }
+    onChange(s, s + (followDuration ?? len));
+  };
   const pickEnd = (e: number) => {
     // e는 0~1410. 시작보다 이르거나 같으면 다음날
     const abs = e <= start ? e + DAY : e;
@@ -47,7 +59,7 @@ export default function TimeRangePicker({ start, end, onChange, quick, followDur
           on ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[inset_0_0_0_1.5px_var(--color-border)]"
         }`}
       >
-        <span className="text-caption text-sub">{which === "start" ? "시작" : "끝"}</span>
+        <span className="text-caption text-sub">{which === "start" ? labels[0] : labels[1]}</span>
         <span className="text-subtitle font-bold">{v}</span>
       </button>
     );
