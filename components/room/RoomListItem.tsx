@@ -11,10 +11,10 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
   const mine = members.find((m) => m.user_id === me);
   const confirmed = !!room.confirmed_date;
   const isHost = room.host_id === me;
-  /** 내가 아직 안 열어 본 방 */
-  const todo = !confirmed && !!mine && !mine.seen_at;
-  /** 방장에게만: 아직 안 열어 본 멤버 수 */
-  const unseen = !confirmed && isHost ? members.filter((m) => !m.seen_at).length : 0;
+  /** 내가 아직 등록하지 않은 방 */
+  const todo = !confirmed && !!mine && !mine.submitted_at;
+  /** 방장에게만: 아직 등록하지 않은 멤버 수 */
+  const unseen = !confirmed && isHost ? members.filter((m) => !m.submitted_at).length : 0;
   const keep = !confirmed && room.kept && (isHost || todo);
   const total = roomTotal(room, members.length);
   const allIn = !confirmed && roomComplete(room, members);
@@ -41,8 +41,8 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
             <span className="font-bold text-sub">협의 중</span>
             <span className="ml-auto flex gap-1">
               {keep && <Badge tone="keep">2주 유지</Badge>}
-              {todo && <Badge tone="todo">새 모임</Badge>}
-              {unseen > 0 && <Badge tone="talking">확인 전 {unseen}명</Badge>}
+              {todo && <Badge tone="todo">등록 필요</Badge>}
+              {unseen > 0 && <Badge tone="talking">등록 전 {unseen}명</Badge>}
               {allIn && <Badge tone="talking">후보 보기</Badge>}
             </span>
           </>
@@ -67,7 +67,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
           )}
         </div>
         {confirmed && (
-          <AvatarStack max={3} members={members.map((m) => ({ id: m.user_id, name: memberName(m.profiles), done: true, host: m.user_id === room.host_id }))} />
+          <AvatarStack max={3} members={members.map((m) => ({ id: m.user_id, name: memberName(m.profiles), done: !!m.submitted_at, host: m.user_id === room.host_id }))} />
         )}
       </div>
     </Link>

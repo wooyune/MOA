@@ -21,7 +21,7 @@ import { fullName } from "@/lib/friends";
 import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
 import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
-import { askPush } from "@/lib/push";
+import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { useSession, type Settings } from "@/lib/session";
@@ -89,6 +89,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const [routineAsk, setRoutineAsk] = useState<{ routine: Routine; submitted: RoomWithMembers[] } | null>(null);
   const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
+  const [testing, setTesting] = useState(false);
 
   const openWithdraw = async () => {
     setWithdrawInfo(await rpc<{ rooms: number; host_rooms: number }>("withdraw_preview").catch(() => ({ rooms: 0, host_rooms: 0 })));
@@ -118,8 +119,8 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const saveRoutine = async (routine: Routine) => {
     try {
       await patchSettings({ routine });
-      // 참여 중인(확정 전) 방은 모두 루틴으로 계산돼 있으니, 다시 계산할지 묻는다.
-      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me));
+      // 등록한(확정 전) 방은 루틴으로 계산돼 있으니, 다시 계산할지 묻는다. 등록 전인 방은 등록할 때 새 루틴이 쓰임
+      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me && !!m.submitted_at));
       setSheet(null);
       if (submitted.length) setRoutineAsk({ routine, submitted });
       else toast("루틴을 저장했어요");
@@ -210,6 +211,22 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             ))}
           </div>
         ))}
+        <Button
+          variant="soft"
+          size="sm"
+          block
+          className="mb-2 mt-3"
+          loading={testing}
+          onClick={async () => {
+            setTesting(true);
+            const msg = await sendTestPush().catch(() => "보내지 못했어요. 다시 시도해주세요.");
+            setTesting(false);
+            if (typeof Notification !== "undefined") setPerm(Notification.permission);
+            toast(msg);
+          }}
+        >
+          <Icon name="bell" size={16} /> 테스트 알림 보내기
+        </Button>
       </section>
 
       <section className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)]">

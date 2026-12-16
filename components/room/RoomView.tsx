@@ -24,6 +24,7 @@ import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
 import RoomConfirmed from "./RoomConfirmed";
 import RoomInput from "./RoomInput";
+import RoomRegister from "./RoomRegister";
 import RoomStatus from "./RoomStatus";
 import { useRoomData } from "./useRoomData";
 import type { RoomWithMembers } from "@/lib/rooms";
@@ -162,7 +163,9 @@ export default function RoomView({ id }: { id: string }) {
         onClose={() => setMemberId(null)}
       />
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
-        {phase === "input" ? (
+        {!room.confirmed_date && !ended && !mine.submitted_at ? (
+          <RoomRegister {...common} />
+        ) : phase === "input" ? (
           <RoomInput {...common} onDone={() => setEditing(false)} />
         ) : phase === "status" ? (
           <RoomStatus {...common} onEdit={() => setEditing(true)} onInvite={isHost ? () => setInvite("menu") : undefined} />
@@ -313,7 +316,7 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
   );
 }
 
-/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 방을 열어 봄, 흰 바탕 + "확인 전" = 아직 안 봄, 방장 왕관, 남은 자리는 점선 */
+/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 내 캘린더로 등록함, 흰 바탕 + "등록 전", 방장 왕관, 남은 자리는 점선 */
 /** 방장에게는 다른 사람 옆 x(내보내기). 이름을 누르면 멤버 창 */
 function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me: string; onMember: (id: string) => void; onKick?: (id: string, name: string) => void }) {
   const members = [...room.room_members].sort(
@@ -326,16 +329,16 @@ function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me
         {members.map((m) => (
           <li
             key={m.user_id}
-            className={`flex shrink-0 items-center rounded-full ${m.seen_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
+            className={`flex shrink-0 items-center rounded-full ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
           >
             <button type="button" onClick={() => onMember(m.user_id)} className={`flex items-center gap-1.5 py-1 pl-1 ${onKick && m.user_id !== me ? "pr-1" : "pr-3"}`}>
-            <Avatar profile={m.profiles} size={24} tone={m.seen_at ? "sky" : "fill"} />
+            <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
             <span className="text-caption font-bold text-ink">
               {memberName(m.profiles)}
               {m.user_id === me ? " (나)" : ""}
             </span>
             {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-            {!m.seen_at && <span className="text-[11px] font-semibold text-faint">확인 전</span>}
+            {!m.submitted_at && <span className="text-[11px] font-semibold text-faint">등록 전</span>}
             </button>
             {onKick && m.user_id !== me && (
               <button

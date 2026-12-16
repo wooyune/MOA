@@ -96,7 +96,7 @@ export default function MemberSheet({
     <>
       <Sheet open onClose={onClose} title="멤버">
         <div className="flex flex-col items-center gap-2 pb-5 pt-1 text-center">
-          <Avatar profile={p} size={80} tone={member.seen_at ? "sky" : "fill"} />
+          <Avatar profile={p} size={80} tone={member.submitted_at ? "sky" : "fill"} />
           <p className="flex items-center gap-1 text-title2">
             {name}
             {uid === hostId && <Icon name="crown" size={18} className="text-navy" label="방장" />}
@@ -104,7 +104,7 @@ export default function MemberSheet({
           <p className="text-caption font-normal text-sub">
             {isMe ? "나 · " : ""}
             {uid === hostId ? "방장 · " : ""}
-            {member.seen_at ? "방을 확인했어요" : "확인 전 · 루틴대로 계산돼요"}
+            {member.submitted_at ? "내 캘린더로 등록했어요" : "등록 전 · 아직 계산에 안 들어가요"}
           </p>
         </div>
         {!isMe && (

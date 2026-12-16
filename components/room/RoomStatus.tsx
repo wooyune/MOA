@@ -83,7 +83,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
           ? isHost
             ? "후보를 누르면 그 시간으로 확정해요. 안 되는 후보는 [안 돼요]를 눌러 주세요."
             : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."
-          : "루틴과 내 일정으로 계산했어요. 다 들어오면 다시 계산되고 방장이 확정할 수 있어요."}
+          : "루틴과 내 일정으로 계산했어요. 모두 들어와 등록하면 다시 계산되고 방장이 확정할 수 있어요."}
       </p>
       {calc.candidates.length === 0 ? (
         <p className="rounded-xl bg-fill p-4 text-caption font-normal leading-normal text-gray-text">
@@ -106,7 +106,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
                   </span>
                   <span className="text-caption font-normal text-sub">
                     {c.missing.length ? `못 오는 사람: ${c.missing.join(", ")}` : `되는 사람 ${c.ok.length}/${calc.n}명`}
-                    {calc.unseen.length > 0 && ` · 확인 전 ${calc.unseen.length}명`}
+                    {calc.unseen.length > 0 && ` · 등록 전 ${calc.unseen.length}명`}
                   </span>
                 </button>
                 {mineOk ? (
@@ -131,19 +131,17 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
           <p className="flex-1 text-sm">
             {!allIn ? (
               <>
-                <b>
-                  {waitingJoin}명 더 들어오면 확정할 수 있어요
-                </b>
-                <span className="block text-caption font-normal text-sub">총원 {calc.total}명 중 {members.length}명 참여</span>
+                <b>{waitingJoin > 0 ? `${waitingJoin}명 더 들어와 등록하면 확정할 수 있어요` : `${calc.unseen.length}명이 더 등록하면 확정할 수 있어요`}</b>
+                <span className="block text-caption font-normal text-sub">총원 {calc.total}명 중 {members.length}명 참여 · {calc.n}명 등록</span>
               </>
             ) : null}
             {calc.unseen.length > 0 && (
               <span className={`block text-caption font-normal text-sub ${allIn ? "" : "pt-1"}`}>
-                <b className="font-semibold text-ink">확인 전 {calc.unseen.length}명</b> · {calc.unseen.join(", ")} (아직 방을 열어 보지 않았어요. 루틴대로 계산돼요)
+                <b className="font-semibold text-ink">등록 전 {calc.unseen.length}명</b> · {calc.unseen.join(", ")} (아직 내 캘린더로 등록하지 않아서 계산에 안 들어가요)
               </span>
             )}
           </p>
-          {!allIn && onInvite && (
+          {waitingJoin > 0 && onInvite && (
             <Button size="sm" variant="soft" onClick={onInvite}>
               초대 링크
             </Button>
@@ -193,7 +191,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
       <Modal
         open={!!confirm}
         title={confirm ? `${dateLabel(confirm.date)} ${hhmm(confirm.start)} ~ ${endLabel(confirm.start + room.playtime_min, { short: true })}로 확정할까요?` : ""}
-        description={`멤버 ${members.length}명의 캘린더에 일정이 들어가고 모임 확정 알림이 가요.${calc.unseen.length ? ` 아직 확인 전인 사람이 ${calc.unseen.length}명 있어요.` : ""}`}
+        description={`멤버 ${members.length}명의 캘린더에 일정이 들어가고 모임 확정 알림이 가요.`}
         actions={[{ label: "확정", onClick: doConfirm }]}
         onClose={() => setConfirm(null)}
       />
@@ -339,7 +337,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
             </p>
             {calc.unseen.length > 0 && (
               <p>
-                <b>확인 전</b> <span className="text-sub">{calc.unseen.join(", ")} ({calc.unseen.length}명, 루틴대로 계산)</span>
+                <b>등록 전</b> <span className="text-sub">{calc.unseen.join(", ")} ({calc.unseen.length}명, 계산에 안 들어감)</span>
               </p>
             )}
           </section>

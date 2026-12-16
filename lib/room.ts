@@ -125,19 +125,22 @@ export type RoomCalc = ReturnType<typeof computeRoom>;
 /** 총원: 정해 둔 값, 없으면(예전 방) 지금 멤버 수 */
 export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) => room.capacity ?? memberCount;
 
-/** 총원이 다 들어옴: 이때부터 방장이 확정할 수 있음 (들어오면 바로 계산되므로 따로 등록하지 않음) */
-export function roomComplete(room: Pick<RoomRow, "capacity">, members: unknown[]) {
-  return members.length >= Math.max(2, roomTotal(room, members.length));
+/** 등록함: 본인이 [내 캘린더로 등록]을 눌렀음 (방장은 만들 때 등록됨) */
+export const isRegistered = (m: Pick<MemberRow, "submitted_at">) => !!m.submitted_at;
+
+/** 총원이 다 들어와 모두 등록함: 이때부터 방장이 확정할 수 있음 */
+export function roomComplete(room: Pick<RoomRow, "capacity">, members: Pick<MemberRow, "submitted_at">[]) {
+  return members.length >= Math.max(2, roomTotal(room, members.length)) && members.every(isRegistered);
 }
 
 export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow[], busy: BusyRow[]) {
-  // 들어온 사람은 모두 계산에 넣음 (루틴·내 일정으로 바로 채워짐)
-  const submitted = members.map((m) => m.user_id);
+  // 등록한 사람만 계산에 넣음 (루틴·내 일정으로 채워짐). 등록 전인 사람은 아직 모름
+  const submitted = members.filter(isRegistered).map((m) => m.user_id);
   const maps = freeMaps(room, avail, busy);
   const oks = startOkMaps(room, avail);
   const n = submitted.length;
   const total = roomTotal(room, members.length);
-  /** 총원이 다 들어옴. 그 전에는 "지금 들어온 사람 기준" 임시 후보 */
+  /** 총원이 다 들어와 모두 등록함. 그 전에는 "지금 등록한 사람 기준" 임시 후보 */
   const complete = roomComplete(room, members);
   const need = room.min_members ?? total;
   const len = room.playtime_min / 30;
@@ -191,8 +194,8 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   }
   candidates.sort((a, b) => (a.status === b.status ? a.date.localeCompare(b.date) : a.status === "all" ? -1 : 1));
 
-  /** 아직 방을 열어 보지 않은 사람 */
-  const unseen = members.filter((m) => !m.seen_at).map((m) => memberName(m.profiles));
+  /** 아직 [내 캘린더로 등록]을 누르지 않은 사람 */
+  const unseen = members.filter((m) => !isRegistered(m)).map((m) => memberName(m.profiles));
 
   return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen };
 }
