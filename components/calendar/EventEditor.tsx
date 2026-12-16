@@ -16,7 +16,7 @@ import TimeRangePicker from "./TimeRangePicker";
 import CategorySheet, { FlowerDot, useCategories, useDefaultCategoryName } from "./CategorySheet";
 
 export type EditorTarget =
-  | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string }
+  | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string; prefill?: { title?: string; categoryId?: string | null; memo?: string | null } }
   | { mode: "edit"; event: EventRow; occurrence: DateStr };
 
 const QUICK = [
@@ -39,13 +39,14 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const toast = useToast();
   const ev = target.mode === "edit" ? target.event : null;
   const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
-  const [title, setTitle] = useState(ev?.title ?? "");
-  const [memo, setMemo] = useState(ev?.memo ?? "");
+  const prefill = target.mode === "new" ? target.prefill : undefined; // 할 일 → 일정으로 만들기
+  const [title, setTitle] = useState(ev?.title ?? prefill?.title?.slice(0, 20) ?? "");
+  const [memo, setMemo] = useState(ev?.memo ?? prefill?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
   const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
   const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
   const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
-  const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? prefill?.categoryId ?? null);
   const [manage, setManage] = useState(false);
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
