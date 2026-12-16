@@ -66,6 +66,20 @@ export async function deleteCategory(id: string) {
   changed((cache ?? []).filter((c) => c.id !== id));
 }
 
+/** 순서 바꾸기: ids 순서대로 position을 0부터 다시 매김. 화면은 먼저 바꾸고, 실패하면 다시 불러옴 */
+export async function reorderCategories(ids: string[]) {
+  const list = cache ?? [];
+  const next = ids.map((id, i) => ({ ...list.find((c) => c.id === id)!, position: i })).filter((c) => c.id);
+  const moved = next.filter((c) => list.find((o) => o.id === c.id)?.position !== c.position);
+  changed(next);
+  const res = await Promise.all(moved.map((c) => sb().from("categories").update({ position: c.position }).eq("id", c.id)));
+  if (res.some((r) => r.error)) {
+    await loadCategories(true).catch(() => {});
+    changed(cache ?? []);
+    throw new Error("순서를 저장하지 못했어요. 다시 시도해주세요.");
+  }
+}
+
 /** 로그아웃하면 비움 */
 export function clearCategories() {
   cache = null;
