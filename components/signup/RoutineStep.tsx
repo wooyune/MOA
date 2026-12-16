@@ -36,20 +36,21 @@ export default function RoutineStep() {
       <SignupTop
         step={3}
         onBack={() => router.push("/signup/nickname")}
-        right={
-          <button type="button" onClick={() => finish(false)} className="h-11 px-2 text-sm font-semibold text-sub">
-            건너뛰기
-          </button>
-        }
       />
       <div className="mt-6 flex-1">
         <h1 className="text-title1">평소 언제 게임을 시작할 수 있어요?</h1>
         <p className="mb-6 mt-2 text-body text-sub">고르는 시간은 <b className="font-semibold text-ink">게임을 시작할 수 있는 시간</b>이에요. 모임방에서는 그 방의 플레이 시간만큼 뒤까지 &apos;가능&apos;으로 채워져요</p>
         <RoutineEditor state={state} />
       </div>
-      <Button size="lg" block className="mt-6" disabled={state.empty} loading={busy} onClick={() => finish(true)}>
-        완료
-      </Button>
+      <div className="mt-6 flex flex-col gap-2">
+        <Button size="lg" block disabled={state.empty} loading={busy} onClick={() => finish(true)}>
+          완료
+        </Button>
+        <Button size="lg" variant="outline" block disabled={busy} onClick={() => finish(false)}>
+          나중에 할게요
+        </Button>
+        <p className="text-center text-caption font-normal text-sub">루틴이 없으면 모임방에서 내 일정 말고는 모두 &apos;시작 가능&apos;으로 채워져요. 루틴은 내 정보에서 언제든 정할 수 있어요.</p>
+      </div>
     </div>
   );
 }
