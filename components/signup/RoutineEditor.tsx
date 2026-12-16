@@ -128,7 +128,6 @@ export default function RoutineEditor({ state, showPresets = true }: { state: Ro
               </Button>
               <Button
                 block
-                disabled={edit.start === edit.end % DAY && edit.end - edit.start >= DAY}
                 onClick={() => {
                   state.applyRow(edit.prevDays, edit.days, edit.start, edit.end);
                   setEdit(null);
@@ -166,7 +165,7 @@ export default function RoutineEditor({ state, showPresets = true }: { state: Ro
               labels={["이때부터 시작 가능", "이때까지 시작 가능"]}
               onChange={(s, e) => setEdit({ ...edit, start: s, end: e })}
             />
-            {edit.start === edit.end % DAY && <p className="text-caption font-semibold text-danger-text">시작과 끝이 같아요</p>}
+            {edit.end - edit.start >= DAY && <p className="text-caption text-sub">하루 종일(24시간) 언제든 시작할 수 있어요</p>}
             {edit.days.length === 0 && <p className="text-caption text-sub">요일을 모두 끄면 이 줄이 지워져요.</p>}
           </div>
         )}

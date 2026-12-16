@@ -50,7 +50,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [showUntil, setShowUntil] = useState(false);
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | null>(null);
+  const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | "leave" | null>(null);
   const repeating = !!ev && isRepeating(ev);
 
   const draft = (): EventDraft => ({
@@ -63,6 +63,15 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     scope_room_id: scopeRoom ?? null,
     color,
   });
+
+  // 처음 값과 달라졌으면 바깥 누르기·Esc·닫기(✕)로 닫을 때 한 번 묻습니다
+  const [initial] = useState(() => JSON.stringify(draft()));
+  const dirty = JSON.stringify(draft()) !== initial;
+  const tryClose = () => {
+    if (busy || ask) return;
+    if (dirty) setAsk("leave");
+    else onClose();
+  };
 
   const run = async (fn: () => Promise<void>, msg: string) => {
     setBusy(true);
@@ -101,7 +110,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     <>
       <Sheet
         open
-        onClose={onClose}
+        onClose={tryClose}
         title={target.mode === "new" ? "일정 추가" : "일정 수정"}
         aside={scopeRoom ? <Badge tone="todo">이 모임에만 적용</Badge> : repeating ? <Badge tone="talking">반복 일정</Badge> : undefined}
         footer={
@@ -272,6 +281,14 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         </div>
       </Sheet>
 
+      <Modal
+        open={ask === "leave"}
+        title={target.mode === "new" ? "쓰던 일정을 그만둘까요?" : "고친 내용을 버릴까요?"}
+        description="쓴 내용은 저장되지 않아요."
+        cancelLabel="계속 쓰기"
+        actions={[{ label: "그만두기", danger: true, onClick: onClose }]}
+        onClose={() => setAsk(null)}
+      />
       <Modal
         open={ask === "save"}
         title="반복 일정을 바꿀까요?"
