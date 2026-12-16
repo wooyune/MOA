@@ -50,7 +50,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 | H-01/H-02 | `components/home/HomeView.tsx`, `components/calendar/EventEditor.tsx` | 완료 |
 | R-01 | `components/room/RoomList.tsx` | 완료 |
 | R-02 | `components/room/CreateRoom.tsx`, `InviteSheet.tsx` | 완료 (만들기 → 친구 불러오기 시트) |
-| R-03~R-05 | `components/room/RoomView.tsx`(분기·⋯ 메뉴·팝업), `RoomInput.tsx`(R-03), `RoomStatus.tsx`(R-04), `RoomConfirmed.tsx`(R-05), `AvailEditor.tsx`, `useRoomData.ts` | 완료 (입력 → 등록 → 링크 참여 → 후보 → 확정 → 변경 요청 → 다시 협의) |
+| R-03~R-05 | `components/room/RoomView.tsx`(분기·⋯ 메뉴·팝업), `RoomInput.tsx`(R-03), `RoomStatus.tsx`(R-04), `RoomConfirmed.tsx`(R-05), `useRoomData.ts` | 완료 (입력 → 등록 → 링크 참여 → 후보 → 확정 → 변경 요청 → 다시 협의) |
 | N-01 | `components/notifications/NotificationsView.tsx` | 완료 |
 | F-01 | `components/friends/FriendsView.tsx`, `FriendCalendar.tsx`, `FriendDetail.tsx` | 완료 |
 | M-01 | `components/me/MeView.tsx` | 완료 (탈퇴는 실제로 누르지 않음) |
@@ -81,6 +81,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `supabase/migrations/0017_default_category_name.sql`: `user_settings.default_category_name`(카테고리 없는 일정 "기본"의 이름, null이면 "기본"). 화면은 `useDefaultCategoryName()`.
 - `supabase/migrations/0019_register_step.sql`: 들어오기와 등록 분리. `join_by_code`·`invite_friends`는 채우지 않음, `register_room`이 `_prefill_member` + 알림, `room_busy`는 등록한 사람(과 나) 것만, `_room_filled`·`run_jobs`는 `submitted_at` 기준. 화면 `room/RoomRegister.tsx`.
 - `supabase/migrations/0020_todos.sql`: 할 일(`todos`: 제목 40자, 날짜, 카테고리, 메모, 반복 daily/weekdays/weekly, `repeat_until`, `skips`) + 체크 기록(`todo_checks`, (할 일, 날짜)). 나만 봄(RLS). 화면은 탭 없이 홈 그날 칸 `[시간표 | 할 일]`(`home/TodoList.tsx`, `TodoEditor.tsx`, `lib/todos.ts` `TodoBook`), 다가오는 모임 아래 "오늘 할 일", 꽃 오른쪽 위 남은 수 알약. 시안 `T-01`(브랜치 `claude/project-thread-jmtmcy`)의 별도 탭안은 쓰는 사람이 많아지면 다시 봄.
+- R-03(`RoomInput.tsx`)은 결과만 보여줌: 되는 날/안 되는 날, 시작 가능 블록, 내 일정. [여러 날 고르기] → `DayTimeSheet`(되는 시간 정하기)로 여러 날 한 번에 바꿈. 빗금·풀기·AvailEditor는 없앰(`kind='start'` 칸은 그날을 다시 정하면 지움).
 - 웹 푸시 점검: 내 정보 [테스트 알림 보내기](`/api/push/test`, 로그인 토큰으로 내 기기에만). 보내기 실패 이유는 `/api/push` 응답 `errors`(DB `net._http_response`에서 볼 수 있음)와 Vercel 로그에 남음. 403(키 안 맞음)·404·410이면 구독을 지우고, 앱이 다시 열릴 때 지금 키로 다시 구독함(`lib/push.ts` `syncPush`).
 - `supabase/migrations/0018_event_memo.sql`: `events.memo`(200자, 나만 봄. `friend_calendar`·`room_busy`는 정해 둔 칸만 돌려줘서 안 나감).
 - `supabase/migrations/0015_auto_join.sql` (등록 없는 흐름): 들어올 때 서버 `_prefill_member`가 루틴(없으면 하루 종일, 플레이 시간만큼 늘림)으로 availability를 채우고 `submitted_at`을 넣음. `room_members.seen_at`(방을 처음 연 때, 없으면 "확인 전"), `rooms.pref_start/pref_end`(선호 시작 시간대, 분, 1440 넘으면 자정 넘김, null이면 상관없음). 총원이 차면 `_room_filled`가 `all_submitted` 알림. 2일 미기입 알림은 없앰. 후보 계산은 `lib/room.ts` `computeRoom`(임시 후보 포함, `complete`일 때만 확정).
