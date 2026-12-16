@@ -8,6 +8,7 @@ import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import Switch from "@/components/common/Switch";
+import SelectField from "@/components/common/SelectField";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
@@ -15,7 +16,7 @@ import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameFor
 import RoutineEditor, { useRoutineState, WeekBars } from "@/components/signup/RoutineEditor";
 import TermsViewer from "@/components/signup/TermsViewer";
 import { myAvailMap, saveMyAvail } from "@/components/room/useRoomData";
-import { formatPhone, RECOVERY_QUESTION, signOut } from "@/lib/auth";
+import { formatPhone, RECOVERY_QUESTIONS, signOut } from "@/lib/auth";
 import { fullName } from "@/lib/friends";
 import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
@@ -79,7 +80,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const { user, profile, settings, patchSettings } = session;
   const me = user!.id;
   const [sheet, setSheet] = useState<"profile" | "routine" | "past" | "vis" | "recovery" | null>(null);
-  const [hasQ, setHasQ] = useState<boolean | null>(null);
+  const [myQ, setMyQ] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 없음
   const [ask, setAsk] = useState<"logout" | "withdraw" | null>(null);
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
   const [rooms, setRooms] = useState<RoomWithMembers[] | null>(null);
@@ -96,7 +97,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   useEffect(() => {
     fetchMyRooms().then(setRooms, () => setRooms([]));
     fetchMyRooms(true).then(setPast, () => setPast([]));
-    rpc<boolean>("has_recovery_answer").then(setHasQ, () => setHasQ(null));
+    rpc<string | null>("my_recovery_question").then(setMyQ, () => setMyQ(undefined));
     const t = setTimeout(() => {
       setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
       if (new URLSearchParams(window.location.search).has("withdraw")) void openWithdraw();
@@ -172,7 +173,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
       <section className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)]">
         {row("지난 모임", past ? `${past.length}개` : "", () => setSheet("past"))}
         {row("친구에게 보이는 내 캘린더", VIS.find((v) => v.v === settings?.visibility)?.label ?? "일정 있음만", () => setSheet("vis"))}
-        {row("본인확인 질문 (비밀번호 찾기)", hasQ === null ? "" : hasQ ? "등록함" : "등록해 주세요", () => setSheet("recovery"))}
+        {row("본인확인 질문 (비밀번호 찾기)", myQ === undefined ? "" : myQ ?? "등록해 주세요", () => setSheet("recovery"))}
       </section>
 
       <section id="notify" aria-label="알림 설정" className="rounded-card bg-surface px-4 pb-2 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
@@ -234,10 +235,10 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
       {sheet === "routine" && <RoutineSheet initial={settings?.routine} onClose={() => setSheet(null)} onSave={saveRoutine} />}
       {sheet === "recovery" && (
         <RecoverySheet
-          had={!!hasQ}
+          current={myQ ?? null}
           onClose={() => setSheet(null)}
-          onSaved={() => {
-            setHasQ(true);
+          onSaved={(q) => {
+            setMyQ(q);
             setSheet(null);
             toast("본인확인 답을 저장했어요");
           }}
@@ -570,7 +571,9 @@ function PastSheet({ rooms, me, onClose }: { rooms: RoomWithMembers[]; me: strin
 }
 
 /** 본인확인 질문 답 등록·변경 (비밀번호 찾기에 씀) */
-function RecoverySheet({ had, onClose, onSaved }: { had: boolean; onClose: () => void; onSaved: () => void }) {
+function RecoverySheet({ current, onClose, onSaved }: { current: string | null; onClose: () => void; onSaved: (q: string) => void }) {
+  const had = !!current;
+  const [question, setQuestion] = useState<string>(current && (RECOVERY_QUESTIONS as readonly string[]).includes(current) ? current : RECOVERY_QUESTIONS[0]);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string>();
@@ -587,22 +590,23 @@ function RecoverySheet({ had, onClose, onSaved }: { had: boolean; onClose: () =>
           disabled={!answer.trim()}
           onClick={async () => {
             setBusy(true);
-            const r = await rpc<string>("set_recovery_answer", { p_answer: answer }).catch(() => "error");
+            const r = await rpc<string>("set_recovery_answer", { p_question: question, p_answer: answer }).catch(() => "error");
             setBusy(false);
-            if (r === "ok") onSaved();
+            if (r === "ok") onSaved(question);
             else setErr("저장하지 못했어요. 다시 시도해주세요.");
           }}
         >
-          {had ? "답 바꾸기" : "등록하기"}
+          {had ? "바꾸기" : "등록하기"}
         </Button>
       }
     >
       <p className="pb-3 text-[13px] leading-normal text-sub">비밀번호를 잊었을 때 이 답으로 찾아요. 띄어쓰기·대소문자는 안 따져요.</p>
+      <SelectField label="질문" options={RECOVERY_QUESTIONS} value={question} onChange={(e) => setQuestion(e.target.value)} className="mb-3" />
       <TextField
-        label={RECOVERY_QUESTION}
+        label="답"
         autoComplete="off"
         maxLength={40}
-        placeholder="예: 메이플스토리"
+        placeholder="비밀번호를 잊었을 때 쓸 답"
         value={answer}
         onChange={(e) => {
           setAnswer(e.target.value);

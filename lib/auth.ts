@@ -49,21 +49,26 @@ export async function nicknameLogin(nickname: string, password: string) {
 
 /** 가입: 서버 함수가 계정을 만들고 바로 로그인.
  * 결과 "ok" | "taken"(번호) | "nick_taken" | "invalid_phone" | "invalid_nick" | "invalid_password" | "invalid_answer" */
-export async function phoneSignup(phone: string, nickname: string, password: string, answer: string): Promise<string> {
-  const { data, error } = await sb().rpc("phone_signup", { p_phone: phoneDigits(phone), p_nick: nickname.trim(), p_password: password, p_answer: answer });
+export async function phoneSignup(phone: string, nickname: string, password: string, question: string, answer: string): Promise<string> {
+  const { data, error } = await sb().rpc("phone_signup", { p_phone: phoneDigits(phone), p_nick: nickname.trim(), p_password: password, p_question: question, p_answer: answer });
   if (error) throw error;
   if (data !== "ok") return data as string;
   await nicknameLogin(nickname, password);
   return "ok";
 }
 
-/** 본인확인 질문 (가입·비밀번호 찾기·내 정보에서 같은 문구) */
-export const RECOVERY_QUESTION = "처음 해 본 게임 이름은?";
+/** 본인확인 질문 목록 (가입·비밀번호 찾기·내 정보에서 고름). 첫 번째가 기본값 */
+export const RECOVERY_QUESTIONS = [
+  "가장 좋아하는 작품은?",
+  "처음 해 본 게임 이름은?",
+  "처음 키운 반려동물 이름은?",
+  "졸업한 초등학교 이름은?",
+] as const;
 
-/** 비밀번호 찾기: 닉네임 + 가입한 번호 + 질문 답이 맞으면 새 비밀번호로 바꾸고 로그인.
+/** 비밀번호 찾기: 닉네임 + 가입한 번호 + 고른 질문·답이 맞으면 새 비밀번호로 바꾸고 로그인.
  * 결과 "ok" | "no_account" | "no_question" | "wrong" | "locked" | "invalid_password" */
-export async function resetPassword(nickname: string, phone: string, answer: string, password: string): Promise<string> {
-  const { data, error } = await sb().rpc("reset_password", { p_nick: nickname.trim(), p_phone: phoneDigits(phone), p_answer: answer, p_new: password });
+export async function resetPassword(nickname: string, phone: string, question: string, answer: string, password: string): Promise<string> {
+  const { data, error } = await sb().rpc("reset_password", { p_nick: nickname.trim(), p_phone: phoneDigits(phone), p_question: question, p_answer: answer, p_new: password });
   if (error) throw error;
   if (data !== "ok") return data as string;
   await nicknameLogin(nickname, password);

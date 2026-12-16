@@ -5,10 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/common/Button";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTION, rememberNext, resetPassword, validPhone } from "@/lib/auth";
+import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTIONS, rememberNext, resetPassword, validPhone } from "@/lib/auth";
 import { NICK_TAKEN, nicknameError } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
+import SelectField from "@/components/common/SelectField";
 import InviteCard from "./InviteCard";
 
 type Preview = { status: string; name?: string; inviter?: string; member_count?: number };
@@ -17,7 +18,7 @@ type Mode = "login" | "signup" | "reset";
 const RESET_ERRORS: Record<string, string> = {
   no_account: "닉네임과 번호가 맞는 계정이 없어요",
   no_question: "본인확인 질문을 등록하지 않은 계정이에요. 운영자에게 문의해 주세요",
-  wrong: "답이 맞지 않아요. 5번 틀리면 1시간 동안 막혀요",
+  wrong: "질문이나 답이 맞지 않아요. 5번 틀리면 1시간 동안 막혀요",
   locked: "여러 번 틀려서 잠겼어요. 1시간 뒤에 다시 해 주세요",
 };
 
@@ -35,6 +36,7 @@ export default function LoginView() {
   const [phone, setPhone] = useState("");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
+  const [question, setQuestion] = useState<string>(RECOVERY_QUESTIONS[0]);
   const [answer, setAnswer] = useState("");
   const [err, setErr] = useState<{ nick?: string; phone?: string; pw?: string; pw2?: string; answer?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -77,7 +79,7 @@ export default function LoginView() {
       if (mode === "login") {
         await nicknameLogin(n, pw);
       } else if (mode === "reset") {
-        const r = await resetPassword(n, d, answer, pw);
+        const r = await resetPassword(n, d, question, answer, pw);
         if (RESET_ERRORS[r]) {
           setErr(r === "no_account" ? { phone: RESET_ERRORS[r] } : { answer: RESET_ERRORS[r] });
           setBusy(false);
@@ -86,7 +88,7 @@ export default function LoginView() {
         if (r !== "ok") throw new Error(r);
         toast("비밀번호를 바꿨어요");
       } else {
-        const r = await phoneSignup(d, n, pw, answer);
+        const r = await phoneSignup(d, n, pw, question, answer);
         if (r === "taken" || r === "nick_taken") {
           setErr(r === "taken" ? { phone: "이미 가입한 번호예요. 로그인해 주세요" } : { nick: NICK_TAKEN });
           setBusy(false);
@@ -174,11 +176,23 @@ export default function LoginView() {
           />
         )}
         {isNew && (
+          <SelectField
+            label="본인확인 질문"
+            options={RECOVERY_QUESTIONS}
+            value={question}
+            onChange={(e) => {
+              setQuestion(e.target.value);
+              setErr((x) => ({ ...x, answer: undefined }));
+            }}
+            hint={mode === "reset" ? "가입할 때 고른 질문" : undefined}
+          />
+        )}
+        {isNew && (
           <TextField
-            label={`본인확인 질문: ${RECOVERY_QUESTION}`}
+            label="답"
             autoComplete="off"
             maxLength={40}
-            placeholder={mode === "signup" ? "예: 메이플스토리" : "가입할 때 쓴 답"}
+            placeholder={mode === "signup" ? "비밀번호를 잊었을 때 쓸 답" : "가입할 때 쓴 답"}
             value={answer}
             onChange={(e) => {
               setAnswer(e.target.value);
