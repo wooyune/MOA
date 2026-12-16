@@ -69,33 +69,37 @@ export function useSettling() {
 }
 
 /**
- * 홈 그날 칸의 [할 일]. 진행 막대 → (오늘만) 지난 할 일 띠 → 카테고리별 묶음 → (PC) 빠른 입력줄
+ * 홈 그날 칸의 [할 일]. 진행 막대 → (오늘만) 지난 할 일 띠 → 카테고리 묶음(전부, 빈 것도).
+ * 묶음 이름 옆 [+]를 누르면 그 묶음 맨 아래에 입력줄이 열리고, 적고 Enter로 바로 추가(계속 이어서 적을 수 있음).
+ * 반복·메모·날짜는 추가한 할 일을 눌러 시트에서 정해요.
  */
 export default function TodoList({
   items,
   overdue,
   onToggle,
   onOpen,
-  onAdd,
   onBringOverdue,
   onDismissOverdue,
-  quickAdd,
+  onQuickAdd,
+  onStartAdd,
 }: {
   items: TodoItem[];
   /** 오늘을 볼 때만: 지난 날에 못 한 할 일 */
   overdue: TodoItem[];
   onToggle: (item: TodoItem) => void;
   onOpen: (item: TodoItem) => void;
-  onAdd: () => void;
   onBringOverdue: () => void;
   onDismissOverdue: () => void;
-  /** PC: 목록 아래 입력줄에 적고 Enter */
-  quickAdd?: (title: string) => Promise<void>;
+  /** 묶음 입력줄에서 Enter */
+  onQuickAdd: (title: string, categoryId: string | null) => Promise<void>;
+  /** 입력줄을 열 때 (모바일은 시트를 전체로 올려 키보드에 안 가리게) */
+  onStartAdd?: () => void;
 }) {
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
   const { settling, hold } = useSettling();
-  const [text, setText] = useState("");
+  /** 입력줄이 열린 묶음 ("none" = 기본) */
+  const [adding, setAdding] = useState<string | null>(null);
 
   // 체크를 바꿀 때 제자리에 잠깐 둬요
   const toggle = (i: TodoItem) => {
@@ -103,22 +107,13 @@ export default function TodoList({
     onToggle(i);
   };
 
-  const groups = [
-    ...(categories ?? []).map((c) => ({
-      id: c.id as string | null,
-      name: c.name,
-      color: c.color,
-    })),
-    { id: null, name: defaultName, color: null },
-  ]
-    .map((g) => ({
-      ...g,
-      items: sortItems(
-        items.filter((i) => (categories?.some((c) => c.id === i.todo.category_id) ? i.todo.category_id : null) === g.id),
-        settling,
-      ),
-    }))
-    .filter((g) => g.items.length);
+  const groups = [...(categories ?? []).map((c) => ({ id: c.id as string | null, name: c.name, color: c.color })), { id: null, name: defaultName, color: null }].map((g) => ({
+    ...g,
+    items: sortItems(
+      items.filter((i) => (categories?.some((c) => c.id === i.todo.category_id) ? i.todo.category_id : null) === g.id),
+      settling,
+    ),
+  }));
 
   const done = items.filter((i) => i.done).length;
   const from = overdue[0]?.date;
@@ -152,55 +147,84 @@ export default function TodoList({
         </div>
       )}
 
-      {items.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-5 py-7 text-center">
-          <p className="text-sm font-bold">이날 할 일이 없어요</p>
-          <p className="text-caption font-normal text-sub">할 일을 넣으면 캘린더 꽃 위에 남은 개수가 보여요</p>
-          <button type="button" onClick={onAdd} className="mt-1 flex h-9 items-center gap-1 rounded-full bg-lime px-4 text-[13px] font-bold">
-            <Icon name="plus" size={16} />할 일 추가
-          </button>
-        </div>
-      ) : (
-        groups.map((g) => (
-          <section key={g.id ?? "none"} aria-label={g.name}>
-            <h3 className="mb-1.5 flex items-center gap-1.5 text-[13px] font-bold">
+      {groups.map((g) => {
+        const key = g.id ?? "none";
+        const open = adding === key;
+        return (
+          <section key={key} aria-label={g.name}>
+            <h3 className="flex items-center gap-1.5 text-[13px] font-bold">
               <span className="size-2 rounded-full" style={{ background: flowerColor(g.color) }} />
               {g.name}
-              <span className="font-semibold text-sub">
-                {g.items.filter((i) => i.done).length}/{g.items.length}
-              </span>
+              {g.items.length > 0 && (
+                <span className="font-semibold text-sub">
+                  {g.items.filter((i) => i.done).length}/{g.items.length}
+                </span>
+              )}
+              <button
+                type="button"
+                aria-label={`${g.name}에 할 일 추가`}
+                onClick={() => {
+                  setAdding(key);
+                  onStartAdd?.();
+                }}
+                className="-my-2 flex size-11 items-center justify-center"
+              >
+                <span className="flex size-6 items-center justify-center rounded-full bg-fill text-ink">
+                  <Icon name="plus" size={16} />
+                </span>
+              </button>
             </h3>
-            <ul className="divide-y divide-line rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
-              {g.items.map((i) => (
-                <TodoRow key={i.todo.id} item={i} color={g.color} onToggle={() => toggle(i)} onOpen={() => onOpen(i)} />
-              ))}
-            </ul>
+            {(g.items.length > 0 || open) && (
+              <ul className="mt-0.5 divide-y divide-line rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+                {g.items.map((i) => (
+                  <TodoRow key={i.todo.id} item={i} color={g.color} onToggle={() => toggle(i)} onOpen={() => onOpen(i)} />
+                ))}
+                {open && <AddLine color={g.color} onAdd={(t) => onQuickAdd(t, g.id)} onClose={() => setAdding(null)} />}
+              </ul>
+            )}
           </section>
-        ))
-      )}
+        );
+      })}
 
-      {quickAdd && (
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const v = text.trim();
-            if (!v) return;
-            setText("");
-            await quickAdd(v).catch(() => setText(v));
-          }}
-          className="flex h-12 items-center gap-3 rounded-xl px-3 shadow-[inset_0_0_0_1.5px_var(--color-border)] focus-within:shadow-[inset_0_0_0_2px_var(--color-navy)]"
-        >
-          <span aria-hidden className="size-[22px] shrink-0 rounded-full shadow-[inset_0_0_0_2px_var(--color-border)]" />
-          <input
-            value={text}
-            maxLength={40}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="할 일을 적고 Enter"
-            aria-label="할 일 빠르게 추가"
-            className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-faint"
-          />
-        </form>
-      )}
+      {items.length === 0 && <p className="text-center text-caption font-normal text-sub">카테고리 옆 + 를 눌러 이날 할 일을 적어 보세요</p>}
     </div>
+  );
+}
+
+/** 묶음 안 입력줄. Enter = 추가하고 다음 줄 이어 쓰기, 비운 채로 벗어나거나 Esc = 닫기, 글자가 있는 채로 벗어나면 추가하고 닫기 */
+function AddLine({ color, onAdd, onClose }: { color: string | null; onAdd: (title: string) => Promise<void>; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const submit = async (close: boolean) => {
+    const v = text.trim();
+    if (v) {
+      setText("");
+      await onAdd(v).catch(() => setText(v));
+    }
+    if (close) onClose();
+  };
+  return (
+    <li className="flex min-h-11 items-center">
+      <span className="flex w-11 shrink-0 items-center justify-center">
+        <span aria-hidden className="size-[22px] rounded-full" style={{ boxShadow: `inset 0 0 0 2px ${flowerColor(color)}`, opacity: 0.5 }} />
+      </span>
+      <input
+        autoFocus
+        value={text}
+        maxLength={40}
+        enterKeyHint="done"
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void submit(!text.trim());
+          } else if (e.key === "Escape") onClose();
+        }}
+        onBlur={() => void submit(true)}
+        placeholder="할 일을 적고 Enter"
+        aria-label="새 할 일"
+        className="min-w-0 flex-1 bg-transparent py-2.5 pr-3 text-[15px] outline-none placeholder:text-faint"
+      />
+    </li>
   );
 }

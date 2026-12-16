@@ -88,7 +88,6 @@ function Editor({ target, onClose, onSaved, onMakeEvent }: { target: TodoTarget;
       setTitleErr(true);
       return;
     }
-    localStorage.setItem("moa:todo-cat", categoryId ?? ""); // PC 빠른 입력줄이 마지막 카테고리를 씀
     run(
       async () => {
         if (todo) await updateTodo(todo.id, draft());

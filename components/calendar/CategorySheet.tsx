@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
@@ -11,6 +11,7 @@ import {
   addCategory,
   categoriesSnapshot,
   deleteCategory,
+  reorderCategories,
   loadCategories,
   subscribeCategories,
   updateCategory,
@@ -76,17 +77,18 @@ export default function CategorySheet({
       <Sheet open onClose={onClose} title="카테고리 관리" z={z}>
         <p className="pb-3 text-[13px] leading-normal text-sub">
           일정에 카테고리를 고르면 홈 캘린더 꽃이 그 색으로 피어요. 카테고리가
-          없는 일정은 회색 &quot;{defaultName}&quot;이에요.
+          없는 일정은 회색 &quot;{defaultName}&quot;이에요. 왼쪽 점을 잡고 끌면 순서가 바뀌어요.
         </p>
         <ul className="flex flex-col">
-          <li className="flex min-h-[52px] items-center gap-3 border-b border-line">
+          <li className="flex h-[52px] items-center gap-1 border-b border-line">
+            <span aria-hidden className="-ml-2 size-11 shrink-0" />
             <FlowerDot color={null} size={22} />
             <button
               type="button"
               onClick={() =>
                 setEdit({ name: defaultName, color: null, isDefault: true })
               }
-              className="flex min-h-11 flex-1 items-center text-left text-body font-semibold"
+              className="ml-2 flex min-h-11 flex-1 items-center text-left text-body font-semibold"
             >
               {defaultName}
             </button>
@@ -107,41 +109,14 @@ export default function CategorySheet({
               불러오는 중…
             </li>
           )}
-          {list?.map((c) => (
-            <li
-              key={c.id}
-              className="flex min-h-[52px] items-center gap-3 border-b border-line last:border-0"
-            >
-              <FlowerDot color={c.color} size={22} />
-              <button
-                type="button"
-                onClick={() =>
-                  setEdit({ id: c.id, name: c.name, color: c.color })
-                }
-                className="flex min-h-11 flex-1 items-center text-left text-body font-semibold"
-              >
-                {c.name}
-              </button>
-              <button
-                type="button"
-                aria-label={`${c.name} 수정`}
-                onClick={() =>
-                  setEdit({ id: c.id, name: c.name, color: c.color })
-                }
-                className="flex size-11 items-center justify-center text-sub"
-              >
-                <Icon name="pen" size={18} />
-              </button>
-              <button
-                type="button"
-                aria-label={`${c.name} 삭제`}
-                onClick={() => setDel(c)}
-                className="flex size-11 items-center justify-center text-danger-text"
-              >
-                <Icon name="trash" size={18} />
-              </button>
-            </li>
-          ))}
+          {list && (
+            <SortableRows
+              list={list}
+              onEdit={(c) => setEdit({ id: c.id, name: c.name, color: c.color })}
+              onDelete={setDel}
+              onError={(m) => toast(m)}
+            />
+          )}
         </ul>
         <Button
           variant="soft"
@@ -183,6 +158,99 @@ export default function CategorySheet({
         ]}
         onClose={() => setDel(null)}
       />
+    </>
+  );
+}
+
+const ROW = 52;
+
+/**
+ * 카테고리 줄들. 왼쪽 손잡이(점 6개)를 잡고 위아래로 끌면 순서가 바뀌어요.
+ * 끄는 줄은 손가락을 따라오고, 나머지는 한 칸씩 비켜 줘요. 놓으면 저장(홈 할 일 묶음 순서도 같이 바뀜).
+ */
+function SortableRows({
+  list,
+  onEdit,
+  onDelete,
+  onError,
+}: {
+  list: Category[];
+  onEdit: (c: Category) => void;
+  onDelete: (c: Category) => void;
+  onError: (msg: string) => void;
+}) {
+  const [drag, setDrag] = useState<{ id: string; from: number; dy: number } | null>(null);
+  const start = useRef<{ y: number; id: number } | null>(null);
+  const to = drag ? Math.max(0, Math.min(list.length - 1, drag.from + Math.round(drag.dy / ROW))) : -1;
+
+  const shift = (i: number) => {
+    if (!drag || i === drag.from) return 0;
+    if (drag.from < to && i > drag.from && i <= to) return -ROW;
+    if (drag.from > to && i < drag.from && i >= to) return ROW;
+    return 0;
+  };
+
+  const drop = () => {
+    if (!drag) return;
+    const from = drag.from;
+    setDrag(null);
+    start.current = null;
+    if (to === from) return;
+    const ids = list.map((c) => c.id);
+    const [m] = ids.splice(from, 1);
+    ids.splice(to, 0, m);
+    navigator.vibrate?.(10);
+    reorderCategories(ids).catch((e: Error) => onError(e.message));
+  };
+
+  return (
+    <>
+      {list.map((c, i) => {
+        const me = drag?.id === c.id;
+        return (
+          <li
+            key={c.id}
+            className={`relative flex h-[52px] items-center gap-1 border-b border-line bg-surface last:border-0 ${me ? "z-10 rounded-lg shadow-[0_6px_18px_rgba(31,42,68,0.18)]" : ""}`}
+            style={{
+              transform: `translateY(${me ? drag!.dy : shift(i)}px)`,
+              transition: me ? undefined : "transform 180ms ease",
+            }}
+          >
+            <button
+              type="button"
+              aria-label={`${c.name} 순서 바꾸기, 끌어서 옮겨요`}
+              className="-ml-2 flex size-11 shrink-0 cursor-grab touch-none items-center justify-center text-faint active:cursor-grabbing"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                start.current = { y: e.clientY, id: e.pointerId };
+                setDrag({ id: c.id, from: i, dy: 0 });
+              }}
+              onPointerMove={(e) => {
+                const st = start.current;
+                if (!st || st.id !== e.pointerId) return;
+                const min = -i * ROW;
+                const max = (list.length - 1 - i) * ROW;
+                setDrag((d) => d && { ...d, dy: Math.max(min - 12, Math.min(max + 12, e.clientY - st.y)) });
+              }}
+              onPointerUp={drop}
+              onPointerCancel={drop}
+            >
+              <Icon name="grip" size={20} />
+            </button>
+            <FlowerDot color={c.color} size={22} />
+            <button type="button" onClick={() => onEdit(c)} className="ml-2 flex min-h-11 flex-1 items-center text-left text-body font-semibold">
+              {c.name}
+            </button>
+            <button type="button" aria-label={`${c.name} 수정`} onClick={() => onEdit(c)} className="flex size-11 items-center justify-center text-sub">
+              <Icon name="pen" size={18} />
+            </button>
+            <button type="button" aria-label={`${c.name} 삭제`} onClick={() => onDelete(c)} className="flex size-11 items-center justify-center text-danger-text">
+              <Icon name="trash" size={18} />
+            </button>
+          </li>
+        );
+      })}
     </>
   );
 }

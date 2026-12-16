@@ -35,7 +35,6 @@ const eulReul = (w: string) => {
   return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "을" : "를";
 };
 const OVERDUE_KEY = "moa:overdue-hidden";
-const TODO_CAT_KEY = "moa:todo-cat";
 
 /** H-01 홈: 큰 월 캘린더 + 다가오는 모임 + 오늘 할 일 + 그날 칸([시간표 | 할 일], 모바일 바텀시트, PC 나란히) */
 export default function HomeView() {
@@ -187,17 +186,9 @@ export default function HomeView() {
     localStorage.setItem(OVERDUE_KEY, t);
     setOverdueHidden(true);
   };
-  const quickAdd = async (title: string) => {
-    const last = localStorage.getItem(TODO_CAT_KEY);
-    const cat = categories?.some((c) => c.id === last) ? last : null;
+  const quickAdd = async (title: string, categoryId: string | null) => {
     try {
-      await createTodo({
-        title,
-        date: selected,
-        category_id: cat,
-        memo: null,
-        repeat: null,
-      });
+      await createTodo({ title, date: selected, category_id: categoryId, memo: null, repeat: null });
       void loadTodos();
     } catch (e) {
       toast(errorText(e));
@@ -432,11 +423,7 @@ export default function HomeView() {
           />
           <p className="text-caption font-normal text-sub">{summary}</p>
         </div>
-        {tab === "todo" ? (
-          <Button size="sm" onClick={() => setTodoEditor({ mode: "new", date: selected })}>
-            <Icon name="plus" size={16} className="text-lime" />할 일 추가
-          </Button>
-        ) : (
+        {tab === "todo" ? null : (
           <>
             <button
               type="button"
@@ -520,10 +507,10 @@ export default function HomeView() {
                   occurrence: i.date,
                 })
               }
-              onAdd={() => setTodoEditor({ mode: "new", date: selected })}
               onBringOverdue={bringOverdue}
               onDismissOverdue={hideOverdue}
-              quickAdd={pc ? quickAdd : undefined}
+              onQuickAdd={quickAdd}
+              onStartAdd={() => !pc && setSnap("full")}
             />
           )
         ) : !events ? (
