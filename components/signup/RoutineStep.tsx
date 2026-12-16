@@ -43,8 +43,8 @@ export default function RoutineStep() {
         }
       />
       <div className="mt-6 flex-1">
-        <h1 className="text-title1">평소 언제 게임하세요?</h1>
-        <p className="mb-6 mt-2 text-body text-sub">모임방에 들어가면 이 시간이 &apos;가능&apos;으로 미리 채워져요</p>
+        <h1 className="text-title1">평소 언제 게임을 시작할 수 있어요?</h1>
+        <p className="mb-6 mt-2 text-body text-sub">고르는 시간은 <b className="font-semibold text-ink">게임을 시작할 수 있는 시간</b>이에요. 모임방에서는 그 방의 플레이 시간만큼 뒤까지 &apos;가능&apos;으로 채워져요</p>
         <RoutineEditor state={state} />
       </div>
       <Button size="lg" block className="mt-6" disabled={state.empty} loading={busy} onClick={() => finish(true)}>

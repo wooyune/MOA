@@ -21,7 +21,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 ## 3. 기술 스택과 제약
 
 - Next.js 16.5 (App Router), React 19.3, Tailwind CSS 4.3, TypeScript
-- Supabase (DB, 인증, 실시간), 로그인은 휴대폰 번호+비밀번호(인증 문자 없음, `phone_signup` RPC가 계정 생성, 내부 이메일 `<번호>@phone.moa.test`)
+- Supabase (DB, 인증, 실시간), 로그인은 닉네임(태그 없이, 겹칠 수 없음)+비밀번호. 가입은 번호·닉네임·비밀번호·본인확인 답(인증 문자 없음, `phone_signup` RPC, 내부 이메일 `u<uid>@user.moa.test`, 번호는 auth.users.phone). 루틴 = 게임 시작 가능 시간대(방 채울 때 플레이 시간만큼 늘림)
 - 카카오톡 공유는 쓰지 않음(초대 링크 복사로 대신). 채팅방(디스코드·오픈채팅) 링크 칸도 두지 않음
 - 배포는 Vercel
 - **유료 서버는 쓰지 않습니다.** 모든 서비스는 무료 플랜 안에서만 씁니다.
@@ -67,13 +67,13 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 켜려면: `npx web-push generate-vapid-keys`로 키를 만들고 Vercel 환경 변수에 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PUSH_SECRET`(아무 긴 문자열)을 넣은 뒤, DB에 `insert into app_config values ('push_url','https://배포주소/api/push'), ('push_secret','같은 문자열');`. 키가 없으면 푸시 없이 알림창만 씀.
 
 **남은 일**
-1. Vercel 배포: 환경 변수(위 푸시 키, 필요하면 `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY`), `NEXT_PUBLIC_TEST_LOGIN`은 베타 동안만.
+1. Vercel 배포: 환경 변수(위 푸시 키, 필요하면 `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY`).
 2. Supabase Auth: Kakao provider 켜기, Redirect URL에 `https://배포주소/auth/callback` 추가. 카카오 개발자 콘솔에 Supabase 콜백 주소 등록.
 3. 실제 폰(아이폰 홈 화면 추가)에서 푸시·바텀시트 손잡이 확인.
 4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
 
 **테스트**
-- `.env.local`에 `NEXT_PUBLIC_TEST_LOGIN=1`이면 로그인 화면에 "테스트 계정으로 로그인"이 보임. 계정은 beta1~3@moa.test(비밀번호는 문서에 적지 않음, 담당자에게 물어보기). beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
+- 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
 
 ## 6. 반응형 규칙

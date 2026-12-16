@@ -38,42 +38,36 @@ export function formatPhone(v: string) {
   return `${d.slice(0, 3)}-${d.slice(3, d.length - 4)}-${d.slice(-4)}`;
 }
 export const validPhone = (d: string) => /^01[016789]\d{7,8}$/.test(d);
-const phoneEmail = (d: string) => `${d}@phone.moa.test`;
-
-/** 전화번호 + 비밀번호 로그인 (인증 문자 없음) */
-export async function phoneLogin(phone: string, password: string) {
-  const { error } = await sb().auth.signInWithPassword({ email: phoneEmail(phoneDigits(phone)), password });
+/** 닉네임(태그 없이) + 비밀번호 로그인. 닉네임으로 내부 로그인 이메일을 찾아 씁니다 */
+export async function nicknameLogin(nickname: string, password: string) {
+  const { data: email, error: e1 } = await sb().rpc("login_email", { p_nick: nickname.trim() });
+  if (e1) throw e1;
+  if (!email) throw new Error("no_account");
+  const { error } = await sb().auth.signInWithPassword({ email: email as string, password });
   if (error) throw error;
 }
 
-/** 가입: 서버 함수가 계정을 만들고 바로 로그인. 결과 "ok" | "taken" | "invalid_phone" | "invalid_password" */
-export async function phoneSignup(phone: string, password: string, answer: string): Promise<string> {
-  const d = phoneDigits(phone);
-  const { data, error } = await sb().rpc("phone_signup", { p_phone: d, p_password: password, p_answer: answer });
+/** 가입: 서버 함수가 계정을 만들고 바로 로그인.
+ * 결과 "ok" | "taken"(번호) | "nick_taken" | "invalid_phone" | "invalid_nick" | "invalid_password" | "invalid_answer" */
+export async function phoneSignup(phone: string, nickname: string, password: string, answer: string): Promise<string> {
+  const { data, error } = await sb().rpc("phone_signup", { p_phone: phoneDigits(phone), p_nick: nickname.trim(), p_password: password, p_answer: answer });
   if (error) throw error;
   if (data !== "ok") return data as string;
-  await phoneLogin(d, password);
+  await nicknameLogin(nickname, password);
   return "ok";
 }
 
 /** 본인확인 질문 (가입·비밀번호 찾기·내 정보에서 같은 문구) */
 export const RECOVERY_QUESTION = "처음 해 본 게임 이름은?";
 
-/** 비밀번호 찾기: 번호 + 질문 답이 맞으면 새 비밀번호로 바꾸고 로그인.
+/** 비밀번호 찾기: 닉네임 + 가입한 번호 + 질문 답이 맞으면 새 비밀번호로 바꾸고 로그인.
  * 결과 "ok" | "no_account" | "no_question" | "wrong" | "locked" | "invalid_password" */
-export async function resetPassword(phone: string, answer: string, password: string): Promise<string> {
-  const d = phoneDigits(phone);
-  const { data, error } = await sb().rpc("reset_password", { p_phone: d, p_answer: answer, p_new: password });
+export async function resetPassword(nickname: string, phone: string, answer: string, password: string): Promise<string> {
+  const { data, error } = await sb().rpc("reset_password", { p_nick: nickname.trim(), p_phone: phoneDigits(phone), p_answer: answer, p_new: password });
   if (error) throw error;
   if (data !== "ok") return data as string;
-  await phoneLogin(d, password);
+  await nicknameLogin(nickname, password);
   return "ok";
-}
-
-/** 베타 테스트용 이메일 로그인 (NEXT_PUBLIC_TEST_LOGIN=1 일 때만 화면에 보임) */
-export async function testLogin(email: string, password: string) {
-  const { error } = await sb().auth.signInWithPassword({ email, password });
-  if (error) throw error;
 }
 
 export async function signOut() {

@@ -29,6 +29,11 @@ function Inner({ initialNick, initialTag }: { initialNick: string; initialTag: s
     setBusy(true);
     try {
       const r = await rpc<string>("set_profile", { p_nick: form.nickname, p_tag: form.tag });
+      if (r === "nick_taken") {
+        form.markNickTaken();
+        setBusy(false);
+        return;
+      }
       if (r === "taken") {
         const s = await rpc<{ suggestions: string[] }>("check_tag", { p_nick: form.nickname, p_tag: form.tag });
         form.markTaken(s.suggestions);

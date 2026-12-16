@@ -40,7 +40,7 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
       if (mine && !mine.prefilled && !mine.submitted_at && !room.confirmed_date && !prefilling.current) {
         prefilling.current = true;
         const from = room.range_start > today() ? room.range_start : today();
-        const rows = from <= room.range_end ? prefillRows(routine, from, room.range_end).filter((r) => r.date <= addDays(room.range_end, 1)) : [];
+        const rows = from <= room.range_end ? prefillRows(routine, from, room.range_end, room.playtime_min).filter((r) => r.date <= addDays(room.range_end, 1)) : [];
         const { count } = await sb().from("availability").select("id", { count: "exact", head: true }).eq("room_id", id).eq("user_id", me);
         if (!count && rows.length) {
           await sb().from("availability").insert(rows.map((r) => ({ ...r, room_id: id, user_id: me })));

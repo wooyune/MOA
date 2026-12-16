@@ -79,10 +79,10 @@ export function ordered(days: number[]) {
 
 // ───────────────────────── 루틴 ─────────────────────────
 export const ROUTINE_PRESETS: { key: string; label: string; desc: string; rule: RoutineRule }[] = [
-  { key: "weekday", label: "평일 저녁", desc: "월~금 19:00 ~ 23:00", rule: { days: [1, 2, 3, 4, 5], start: 19 * 60, end: 23 * 60 } },
-  { key: "weekend", label: "주말 오후", desc: "토·일 13:00 ~ 19:00", rule: { days: [0, 6], start: 13 * 60, end: 19 * 60 } },
-  { key: "night", label: "매일 밤", desc: "매일 21:00 ~ 01:00", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 21 * 60, end: 25 * 60 } },
-  { key: "allday", label: "하루 종일", desc: "언제든 괜찮아요 (매일 00:00 ~ 24:00)", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 0, end: 24 * 60 } },
+  { key: "weekday", label: "평일 저녁", desc: "월~금 19:00 ~ 23:00 사이에 시작", rule: { days: [1, 2, 3, 4, 5], start: 19 * 60, end: 23 * 60 } },
+  { key: "weekend", label: "주말 오후", desc: "토·일 13:00 ~ 19:00 사이에 시작", rule: { days: [0, 6], start: 13 * 60, end: 19 * 60 } },
+  { key: "night", label: "매일 밤", desc: "매일 21:00 ~ 01:00 사이에 시작", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 21 * 60, end: 25 * 60 } },
+  { key: "allday", label: "하루 종일", desc: "언제 시작해도 괜찮아요", rule: { days: [0, 1, 2, 3, 4, 5, 6], start: 0, end: 24 * 60 } },
 ];
 /** 다른 프리셋과 같이 고를 수 없는 프리셋 (하루 종일은 나머지를 다 덮음) */
 export const EXCLUSIVE_PRESET = "allday";
@@ -209,7 +209,12 @@ export function busyMap(base: DateStr, days: number, events: EventRow[], dayOffs
 }
 
 /** 루틴(없으면 하루 종일)으로 미리 채운 가능한 시간 줄. 자정을 넘으면 날짜별로 나눔 */
-export function prefillRows(rules: Routine | null | undefined, from: DateStr, to: DateStr) {
+/**
+ * 루틴 → 모임방 가능한 시간 줄.
+ * 루틴은 "게임을 시작할 수 있는 시간대"라서, 방의 플레이 시간(playtime)만큼 끝을 늘려 채웁니다.
+ * 예: 19:00~23:00 시작 + 2시간 플레이 → 19:00~01:00 가능
+ */
+export function prefillRows(rules: Routine | null | undefined, from: DateStr, to: DateStr, playtime = 0) {
   const rows: { date: DateStr; start_min: number; end_min: number }[] = [];
   const byDay = rules && rules.length ? routineByDay(rules) : null;
   for (const date of range(from, to)) {
@@ -219,8 +224,9 @@ export function prefillRows(rules: Routine | null | undefined, from: DateStr, to
     }
     const t = byDay[weekday(date)];
     if (!t) continue;
-    rows.push({ date, start_min: t.start, end_min: Math.min(t.end, DAY) });
-    if (t.end > DAY) rows.push({ date: addDays(date, 1), start_min: 0, end_min: t.end - DAY });
+    const end = t.end + playtime;
+    rows.push({ date, start_min: t.start, end_min: Math.min(end, DAY) });
+    if (end > DAY) rows.push({ date: addDays(date, 1), start_min: 0, end_min: Math.min(end - DAY, DAY) });
   }
   return mergeRows(rows);
 }
