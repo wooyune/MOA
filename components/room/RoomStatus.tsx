@@ -8,7 +8,7 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import { errorText } from "@/lib/data";
-import { memberName, windowsOn, type Candidate, type DayStat } from "@/lib/room";
+import { memberName, startRangeLabel, windowsOn, type Candidate, type DayStat } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
 import { BottomBar, MemberChips, MinusBadge, type PaneProps } from "./RoomParts";
@@ -271,7 +271,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
       ) : (
         <div className="flex flex-col gap-4">
           <section>
-            <h3 className="pb-2 text-[13px] font-semibold text-sub">{durationLabel(room.playtime_min)} 이상 이어지는 시간</h3>
+            <h3 className="pb-2 text-[13px] font-semibold text-sub">게임을 시작할 수 있는 시간 (플레이 {durationLabel(room.playtime_min)})</h3>
             {wins.length === 0 ? (
               <p className="text-sm text-sub">이날은 플레이타임만큼 겹치는 시간이 없어요.</p>
             ) : (
@@ -279,7 +279,8 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
                 {wins.map((w) => (
                   <li key={w.start} className="flex items-center justify-between rounded-lg bg-fill px-3 py-2.5">
                     <span className="text-body font-bold">
-                      {hhmm(w.start)} ~ {endLabel(w.end, { short: true })}
+                      {startRangeLabel({ from: w.start, to: w.end - room.playtime_min })}
+                      <span className="ml-1.5 text-caption font-normal text-sub">~{endLabel(w.end, { short: true })}까지 플레이</span>
                     </span>
                     <span className={`text-caption font-bold ${w.ok.length === calc.n ? "text-navy" : "text-sub"}`}>
                       {w.ok.length}/{calc.n}명

@@ -1,5 +1,5 @@
 import { busyMap, SlotMap, type EventRow } from "./schedule";
-import { addDays, diffDays, range, today, nowMin, type DateStr } from "./time";
+import { addDays, diffDays, hhmm, range, today, nowMin, type DateStr } from "./time";
 
 export type Profile = { id: string; nickname: string | null; tag: string | null; avatar_url: string | null; kakao_nickname?: string | null };
 
@@ -152,3 +152,27 @@ export function inviteUrl(code: string) {
 }
 
 export const nextDay = (d: DateStr) => addDays(d, 1);
+
+/**
+ * 그날 "게임을 시작할 수 있는" 시각 범위. 시작 뒤로 플레이 시간만큼 계속 비어 있어야 시작 가능.
+ * 예: 13~17시 일정, 플레이 3시간 → [00:00~10:00], [17:00~21:00] (자정 넘어 이어지면 그 뒤까지)
+ * to 는 마지막으로 시작할 수 있는 시각입니다.
+ */
+export function startRanges(map: SlotMap, date: DateStr, playtime: number): { from: number; to: number }[] {
+  const base = map.index(date, 0);
+  const len = Math.max(1, playtime / 30);
+  const out: { from: number; to: number }[] = [];
+  if (base < 0) return out;
+  for (let k = 0; k < 48; k++) {
+    if (!map.run(base + k, len)) continue;
+    const last = out[out.length - 1];
+    if (last && last.to === k * 30 - 30) last.to = k * 30;
+    else out.push({ from: k * 30, to: k * 30 });
+  }
+  return out;
+}
+
+/** "00:00~10:00 시작" / "10:00 시작" */
+export function startRangeLabel(r: { from: number; to: number }) {
+  return r.from === r.to ? `${hhmm(r.from)} 시작` : `${hhmm(r.from)}~${hhmm(r.to)} 시작`;
+}
