@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
@@ -22,6 +22,7 @@ import { memberName, roomDays } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
 import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
 import { askPush } from "@/lib/push";
+import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
@@ -78,7 +79,8 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const session = useSession();
   const { user, profile, settings, patchSettings } = session;
   const me = user!.id;
-  const [sheet, setSheet] = useState<"profile" | "routine" | "past" | "vis" | "recovery" | null>(null);
+  const [sheet, setSheet] = useState<"profile" | "routine" | "past" | "vis" | "recovery" | "install" | null>(null);
+  const install = useSyncExternalStore(subscribeInstall, installState, () => "manual" as InstallState);
   const [myQ, setMyQ] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 없음
   const [ask, setAsk] = useState<"logout" | "withdraw" | null>(null);
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
@@ -174,7 +176,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
 
       <section id="notify" aria-label="알림 설정" className="rounded-card bg-surface px-4 pb-2 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
         <h2 className="text-body font-bold">알림 설정</h2>
-        <p className="pb-2 pt-1 text-caption font-normal leading-normal text-sub">끄면 푸시만 안 오고 알림창(종 아이콘)에는 그대로 쌓여요. 푸시는 PC와 안드로이드 브라우저에서 와요. 아이폰은 알림창으로 확인해 주세요.</p>
+        <p className="pb-2 pt-1 text-caption font-normal leading-normal text-sub">끄면 푸시만 안 오고 알림창(종 아이콘)에는 그대로 쌓여요. 아이폰은 [앱 다운로드]로 설치해야 푸시를 받을 수 있어요.</p>
         {(perm === "default" || perm === "denied") && (
           <div className="mb-2 flex items-center gap-2 rounded-xl bg-lime px-3 py-2">
             <p className="flex-1 text-caption font-semibold">이 브라우저의 알림이 꺼져 있어요. 켜야 푸시를 받을 수 있어요.</p>
@@ -206,6 +208,18 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
       </section>
 
       <section className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)]">
+        {row(
+          "앱 다운로드",
+          install === "app" ? "앱으로 쓰고 있어요" : "홈 화면에 MOA 설치",
+          async () => {
+            if (install === "app") return toast("이미 앱으로 쓰고 있어요");
+            if (install === "prompt") {
+              if (await promptInstall()) toast("MOA를 설치했어요");
+              return;
+            }
+            setSheet("install");
+          },
+        )}
         {row("이용약관", "", () => setDoc("terms"))}
         {row("개인정보 처리방침", "", () => setDoc("privacy"))}
         {row("로그아웃", "", () => setAsk("logout"))}
@@ -240,6 +254,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
           }}
         />
       )}
+      {sheet === "install" && <InstallSheet ios={install === "ios"} onClose={() => setSheet(null)} />}
       {sheet === "past" && <PastSheet rooms={past ?? []} me={me} onClose={() => setSheet(null)} />}
       {sheet === "vis" && (
         <Sheet open onClose={() => setSheet(null)} title="친구에게 보이는 내 캘린더">
@@ -610,6 +625,47 @@ function RecoverySheet({ current, onClose, onSaved }: { current: string | null; 
         }}
         error={err}
       />
+    </Sheet>
+  );
+}
+
+/** 코드로 설치 창을 띄울 수 없을 때(아이폰 사파리 등) 직접 설치하는 순서 */
+function InstallSheet({ ios, onClose }: { ios: boolean; onClose: () => void }) {
+  const steps: ReactNode[] = ios
+    ? [
+        <>Safari 아래쪽 <b className="text-ink">공유 버튼</b>(네모에 위 화살표)을 눌러요</>,
+        <>목록을 내려 <b className="text-ink">홈 화면에 추가</b>를 눌러요</>,
+        <>오른쪽 위 <b className="text-ink">추가</b>를 누르면 홈 화면에 MOA가 생겨요</>,
+      ]
+    : [
+        <>브라우저 오른쪽 위 <b className="text-ink">메뉴(⋮)</b>를 눌러요</>,
+        <><b className="text-ink">앱 설치</b> 또는 <b className="text-ink">홈 화면에 추가</b>를 눌러요</>,
+        <>홈 화면에 생긴 MOA 아이콘으로 열면 돼요</>,
+      ];
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="MOA 앱으로 설치하기"
+      footer={
+        <Button block onClick={onClose}>
+          확인
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-3 pb-1">
+        <p className="text-[13px] leading-normal text-sub">
+          {ios ? "아이폰은 Safari에서만 설치할 수 있어요. 설치하면 앱처럼 열리고 알림도 받을 수 있어요." : "설치하면 주소를 넣지 않고 앱처럼 바로 열 수 있어요."}
+        </p>
+        <ol className="flex flex-col gap-2">
+          {steps.map((t, i) => (
+            <li key={i} className="flex items-start gap-3 rounded-xl bg-fill p-3 text-body text-sub">
+              <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-navy text-caption font-bold text-white">{i + 1}</span>
+              <span className="pt-0.5">{t}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
     </Sheet>
   );
 }

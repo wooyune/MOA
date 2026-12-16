@@ -9,8 +9,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title || "MOA", {
       body: data.body || "",
-      icon: "/favicon.ico",
-      badge: "/favicon.ico",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
       tag: data.tag,
       data: { url: data.url || "/notifications" },
     }),
@@ -32,3 +32,6 @@ self.addEventListener("notificationclick", (event) => {
     }),
   );
 });
+
+// 앱 설치 조건을 맞추려고 둠 (캐시는 하지 않고 그대로 네트워크로)
+self.addEventListener("fetch", () => {});
