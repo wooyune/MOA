@@ -37,7 +37,24 @@
   --color-keep-light: #fff0e6;  /* 2주 유지 배지 바탕 */
   --color-kakao: #fee500;       /* 카카오 버튼 (카카오 로그인) */
 
+  /* 일정 색 (홈 캘린더, 사용자가 고름. 기본은 회색). 진한 색 = 줄·점, -light = 블록 바탕 */
+  --color-ev-red: #e4704b;
+  --color-ev-red-light: #fbe3da;
+  --color-ev-orange: #f39a4b;
+  --color-ev-orange-light: #fdead6;
+  --color-ev-yellow: #e2bd3e;
+  --color-ev-yellow-light: #faf1c9;
+  --color-ev-green: #98a645;
+  --color-ev-green-light: #e7ecc6;
+  --color-ev-blue: #6e9cbf;
+  --color-ev-blue-light: #dde9f2;
+  --color-ev-purple: #9a86be;
+  --color-ev-purple-light: #eae4f3;
+  --color-ev-pink: #e88fa7;
+  --color-ev-pink-light: #fbe1e8;
+
   /* 모서리 */
+  --radius-2xs: 3px;     /* 범례 작은 네모 */
   --radius-xs: 6px;      /* 작은 배지 */
   --radius-sm: 8px;      /* 시간표 블록 */
   --radius-md: 10px;     /* 캘린더 칸, 작은 버튼 */

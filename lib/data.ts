@@ -4,7 +4,7 @@ import { sb } from "@/lib/supabase/client";
 import type { EventRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
-const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting";
+const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color";
 
 async function uid() {
   const { data } = await sb().auth.getUser();
@@ -45,6 +45,7 @@ export type EventDraft = {
   repeat_days: number[] | null;
   repeat_until: DateStr | null;
   scope_room_id?: string | null;
+  color?: string | null;
 };
 
 export async function createEvent(d: EventDraft) {

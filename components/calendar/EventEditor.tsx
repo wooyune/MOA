@@ -7,6 +7,7 @@ import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import TextField from "@/components/common/TextField";
+import { EVENT_COLORS } from "@/lib/eventColors";
 import { useToast } from "@/components/common/Toast";
 import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
 import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
@@ -43,6 +44,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
   const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
   const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
+  const [color, setColor] = useState<string | null>(ev?.color ?? null);
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
   const [showDate, setShowDate] = useState(false);
   const [showUntil, setShowUntil] = useState(false);
@@ -59,6 +61,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     repeat_days: repeat && repeat.length ? repeat : null,
     repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
+    color,
   });
 
   const run = async (fn: () => Promise<void>, msg: string) => {
@@ -163,6 +166,30 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             <p className="mt-1 text-caption font-normal text-sub">
               {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
             </p>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="text-[13px] font-semibold">색</span>
+            <div role="radiogroup" aria-label="일정 색" className="-mx-1.5 flex flex-wrap">
+              {EVENT_COLORS.map((c) => {
+                const on = (color ?? null) === c.key;
+                return (
+                  <button
+                    key={c.label}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={c.label}
+                    onClick={() => setColor(c.key)}
+                    className="flex size-11 items-center justify-center"
+                  >
+                    <span className={`flex size-7 items-center justify-center rounded-full ${c.dot} ${on ? "shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)]" : ""}`}>
+                      {on && <Icon name="check" size={16} className="text-white" />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex flex-col gap-2">
