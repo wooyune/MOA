@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/common/Button";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTION, rememberNext, resetPassword, testLogin, validPhone } from "@/lib/auth";
+import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTION, rememberNext, resetPassword, validPhone } from "@/lib/auth";
 import { NICK_TAKEN, nicknameError } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
@@ -198,48 +198,6 @@ export default function LoginView() {
         </button>
       )}
       {mode === "signup" && <p className="text-center text-caption font-normal text-sub">인증 문자 없이 바로 가입돼요. 번호는 비밀번호 찾기에만 쓰고 다른 사람에게 보이지 않아요.</p>}
-      {process.env.NEXT_PUBLIC_TEST_LOGIN === "1" && <TestLogin next={next} />}
     </div>
-  );
-}
-
-/** 베타 테스트용: 미리 만든 이메일 테스트 계정 */
-function TestLogin({ next }: { next?: string }) {
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  const router = useRouter();
-  if (!open) {
-    return (
-      <button type="button" onClick={() => setOpen(true)} className="h-10 text-caption font-semibold text-sub underline">
-        테스트 계정으로 로그인
-      </button>
-    );
-  }
-  return (
-    <form
-      className="mt-2 flex flex-col gap-2 rounded-xl bg-surface p-4 text-left shadow-[0_0_0_1px_var(--color-line)]"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setBusy(true);
-        try {
-          rememberNext(next);
-          await testLogin(email.trim(), pw);
-          router.replace(next ?? "/");
-        } catch {
-          toast("로그인하지 못했어요. 다시 시도해주세요.");
-          setBusy(false);
-        }
-      }}
-    >
-      <p className="text-caption text-sub">베타 테스트 계정</p>
-      <TextField label="이메일" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <TextField label="비밀번호" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-      <Button type="submit" variant="outline" loading={busy} disabled={!email || !pw}>
-        로그인
-      </Button>
-    </form>
   );
 }

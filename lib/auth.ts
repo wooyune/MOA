@@ -70,12 +70,6 @@ export async function resetPassword(nickname: string, phone: string, answer: str
   return "ok";
 }
 
-/** 베타 테스트용 이메일 로그인 (NEXT_PUBLIC_TEST_LOGIN=1 일 때만 화면에 보임) */
-export async function testLogin(email: string, password: string) {
-  const { error } = await sb().auth.signInWithPassword({ email, password });
-  if (error) throw error;
-}
-
 export async function signOut() {
   await sb().auth.signOut();
 }
