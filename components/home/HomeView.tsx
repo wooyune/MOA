@@ -10,6 +10,7 @@ import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
+import DatePickTitle from "@/components/calendar/DatePickTitle";
 import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
@@ -248,7 +249,15 @@ export default function HomeView() {
   const header = (
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1">
-        <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
+        <DatePickTitle
+          value={selected}
+          min={minMonth}
+          max={addDays(addMonths(maxMonth, 1), -1)}
+          onChange={(d) => {
+            setSelected(d);
+            setMonth(monthStart(d));
+          }}
+        />
         <p className="text-caption font-normal text-sub">{summary}</p>
       </div>
       <button

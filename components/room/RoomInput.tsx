@@ -6,6 +6,7 @@ import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
+import DatePickTitle from "@/components/calendar/DatePickTitle";
 import CalendarLayout from "@/components/calendar/CalendarLayout";
 import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
@@ -180,7 +181,15 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
+          <DatePickTitle
+            value={selected}
+            min={min}
+            max={max}
+            onChange={(d) => {
+              setSelected(d);
+              setMonth(monthStart(d));
+            }}
+          />
           <p className="truncate text-caption font-normal text-sub">
             {isOff
               ? "하루 종일 불가능"

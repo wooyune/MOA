@@ -13,7 +13,7 @@ import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
 import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 import MiniCalendar from "./MiniCalendar";
 import TimeRangePicker from "./TimeRangePicker";
-import CategorySheet, { FlowerDot, useCategories } from "./CategorySheet";
+import CategorySheet, { FlowerDot, useCategories, useDefaultCategoryName } from "./CategorySheet";
 
 export type EditorTarget =
   | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string }
@@ -40,6 +40,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const ev = target.mode === "edit" ? target.event : null;
   const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
   const [title, setTitle] = useState(ev?.title ?? "");
+  const [memo, setMemo] = useState(ev?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
   const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
   const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
@@ -47,6 +48,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? null);
   const [manage, setManage] = useState(false);
   const categories = useCategories();
+  const defaultName = useDefaultCategoryName();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
   const [showDate, setShowDate] = useState(false);
   const [showUntil, setShowUntil] = useState(false);
@@ -64,6 +66,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
     category_id: categoryId,
+    memo: memo.trim() || null,
     color: null, // 색은 카테고리를 따라감 (DB가 채움)
   });
 
@@ -180,10 +183,25 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             </p>
           </div>
 
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold">
+              메모 <span className="font-normal text-sub">(선택 · 나만 봐요)</span>
+            </span>
+            <textarea
+              value={memo}
+              maxLength={200}
+              rows={2}
+              placeholder="예: 준비물, 장소, 링크"
+              onChange={(e) => setMemo(e.target.value)}
+              className="min-h-[72px] resize-none rounded-lg bg-surface px-4 py-3 text-base leading-normal text-ink outline-none shadow-[inset_0_0_0_1.5px_var(--color-border)] placeholder:text-faint focus:shadow-[inset_0_0_0_2px_var(--color-navy)]"
+            />
+            {memo.length > 150 && <span className="self-end text-caption text-sub">{memo.length}/200</span>}
+          </label>
+
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold">카테고리</span>
             <div role="radiogroup" aria-label="카테고리" className="flex flex-wrap gap-1.5">
-              {[{ id: null as string | null, name: "기본", color: null as string | null }, ...(categories ?? [])].map((c) => {
+              {[{ id: null as string | null, name: defaultName, color: null as string | null }, ...(categories ?? [])].map((c) => {
                 const on = categoryId === c.id;
                 return (
                   <button

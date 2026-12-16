@@ -6,6 +6,7 @@ import Button from "@/components/common/Button";
 import EmptyState from "@/components/common/EmptyState";
 import Icon from "@/components/common/Icon";
 import Skeleton from "@/components/common/Skeleton";
+import DatePickTitle from "@/components/calendar/DatePickTitle";
 import CalendarLayout from "@/components/calendar/CalendarLayout";
 import MonthCalendar, { Dots } from "@/components/calendar/MonthCalendar";
 import Timetable from "@/components/calendar/Timetable";
@@ -13,7 +14,7 @@ import { fullName } from "@/lib/friends";
 import type { Profile } from "@/lib/room";
 import { segmentsOn, type EventRow } from "@/lib/schedule";
 import { rpc } from "@/lib/supabase/client";
-import { addDays, dateLabel, hhmm, monthStart, parseDate, shortDate, today, weekStart, WEEKDAYS, type DateStr } from "@/lib/time";
+import { addDays, hhmm, monthStart, parseDate, shortDate, today, weekStart, WEEKDAYS, type DateStr } from "@/lib/time";
 
 export type Visibility = "private" | "busy" | "title";
 export type FriendCal = { visibility: Visibility; events: EventRow[]; day_offs: DateStr[] };
@@ -232,7 +233,13 @@ export default function FriendCalendar({ friend, compact }: { friend: Profile; c
         }
         header={
           <div>
-            <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
+            <DatePickTitle
+              value={selected}
+              onChange={(d) => {
+                setSelected(d);
+                setMonth(monthStart(d));
+              }}
+            />
             <p className="text-caption font-normal text-sub">{off ? "하루 종일 불가능" : segs.length ? `일정 ${segs.length}개` : "일정 없음"}</p>
           </div>
         }

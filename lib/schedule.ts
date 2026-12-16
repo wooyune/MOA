@@ -16,6 +16,7 @@ export type EventRow = {
   /** 홈 캘린더 색 (null = 회색) */
   color?: string | null;
   category_id?: string | null;
+  memo?: string | null;
   meeting_room_id?: string | null;
   meeting?: { name: string; game: string; playtime: number; members: { name: string; host?: boolean }[] } | null;
 };
