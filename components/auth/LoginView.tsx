@@ -140,7 +140,7 @@ export default function LoginView() {
             value={formatPhone(phone)}
             onChange={(e) => setPhone(phoneDigits(e.target.value))}
             error={err.phone}
-            hint={mode === "reset" ? "가입할 때 쓴 번호" : undefined}
+            hint={mode === "reset" ? "가입할 때 쓴 번호" : "계정을 만들고 비밀번호를 찾을 때만 써요. 따로 수집하거나 다른 데 쓰지 않고, 다른 사람에게 보이지 않아요."}
           />
         )}
         <TextField

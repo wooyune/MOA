@@ -191,7 +191,7 @@ export default function FriendCalendar({ friend, compact }: { friend: Profile; c
       </>
     );
 
-  if (view === "week" || compact) {
+  if (view === "week") {
     return (
       <div>
         {head}
