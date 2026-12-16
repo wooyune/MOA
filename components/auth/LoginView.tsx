@@ -31,7 +31,7 @@ export default function LoginView() {
   const toast = useToast();
   const [invite, setInvite] = useState<Preview | null>(null);
   const code = next?.match(/^\/invite\/([\w-]+)/)?.[1];
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<Mode>(params.get("mode") === "signup" ? "signup" : "login");
   const [nick, setNick] = useState("");
   const [phone, setPhone] = useState("");
   const [pw, setPw] = useState("");
