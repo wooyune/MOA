@@ -15,6 +15,8 @@ export type Settings = {
   terms_version: number;
   terms_agreed_at: string | null;
   push_asked: boolean;
+  /** 카테고리 없는 일정의 이름. null이면 "기본" */
+  default_category_name: string | null;
 };
 
 type SessionValue = {

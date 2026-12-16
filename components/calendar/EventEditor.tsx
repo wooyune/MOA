@@ -13,7 +13,7 @@ import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
 import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 import MiniCalendar from "./MiniCalendar";
 import TimeRangePicker from "./TimeRangePicker";
-import CategorySheet, { FlowerDot, useCategories } from "./CategorySheet";
+import CategorySheet, { FlowerDot, useCategories, useDefaultCategoryName } from "./CategorySheet";
 
 export type EditorTarget =
   | { mode: "new"; date: DateStr; start: number; end: number; scopeRoomId?: string }
@@ -47,6 +47,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? null);
   const [manage, setManage] = useState(false);
   const categories = useCategories();
+  const defaultName = useDefaultCategoryName();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
   const [showDate, setShowDate] = useState(false);
   const [showUntil, setShowUntil] = useState(false);
@@ -183,7 +184,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold">카테고리</span>
             <div role="radiogroup" aria-label="카테고리" className="flex flex-wrap gap-1.5">
-              {[{ id: null as string | null, name: "기본", color: null as string | null }, ...(categories ?? [])].map((c) => {
+              {[{ id: null as string | null, name: defaultName, color: null as string | null }, ...(categories ?? [])].map((c) => {
                 const on = categoryId === c.id;
                 return (
                   <button

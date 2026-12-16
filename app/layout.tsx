@@ -15,6 +15,8 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: "#fdfdf5",
+  // 다크 모드 화면은 없어요. 폰의 "자동 어둡게"(삼성·크롬)가 색을 뒤집지 않게 밝은 화면만 쓴다고 알림
+  colorScheme: "only light",
 };
 
 // 루트 레이아웃: html/body + 로그인 정보
