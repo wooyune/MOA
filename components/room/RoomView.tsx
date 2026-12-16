@@ -168,7 +168,7 @@ export default function RoomView({ id }: { id: string }) {
       <Modal
         open={mine.join_prompt && !mine.submitted_at && !invite}
         title="일정을 등록할까요?"
-        description={`"${room.name}" 모임에 들어왔어요. 내 캘린더로 가능한 시간을 미리 채워 뒀어요.`}
+        description={`"${room.name}" 모임에 들어왔어요. 루틴과 내 일정으로 시작 가능 시간을 계산해 뒀어요.`}
         cancelLabel="나중에"
         actions={[
           {

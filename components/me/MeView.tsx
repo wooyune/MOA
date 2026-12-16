@@ -61,7 +61,7 @@ async function applyRoutine(rooms: RoomWithMembers[], me: string, routine: Routi
   for (const r of rooms) {
     const from = r.range_start > t ? r.range_start : t;
     if (from > r.range_end) continue;
-    const { data } = await sb().from("availability").select("id,user_id,date,start_min,end_min").eq("room_id", r.id).eq("user_id", me);
+    const { data } = await sb().from("availability").select("id,user_id,date,start_min,end_min,kind").eq("room_id", r.id).eq("user_id", me);
     const m = myAvailMap(r, (data ?? []) as never, me);
     const fresh = new SlotMap(r.range_start, roomDays(r));
     // 지난 날은 그대로 두고, 오늘부터는 루틴으로

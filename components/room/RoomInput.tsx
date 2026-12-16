@@ -11,11 +11,11 @@ import EventEditor, { type EditorTarget } from "@/components/calendar/EventEdito
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import { computeRoom, roomDays, startRangeLabel, startRanges } from "@/lib/room";
-import { busyMap, repeatLabel, routineSegments, routineSummary, segmentsOn, type SlotMap } from "@/lib/schedule";
+import { busyMap, prefillRows, repeatLabel, routineSegments, routineSummary, segmentsOn, type SlotMap } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { rpc } from "@/lib/supabase/client";
 import { useIsPC } from "@/lib/useMedia";
-import { addDays, dateLabel, durationLabel, endLabel, hhmm, rangeLabel, monthStart, shortDate, today, type DateStr } from "@/lib/time";
+import { addDays, dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, type DateStr } from "@/lib/time";
 import AvailEditor, { type AvailTarget } from "./AvailEditor";
 import { BottomBar, type PaneProps } from "./RoomParts";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
@@ -34,12 +34,16 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
   const [avail, setAvail] = useState<AvailTarget | null>(null);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [mySheet, setMySheet] = useState(false);
+  const [review, setReview] = useState(false);
+  const [unlock, setUnlock] = useState<{ date: DateStr; start: number; end: number } | null>(null);
   const [noTime, setNoTime] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const mine = data.room.room_members.find((m) => m.user_id === me)!;
   const days = roomDays(room);
   const myMap = useMemo(() => myAvailMap(room, data.avail, me), [room, data.avail, me]);
+  /** 빗금을 풀어 "그래도 시작 가능"으로 둔 칸 */
+  const okMap = useMemo(() => myAvailMap(room, data.avail, me, "start"), [room, data.avail, me]);
   const myBusy = useMemo(() => busyMap(room.range_start, days, data.myEvents, data.myDayOffs), [room.range_start, days, data.myEvents, data.myDayOffs]);
   const effective = useMemo(() => {
     const m = myMap.clone();
@@ -48,7 +52,9 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
   }, [myMap, myBusy]);
 
   const inRange = (d: DateStr) => d >= min && d <= max;
-  const hasAvail = (d: DateStr) => effective.segmentsOn(d).length > 0;
+  const play = room.playtime_min;
+  const startsOn = (d: DateStr) => startRanges(effective, d, play, okMap);
+  const hasAvail = (d: DateStr) => startsOn(d).length > 0;
 
   /** 지도에 [start,end) 칠하기. on이면 내 일정 칸은 빼고 */
   const paint = (m: SlotMap, date: DateStr, start: number, end: number, on: boolean) => {
@@ -57,9 +63,9 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     for (let i = a; i < b; i++) m.bits[i] = on ? (myBusy.bits[i] ? m.bits[i] : 1) : 0;
   };
 
-  const commit = async (m: SlotMap) => {
+  const commit = async (m: SlotMap, kind: "free" | "start" = "free") => {
     try {
-      await saveMyAvail(room.id, me, m);
+      await saveMyAvail(room.id, me, m, kind);
       await reload();
     } catch {
       toast("저장하지 못했어요. 다시 시도해주세요.");
@@ -84,7 +90,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
       const members = room.room_members.map((m) => (m.user_id === me ? { ...m, submitted_at: new Date().toISOString() } : m));
       const cands = computeRoom(room, members, data.avail, data.busy).candidates.length;
       await rpc("submit_availability", { p_room: room.id, p_candidates: cands });
-      toast("가능한 시간을 등록했어요");
+      toast("시작 가능 시간을 등록했어요");
       onDone();
       await reload();
     } catch {
@@ -105,21 +111,47 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     sub: s.event.kind === "meeting" ? "확정된 모임" : s.event.title ?? undefined,
     onClick: s.event.kind === "meeting" ? undefined : () => setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence }),
   });
-  // 블록은 비어 있는 시간 전체, 글자는 "언제 시작할 수 있는지" (플레이 시간만큼 이어져야 시작 가능)
+  /**
+   * 시간표 블록: 시작할 수 있는 시각만 남색으로 칠하고(마지막 시작 시각까지),
+   * 비어 있지만 플레이 시간이 모자라 시작할 수 없는 칸은 빗금 + 이유. 빗금을 누르면 풀 수 있음
+   */
   const availBlocks = (d: DateStr, click: boolean): TBlock[] => {
-    const starts = startRanges(effective, d, room.playtime_min);
-    return effective.segmentsOn(d).map((s) => {
-      const inSeg = starts.filter((r) => r.from >= s.start && r.from < s.end);
-      return {
-      key: `a-${d}-${s.start}`,
-      start: s.start,
-      end: s.end,
-      tone: "avail" as const,
-      title: inSeg.length ? inSeg.map(startRangeLabel).join(", ") : "가능",
-      sub: inSeg.length ? `${rangeLabel(s.start, s.end)} 비어 있음` : `${durationLabel(room.playtime_min)}보다 짧아 시작은 안 돼요`,
-      onClick: click ? () => setAvail({ mode: "edit", date: d, start: s.start, end: s.end }) : undefined,
+    const starts = startsOn(d);
+    const out: TBlock[] = [];
+    for (const seg of effective.segmentsOn(d)) {
+      let cur = seg.start;
+      const hatch = (from: number, to: number) => {
+        if (to <= from) return;
+        const blocked = seg.end < DAY && myBusy.bits[myBusy.index(d, seg.end)];
+        out.push({
+          key: `h-${d}-${from}`,
+          start: from,
+          end: to,
+          tone: "short",
+          title: "시작 불가 · 플레이 시간 부족",
+          sub: blocked ? `여기서 시작하면 ${hhmm(seg.end)} 일정과 겹쳐요` : `여기서 시작하면 ${durationLabel(play)}을 못 채워요`,
+          onClick: click ? () => setUnlock({ date: d, start: from, end: to }) : undefined,
+        });
       };
-    });
+      for (const r of starts.filter((x) => x.from >= seg.start && x.from < seg.end)) {
+        hatch(cur, r.from);
+        // 마지막으로 시작할 수 있는 칸(30분)까지 칠함
+        const end = Math.min(seg.end, r.to + 30);
+        const unlocked = okMap.bits.slice(okMap.index(d, r.from), okMap.index(d, r.to) + 1).some(Boolean);
+        out.push({
+          key: `a-${d}-${r.from}`,
+          start: r.from,
+          end,
+          tone: "avail",
+          title: startRangeLabel(r),
+          sub: unlocked ? "직접 푼 시간 포함" : `~${endLabel(r.to + play, { short: true })}까지 플레이`,
+          onClick: click ? () => setReview(true) : undefined,
+        });
+        cur = end;
+      }
+      hatch(cur, seg.end);
+    }
+    return out;
   };
 
   const next = addDays(selected, 1);
@@ -127,8 +159,8 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
   const prefillNote = mine.submitted_at
     ? "고친 시간은 바로 저장돼요."
     : routineText
-      ? `루틴(${routineText})으로 미리 채워 뒀어요. 맞으면 바로 등록하세요.`
-      : "빈칸을 모두 \"가능\"으로 미리 채워 뒀어요. 안 되는 시간은 내 일정으로 넣어 주세요.";
+      ? `루틴(${routineText})과 내 일정으로 시작 가능 시간을 계산했어요. 맞으면 바로 등록하세요.`
+      : "내 일정이 없는 시간을 모두 시작 가능으로 계산했어요. 안 되는 시간은 내 일정으로 넣어 주세요.";
 
   const submitBtn = (
     <Button size="lg" block loading={busy} onClick={() => submit()} className="md:max-w-[360px]">
@@ -161,25 +193,38 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
               {ev > 0 && <span className="size-[5px] rounded-full bg-gray-strong" />}
             </span>
           ),
-          label: [hasAvail(d) ? "가능한 시간 있음" : null, ev ? `내 일정 ${ev}개` : null].filter(Boolean).join(", ") || undefined,
+          label: [hasAvail(d) ? "시작 가능 시간 있음" : null, ev ? `내 일정 ${ev}개` : null].filter(Boolean).join(", ") || undefined,
         };
       }}
     />
   );
 
+  const selStarts = startsOn(selected);
   const header = (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-        <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
-        <p className="text-caption font-normal text-sub">{isOff ? "하루 종일 불가능" : hasAvail(selected) ? "가능한 시간 있음" : "가능한 시간 없음"}</p>
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-subtitle font-bold">{dateLabel(selected)}</p>
+          <p className="truncate text-caption font-normal text-sub">
+            {isOff ? "하루 종일 불가능" : selStarts.length ? selStarts.map(startRangeLabel).join(", ") : "시작할 수 있는 시간이 없어요"}
+          </p>
+        </div>
+        <Button size="sm" variant="soft" onClick={() => setReview(true)}>
+          <Icon name="pen" size={14} />이 날 다시 보기
+        </Button>
       </div>
-      <Button size="sm" variant="ghost" onClick={() => setMySheet(true)}>
-        <Icon name="pen" size={14} />내 일정 수정
-      </Button>
-      <Button size="sm" onClick={() => setAvail({ mode: "new", date: selected, start: 20 * 60 })}>
-        <Icon name="plus" size={16} className="text-lime" />
-        가능한 시간
-      </Button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-fill/60 px-3 py-1.5 text-caption font-normal text-sub">
+        <span className="flex items-center gap-1">
+          <span className="size-3 rounded-xs bg-navy" /> 시작 가능
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-3 rounded-xs bg-hatch shadow-[inset_0_0_0_1px_var(--color-border)]" /> 플레이 시간 부족
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-3 rounded-xs bg-fill shadow-[inset_2px_0_0_var(--color-gray-strong)]" /> 내 일정
+        </span>
+        <span className="w-full text-[11px]">이 방({durationLabel(play)} 플레이) 기준으로 계산했어요</span>
+      </div>
     </div>
   );
 
@@ -193,7 +238,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
           <div className="flex flex-col gap-1.5 text-caption font-normal text-sub">
             <p className="flex items-center gap-3">
               <span className="flex items-center gap-1">
-                <span className="h-[4px] w-3 rounded-full bg-navy" /> 가능한 시간
+                <span className="h-[4px] w-3 rounded-full bg-navy" /> 시작 가능
               </span>
               <span className="flex items-center gap-1">
                 <span className="size-[5px] rounded-full bg-gray-strong" /> 내 일정
@@ -220,8 +265,8 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
           blocks={isOff ? [] : [...availBlocks(selected, true), ...segs.map(evBlock)]}
           routine={routineSegments(settings?.routine, selected)}
           dayOff={isOff}
-          onEmptyClick={(m) => setAvail({ mode: "new", date: selected, start: m })}
-          emptyHint="빈칸을 눌러 가능한 시간을 넣어 보세요."
+          onEmptyClick={() => setReview(true)}
+          emptyHint="이 날은 시작할 수 있는 시간이 없어요"
           nextDay={inRange(next) || next === addDays(max, 1) ? { label: `다음날 ${shortDate(next)}`, blocks: availBlocks(next, false) } : undefined}
         />
       </CalendarLayout>
@@ -245,7 +290,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
             if (avail.mode === "edit") paint(m, avail.date, avail.start, avail.end, false);
             for (const d of dates) paint(m, d, s, e, true);
             await commit(m);
-            toast(avail.mode === "edit" ? "가능한 시간을 고쳤어요" : `${dates.length > 1 ? `${dates.length}일에 ` : ""}${hhmm(s)} ~ ${endLabel(e, { short: true })}을 넣었어요`);
+            toast(avail.mode === "edit" ? "비는 시간을 고쳤어요" : `${dates.length > 1 ? `${dates.length}일에 ` : ""}${hhmm(s)} ~ ${endLabel(e, { short: true })}을 넣었어요`);
           }}
           onDelete={
             avail.mode === "edit"
@@ -253,7 +298,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
                   const m = myMap.clone();
                   paint(m, avail.date, avail.start, avail.end, false);
                   await commit(m);
-                  toast("가능한 시간을 지웠어요");
+                  toast("비는 시간을 지웠어요");
                 }
               : undefined
           }
@@ -313,11 +358,150 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
         )}
       </Sheet>
 
+      <Sheet
+        open={review}
+        onClose={() => setReview(false)}
+        title={`${dateLabel(selected)} 다시 보기`}
+        footer={
+          <Button variant="ghost" block onClick={() => setReview(false)}>
+            닫기
+          </Button>
+        }
+      >
+        <p className="pb-3 text-[13px] leading-normal text-sub">
+          루틴과 내 일정으로 계산한 시간이에요. 여기서 고친 건 <b className="text-ink">이 방에만</b> 적용돼요.
+        </p>
+        <div className="flex flex-col gap-2">
+          {myMap.segmentsOn(selected).map((sg) => (
+            <button
+              key={sg.start}
+              type="button"
+              onClick={() => {
+                setReview(false);
+                setAvail({ mode: "edit", date: selected, start: sg.start, end: sg.end });
+              }}
+              className="flex w-full items-center gap-3 rounded-xl bg-fill px-4 py-3 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-body font-bold">
+                  비워 둔 시간 {hhmm(sg.start)} ~ {endLabel(sg.end, { short: true })}
+                </span>
+                <span className="block text-caption font-normal text-sub">내 일정은 빼고 계산해요 · 눌러서 바꾸기</span>
+              </span>
+              <Icon name="forward" size={16} className="text-sub" />
+            </button>
+          ))}
+          <Button
+            variant="soft"
+            block
+            onClick={() => {
+              setReview(false);
+              setAvail({ mode: "new", date: selected, start: 20 * 60 });
+            }}
+          >
+            <Icon name="plus" size={16} /> 이 방에서만 비는 시간 추가
+          </Button>
+          {okMap.segmentsOn(selected).length > 0 && (
+            <Button
+              variant="outline"
+              block
+              onClick={async () => {
+                const k = okMap.clone();
+                k.set(selected, 0, DAY, 0);
+                setReview(false);
+                await commit(k, "start").catch(() => {});
+                toast("푼 빗금을 다시 잠갔어요");
+              }}
+            >
+              풀어 둔 빗금 다시 잠그기
+            </Button>
+          )}
+          {myMap.segmentsOn(selected).length > 0 ? (
+            <Button
+              variant="outline"
+              block
+              onClick={async () => {
+                const before = myMap.clone();
+                const beforeOk = okMap.clone();
+                const m = myMap.clone();
+                m.set(selected, 0, DAY, 0);
+                const k = okMap.clone();
+                k.set(selected, 0, DAY, 0);
+                setReview(false);
+                try {
+                  await saveMyAvail(room.id, me, k, "start");
+                  await commit(m);
+                } catch {
+                  return;
+                }
+                toast("이 날은 이 방에서 안 되는 날로 바꿨어요", {
+                  label: "되돌리기",
+                  onClick: async () => {
+                    await saveMyAvail(room.id, me, beforeOk, "start").catch(() => {});
+                    await commit(before).catch(() => {});
+                  },
+                });
+              }}
+            >
+              이 날은 이 방에서 안 돼요
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              block
+              onClick={async () => {
+                const m = myMap.clone();
+                for (const r of prefillRows(settings?.routine, selected, selected, play)) m.set(r.date, r.start_min, r.end_min, 1);
+                setReview(false);
+                await commit(m).catch(() => {});
+                toast("루틴대로 다시 채웠어요");
+              }}
+            >
+              루틴대로 다시 채우기
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            block
+            onClick={() => {
+              setReview(false);
+              setMySheet(true);
+            }}
+          >
+            <Icon name="pen" size={14} /> 내 일정 고치기
+          </Button>
+        </div>
+      </Sheet>
+
+      <Modal
+        open={!!unlock}
+        title="이 시간에도 시작할 수 있게 할까요?"
+        description={
+          unlock
+            ? `${hhmm(unlock.start)} ~ ${endLabel(unlock.end, { short: true })}에 시작하면 ${durationLabel(play)}을 다 못 채워요. 그래도 괜찮으면 풀어 주세요. 이 방에만 적용돼요.`
+            : undefined
+        }
+        actions={[
+          {
+            label: "풀기",
+            onClick: async () => {
+              const u = unlock!;
+              setUnlock(null);
+              const k = okMap.clone();
+              k.set(u.date, u.start, u.end, 1);
+              await commit(k, "start").catch(() => {});
+              toast("시작 가능으로 풀었어요");
+            },
+          },
+        ]}
+        onClose={() => setUnlock(null)}
+      />
+
       <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={reload} />
 
       <Modal
         open={noTime}
-        title="가능한 시간이 없어요"
+        title="시작할 수 있는 시간이 없어요"
         description="이대로 등록하면 모든 날에 안 돼요로 계산돼요."
         cancelLabel="시간 넣기"
         actions={[

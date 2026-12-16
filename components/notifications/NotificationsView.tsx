@@ -77,9 +77,9 @@ function text(n: Noti): ReactNode {
     case "confirm_canceled":
       return <>{room} 모임 확정이 취소됐어요. 다시 시간을 맞춰요</>;
     case "submit_reminder":
-      return <>{room} 모임에 아직 가능한 시간을 넣지 않았어요</>;
+      return <>{room} 모임에 아직 시작 가능 시간을 등록하지 않았어요</>;
     case "deadline_member":
-      return <>{room} 모임 협의 기간(2주)이 끝났어요. 가능한 시간을 넣어 주세요</>;
+      return <>{room} 모임 협의 기간(2주)이 끝났어요. 시작 가능 시간을 등록해 주세요</>;
     case "deadline_host":
       return (
         <>

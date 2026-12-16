@@ -49,7 +49,7 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
         mine.prefilled = true;
       }
       const [a, b, ev, offs, cr] = await Promise.all([
-        sb().from("availability").select("id,user_id,date,start_min,end_min").eq("room_id", id),
+        sb().from("availability").select("id,user_id,date,start_min,end_min,kind").eq("room_id", id),
         rpc<BusyRow[]>("room_busy", { p_room: id }),
         fetchMyEvents(id),
         fetchDayOffs(),
@@ -118,20 +118,20 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
 }
 
 /** 내 가능한 시간 칸 지도 (저장된 줄 그대로) */
-export function myAvailMap(room: RoomWithMembers, avail: AvailRow[], me: string) {
+export function myAvailMap(room: RoomWithMembers, avail: AvailRow[], me: string, kind: "free" | "start" = "free") {
   const m = new SlotMap(room.range_start, roomDays(room));
-  for (const a of avail) if (a.user_id === me) m.set(a.date, a.start_min, a.end_min, 1);
+  for (const a of avail) if (a.user_id === me && (a.kind ?? "free") === kind) m.set(a.date, a.start_min, a.end_min, 1);
   return m;
 }
 
-/** 칸 지도 → 날짜별 줄로 바꿔 내 가능한 시간을 통째로 다시 씀 */
-export async function saveMyAvail(roomId: string, me: string, map: SlotMap) {
-  const rows: { room_id: string; user_id: string; date: DateStr; start_min: number; end_min: number }[] = [];
+/** 칸 지도 → 날짜별 줄로 바꿔 내 비는 시간(free) 또는 푼 칸(start)을 통째로 다시 씀 */
+export async function saveMyAvail(roomId: string, me: string, map: SlotMap, kind: "free" | "start" = "free") {
+  const rows: { room_id: string; user_id: string; date: DateStr; start_min: number; end_min: number; kind: "free" | "start" }[] = [];
   for (let d = 0; d < map.days; d++) {
     const date = addDays(map.base, d);
-    for (const s of map.segmentsOn(date)) rows.push({ room_id: roomId, user_id: me, date, start_min: s.start, end_min: s.end });
+    for (const s of map.segmentsOn(date)) rows.push({ room_id: roomId, user_id: me, date, start_min: s.start, end_min: s.end, kind });
   }
-  const del = await sb().from("availability").delete().eq("room_id", roomId).eq("user_id", me);
+  const del = await sb().from("availability").delete().eq("room_id", roomId).eq("user_id", me).eq("kind", kind);
   if (del.error) throw del.error;
   if (rows.length) {
     const ins = await sb().from("availability").insert(rows);

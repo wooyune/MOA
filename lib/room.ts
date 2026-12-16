@@ -35,7 +35,9 @@ export type MemberRow = {
   profiles: Profile;
 };
 
-export type AvailRow = { id?: number; user_id: string; date: DateStr; start_min: number; end_min: number };
+/** kind: free = 비는 시간, start = 플레이 시간이 모자라도 시작해도 된다고 직접 푼 칸 */
+export type AvailRow = { id?: number; user_id: string; date: DateStr; start_min: number; end_min: number; kind?: "free" | "start" };
+const isFree = (a: AvailRow) => (a.kind ?? "free") === "free";
 export type BusyRow = { user_id: string; events: EventRow[]; day_offs: DateStr[] };
 
 export type DayStatus = "all" | "minus1" | "enough" | "low" | "none";
@@ -62,6 +64,7 @@ export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
   const maps = new Map<string, SlotMap>();
   const busyBy = new Map(busy.map((b) => [b.user_id, busyMap(room.range_start, days, b.events, b.day_offs)]));
   for (const a of avail) {
+    if (!isFree(a)) continue;
     let m = maps.get(a.user_id);
     if (!m) maps.set(a.user_id, (m = new SlotMap(room.range_start, days)));
     m.set(a.date, a.start_min, a.end_min, 1);
@@ -72,6 +75,22 @@ export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
   }
   return maps;
 }
+
+/** 멤버별 "빗금을 풀어 시작해도 되는" 칸 */
+export function startOkMaps(room: RoomRow, avail: AvailRow[]) {
+  const maps = new Map<string, SlotMap>();
+  for (const a of avail) {
+    if (isFree(a)) continue;
+    let m = maps.get(a.user_id);
+    if (!m) maps.set(a.user_id, (m = new SlotMap(room.range_start, roomDays(room))));
+    m.set(a.date, a.start_min, a.end_min, 1);
+  }
+  return maps;
+}
+
+/** i 칸에서 시작할 수 있나: 플레이 시간만큼 이어서 비었거나, 비어 있고 직접 풀어 둔 칸 */
+export const canStart = (free: SlotMap | undefined, ok: SlotMap | undefined, i: number, len: number) =>
+  !!free && (free.run(i, len) || (!!free.bits[i] && !!ok?.bits[i]));
 
 export type RoomCalc = ReturnType<typeof computeRoom>;
 
@@ -86,6 +105,7 @@ export function roomComplete(room: Pick<RoomRow, "capacity">, members: Pick<Memb
 export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow[], busy: BusyRow[]) {
   const submitted = members.filter((m) => m.submitted_at).map((m) => m.user_id);
   const maps = freeMaps(room, avail, busy);
+  const oks = startOkMaps(room, avail);
   const n = submitted.length;
   /** 날짜 상태는 총원 기준. 총원이 다 들어와 모두 넣기 전에는 "전원 가능"·"-1"이 나오지 않음 */
   const total = roomTotal(room, members.length);
@@ -99,7 +119,7 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   const startsOn = (date: DateStr) => {
     const base = diffDays(room.range_start, date) * 48;
     return Array.from({ length: 48 }, (_, k) => {
-      const ok = submitted.filter((u) => maps.get(u)?.run(base + k, len));
+      const ok = submitted.filter((u) => canStart(maps.get(u), oks.get(u), base + k, len));
       return { start: k * 30, ok };
     });
   };
@@ -172,13 +192,13 @@ export const nextDay = (d: DateStr) => addDays(d, 1);
  * 예: 13~17시 일정, 플레이 3시간 → [00:00~10:00], [17:00~21:00] (자정 넘어 이어지면 그 뒤까지)
  * to 는 마지막으로 시작할 수 있는 시각입니다.
  */
-export function startRanges(map: SlotMap, date: DateStr, playtime: number): { from: number; to: number }[] {
+export function startRanges(map: SlotMap, date: DateStr, playtime: number, ok?: SlotMap): { from: number; to: number }[] {
   const base = map.index(date, 0);
   const len = Math.max(1, playtime / 30);
   const out: { from: number; to: number }[] = [];
   if (base < 0) return out;
   for (let k = 0; k < 48; k++) {
-    if (!map.run(base + k, len)) continue;
+    if (!canStart(map, ok, base + k, len)) continue;
     const last = out[out.length - 1];
     if (last && last.to === k * 30 - 30) last.to = k * 30;
     else out.push({ from: k * 30, to: k * 30 });

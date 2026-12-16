@@ -24,7 +24,7 @@ type Props = {
   onDelete?: () => Promise<void>;
 };
 
-/** R-03 "가능한 시간 추가" 입력창. 시작을 고르면 끝은 플레이타임만큼 자동으로 */
+/** R-03 "이 방에서만 비는 시간" 입력창. 시작을 고르면 끝은 플레이타임만큼 자동으로 */
 export default function AvailEditor({ target, playtime, min, max, onClose, onSave, onDelete }: Props) {
   const [start, setStart] = useState(target.start);
   const [end, setEnd] = useState(target.mode === "edit" ? target.end : target.start + playtime);
@@ -51,7 +51,7 @@ export default function AvailEditor({ target, playtime, min, max, onClose, onSav
     <Sheet
       open
       onClose={onClose}
-      title={target.mode === "edit" ? "가능한 시간 수정" : "가능한 시간 추가"}
+      title={target.mode === "edit" ? "이 방에서만 비는 시간 바꾸기" : "이 방에서만 비는 시간 추가"}
       aside={<span className="text-caption font-semibold text-sub">{dateLabel(target.date)}</span>}
       footer={
         <div className="flex gap-2">

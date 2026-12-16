@@ -65,6 +65,12 @@
   --font-sans: "Pretendard Variable", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 }
 
+/* 모임방 시간표: 비어 있지만 플레이 시간이 모자라 시작할 수 없는 칸 (빗금) */
+@utility bg-hatch {
+  background-color: var(--color-surface);
+  background-image: repeating-linear-gradient(135deg, var(--color-border) 0 2px, transparent 2px 8px);
+}
+
 body {
   background: var(--color-cream);
   color: var(--color-ink);
