@@ -11,7 +11,7 @@ import { errorText } from "@/lib/data";
 import { memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
-import { BottomBar, MemberChips, type PaneProps } from "./RoomParts";
+import { BottomBar, type PaneProps } from "./RoomParts";
 
 /** R-05 모임방 상세: 확정 후 (끝난 모임은 읽기 전용) */
 export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
@@ -89,7 +89,6 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
           </section>
         ))}
 
-      <MemberChips {...props} readOnly={ended} />
 
       {ended ? (
         <p className="text-caption font-normal text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>

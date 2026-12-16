@@ -11,7 +11,7 @@ import { errorText } from "@/lib/data";
 import { memberName, startRangeLabel, windowsOn, type Candidate, type DayStat } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
-import { BottomBar, MemberChips, MinusBadge, type PaneProps } from "./RoomParts";
+import { BottomBar, MinusBadge, type PaneProps } from "./RoomParts";
 
 /** R-04 모임방 상세: 현황과 확정 */
 export default function RoomStatus(props: PaneProps & { onEdit: () => void }) {
@@ -46,7 +46,6 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void }) {
 
   return (
     <div className="flex flex-1 flex-col gap-4 pt-1 md:pt-4">
-      <MemberChips {...props} />
 
       {!allIn && (
         <p className="rounded-xl bg-surface px-4 py-3 text-sm shadow-[0_0_0_1px_var(--color-line)]">
