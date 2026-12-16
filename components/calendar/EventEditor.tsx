@@ -40,6 +40,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const ev = target.mode === "edit" ? target.event : null;
   const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
   const [title, setTitle] = useState(ev?.title ?? "");
+  const [memo, setMemo] = useState(ev?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
   const [start, setStart] = useState(ev?.start_min ?? (target.mode === "new" ? target.start : 0));
   const [end, setEnd] = useState(ev?.end_min ?? (target.mode === "new" ? target.end : 30));
@@ -65,6 +66,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
     category_id: categoryId,
+    memo: memo.trim() || null,
     color: null, // 색은 카테고리를 따라감 (DB가 채움)
   });
 
@@ -180,6 +182,21 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
               {scopeRoom ? "이 방에만 들어가고 내 캘린더와 다른 방에는 안 보여요" : "나에게만 보이고, 모임방 멤버에게는 회색 '불가능'으로 보여요"}
             </p>
           </div>
+
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-semibold">
+              메모 <span className="font-normal text-sub">(선택 · 나만 봐요)</span>
+            </span>
+            <textarea
+              value={memo}
+              maxLength={200}
+              rows={2}
+              placeholder="예: 준비물, 장소, 링크"
+              onChange={(e) => setMemo(e.target.value)}
+              className="min-h-[72px] resize-none rounded-lg bg-surface px-4 py-3 text-base leading-normal text-ink outline-none shadow-[inset_0_0_0_1.5px_var(--color-border)] placeholder:text-faint focus:shadow-[inset_0_0_0_2px_var(--color-navy)]"
+            />
+            {memo.length > 150 && <span className="self-end text-caption text-sub">{memo.length}/200</span>}
+          </label>
 
           <div className="flex flex-col gap-1.5">
             <span className="text-[13px] font-semibold">카테고리</span>

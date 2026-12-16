@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import Button from "./Button";
 
@@ -40,10 +41,15 @@ export default function Modal({ open, title, description, actions, cancelLabel =
   if (!open) return null;
   const stacked = actions.length > 1;
 
-  return (
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // 확인 팝업은 늘 맨 위 (시트도 body로 빠지므로 z를 더 높게), 부모 끌기 동작으로 이벤트가 새지 않게
+  const node = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-6"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-ink/40 px-6"
       onClick={onClose}
+      onPointerDown={stop}
+      onPointerMove={stop}
+      onPointerUp={stop}
       onKeyDown={(e) => e.key === "Escape" && onClose()}
     >
       <div
@@ -84,4 +90,5 @@ export default function Modal({ open, title, description, actions, cancelLabel =
       </div>
     </div>
   );
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
 }

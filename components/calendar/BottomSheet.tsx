@@ -29,6 +29,7 @@ const HEADER = 56;
  * - 휙 밀면 그 방향 다음 높이로, 끝을 넘기면 고무줄처럼 조금만 따라옴
  * - PC(md 이상)에서는 쓰지 않고 캘린더 옆에 나란히 둠 (CalendarLayout)
  */
+const STICK = 36;
 const EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 export default function BottomSheet({ children, header, footer, snap: snapProp, onSnapChange, collapsedHeight, bottom = 64, coverTab = true }: Props) {
@@ -89,7 +90,10 @@ export default function BottomSheet({ children, header, footer, snap: snapProp, 
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     }
     st.last = [...st.last.slice(-4), { y: e.clientY, t: e.timeStamp }];
-    let next = st.h + dy;
+    // 중간 높이에서 한 번 걸려요: 근처(±STICK)에서는 손가락보다 덜 움직이고, 손을 떼지 않고 더 끌면 넘어가요
+    const m = heights.middle;
+    const stick = (x: number) => (Math.abs(x - m) < STICK ? m + (x - m) * 0.25 : x + (x > m ? -STICK * 0.75 : STICK * 0.75));
+    let next = st.h + stick(st.h + dy) - stick(st.h);
     // 끝을 넘으면 고무줄처럼 조금만 따라와요
     if (next > heights.full) next = heights.full + (next - heights.full) * 0.2;
     if (next < heights.collapsed) next = heights.collapsed - (heights.collapsed - next) * 0.2;

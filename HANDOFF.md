@@ -79,6 +79,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔. 그때는 Actions 탭에서 다시 켬.
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).
 - `supabase/migrations/0017_default_category_name.sql`: `user_settings.default_category_name`(카테고리 없는 일정 "기본"의 이름, null이면 "기본"). 화면은 `useDefaultCategoryName()`.
+- `supabase/migrations/0018_event_memo.sql`: `events.memo`(200자, 나만 봄. `friend_calendar`·`room_busy`는 정해 둔 칸만 돌려줘서 안 나감).
 - `supabase/migrations/0015_auto_join.sql` (등록 없는 흐름): 들어올 때 서버 `_prefill_member`가 루틴(없으면 하루 종일, 플레이 시간만큼 늘림)으로 availability를 채우고 `submitted_at`을 넣음. `room_members.seen_at`(방을 처음 연 때, 없으면 "확인 전"), `rooms.pref_start/pref_end`(선호 시작 시간대, 분, 1440 넘으면 자정 넘김, null이면 상관없음). 총원이 차면 `_room_filled`가 `all_submitted` 알림. 2일 미기입 알림은 없앰. 후보 계산은 `lib/room.ts` `computeRoom`(임시 후보 포함, `complete`일 때만 확정).
 - `supabase/migrations/0014_perf.sql`: 보안 규칙의 `auth.uid()`를 `(select auth.uid())`로, 연결 키 12개에 인덱스.
 - `app/robots.txt`: 검색엔진에는 `/login`만 열고 나머지(초대 링크, 개인 화면)는 막음. `proxy.ts`에서 로그인 검사 제외.

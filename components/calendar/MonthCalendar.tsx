@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/common/Icon";
 import Flower from "./Flower";
+import MonthPicker from "./MonthPicker";
 import { addMonths, monthGrid, monthLabel, monthStart, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 
 export type CellLook = {
@@ -70,6 +71,7 @@ export default function MonthCalendar({
   const days = monthGrid(m);
   const canPrev = !minMonth || m > monthStart(minMonth);
   const canNext = !maxMonth || m < monthStart(maxMonth);
+  const [picking, setPicking] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean; x: number; y: number }>({ timer: null, fired: false, x: 0, y: 0 });
 
@@ -81,7 +83,17 @@ export default function MonthCalendar({
   return (
     <div className="select-none">
       <div className="flex items-center gap-1.5 pb-2">
-        <h2 className={size === "sm" ? "text-body font-bold" : "text-title2 font-extrabold tracking-[-0.02em]"}>{title ?? monthLabel(m)}</h2>
+        <h2 className={size === "sm" ? "text-body font-bold" : "text-title2 font-extrabold tracking-[-0.02em]"}>
+          {onMonthChange && !title ? (
+            // 누르면 년·월 휠이 열려요
+            <button type="button" onClick={() => setPicking(true)} aria-label={`${monthLabel(m)}, 년·월 바꾸기`} className="-mx-1 flex min-h-9 items-center gap-0.5 rounded-md px-1 active:bg-fill">
+              {monthLabel(m)}
+              <Icon name="down" size={size === "sm" ? 16 : 20} className="text-sub" />
+            </button>
+          ) : (
+            (title ?? monthLabel(m))
+          )}
+        </h2>
         {titleAside}
         {showToday && onToday && monthStart(t) !== m && (
           <button type="button" onClick={onToday} className="h-7 rounded-full bg-lime px-2.5 text-caption font-bold">
@@ -184,6 +196,18 @@ export default function MonthCalendar({
           );
         })}
       </div>
+      {picking && onMonthChange && (
+        <MonthPicker
+          month={m}
+          min={minMonth}
+          max={maxMonth}
+          onClose={() => setPicking(false)}
+          onPick={(v) => {
+            setPicking(false);
+            if (v !== m) onMonthChange(v);
+          }}
+        />
+      )}
     </div>
   );
 }

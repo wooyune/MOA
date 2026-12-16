@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useId, type ReactNode } from "react";
 import Icon from "./Icon";
 
@@ -36,8 +37,11 @@ export default function Sheet({ open, onClose, title, aside, children, footer, w
     };
   }, [open, onClose]);
   if (!open) return null;
-  return (
-    <div className={`fixed inset-0 ${z} flex items-end justify-center bg-ink/40 md:items-center md:px-6`} onClick={onClose}>
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  // body로 빼서 그려요: 바텀시트처럼 transform이 걸린 부모 안에서 열어도 화면 전체를 덮게.
+  // 포털도 React 이벤트는 부모로 올라가서, 끌기 같은 부모 동작이 움직이지 않게 막아요
+  const node = (
+    <div className={`fixed inset-0 ${z} flex items-end justify-center bg-ink/40 md:items-center md:px-6`} onClick={onClose} onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop}>
       <div
         role="dialog"
         aria-modal="true"
@@ -62,4 +66,5 @@ export default function Sheet({ open, onClose, title, aside, children, footer, w
       </div>
     </div>
   );
+  return typeof document === "undefined" ? node : createPortal(node, document.body);
 }
