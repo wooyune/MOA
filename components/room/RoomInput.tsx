@@ -290,7 +290,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
             if (avail.mode === "edit") paint(m, avail.date, avail.start, avail.end, false);
             for (const d of dates) paint(m, d, s, e, true);
             await commit(m);
-            toast(avail.mode === "edit" ? "비는 시간을 고쳤어요" : `${dates.length > 1 ? `${dates.length}일에 ` : ""}${hhmm(s)} ~ ${endLabel(e, { short: true })}을 넣었어요`);
+            toast(avail.mode === "edit" ? "가능 시간을 고쳤어요" : `${dates.length > 1 ? `${dates.length}일에 ` : ""}${hhmm(s)} ~ ${endLabel(e, { short: true })}을 넣었어요`);
           }}
           onDelete={
             avail.mode === "edit"
@@ -298,7 +298,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
                   const m = myMap.clone();
                   paint(m, avail.date, avail.start, avail.end, false);
                   await commit(m);
-                  toast("비는 시간을 지웠어요");
+                  toast("가능 시간을 지웠어요");
                 }
               : undefined
           }
@@ -384,7 +384,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-body font-bold">
-                  비워 둔 시간 {hhmm(sg.start)} ~ {endLabel(sg.end, { short: true })}
+                  가능 시간 {hhmm(sg.start)} ~ {endLabel(sg.end, { short: true })}
                 </span>
                 <span className="block text-caption font-normal text-sub">내 일정은 빼고 계산해요 · 눌러서 바꾸기</span>
               </span>
@@ -399,7 +399,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
               setAvail({ mode: "new", date: selected, start: 20 * 60 });
             }}
           >
-            <Icon name="plus" size={16} /> 이 방에서만 비는 시간 추가
+            <Icon name="plus" size={16} /> 이 방에서만 가능 시간 추가
           </Button>
           {okMap.segmentsOn(selected).length > 0 && (
             <Button
