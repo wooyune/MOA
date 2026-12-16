@@ -191,7 +191,10 @@ export default function MonthCalendar({
               {fl && <Flower colors={inMonth ? fl.colors : []} off={fl.off} today={isToday} selected={isSel} size={size === "md" ? 44 : 40} />}
               <span className="relative">{Number(d.slice(8))}</span>
               {l.marks}
-              {l.corner && <span className="absolute -right-1 -top-1.5 z-[1]">{l.corner}</span>}
+              {l.corner && (
+                // 꽃이면 꽃 가운데 기준 오른쪽 위(칸이 넓은 PC에서도 꽃에 붙음), 아니면 칸 모서리
+                <span className={`absolute z-[1] ${fl ? "left-[calc(50%+11px)] top-[calc(50%-19px)] md:left-[calc(50%+13px)] md:top-[calc(50%-21px)]" : "-right-1 -top-1.5"}`}>{l.corner}</span>
+              )}
             </button>
           );
         })}
