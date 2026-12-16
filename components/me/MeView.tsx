@@ -119,8 +119,8 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const saveRoutine = async (routine: Routine) => {
     try {
       await patchSettings({ routine });
-      // 참여 중인(확정 전) 방은 모두 루틴으로 계산돼 있으니, 다시 계산할지 묻는다.
-      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me));
+      // 등록한(확정 전) 방은 루틴으로 계산돼 있으니, 다시 계산할지 묻는다. 등록 전인 방은 등록할 때 새 루틴이 쓰임
+      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me && !!m.submitted_at));
       setSheet(null);
       if (submitted.length) setRoutineAsk({ routine, submitted });
       else toast("루틴을 저장했어요");

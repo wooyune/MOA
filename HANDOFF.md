@@ -79,6 +79,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔. 그때는 Actions 탭에서 다시 켬.
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).
 - `supabase/migrations/0017_default_category_name.sql`: `user_settings.default_category_name`(카테고리 없는 일정 "기본"의 이름, null이면 "기본"). 화면은 `useDefaultCategoryName()`.
+- `supabase/migrations/0019_register_step.sql`: 들어오기와 등록 분리. `join_by_code`·`invite_friends`는 채우지 않음, `register_room`이 `_prefill_member` + 알림, `room_busy`는 등록한 사람(과 나) 것만, `_room_filled`·`run_jobs`는 `submitted_at` 기준. 화면 `room/RoomRegister.tsx`.
 - 웹 푸시 점검: 내 정보 [테스트 알림 보내기](`/api/push/test`, 로그인 토큰으로 내 기기에만). 보내기 실패 이유는 `/api/push` 응답 `errors`(DB `net._http_response`에서 볼 수 있음)와 Vercel 로그에 남음. 403(키 안 맞음)·404·410이면 구독을 지우고, 앱이 다시 열릴 때 지금 키로 다시 구독함(`lib/push.ts` `syncPush`).
 - `supabase/migrations/0018_event_memo.sql`: `events.memo`(200자, 나만 봄. `friend_calendar`·`room_busy`는 정해 둔 칸만 돌려줘서 안 나감).
 - `supabase/migrations/0015_auto_join.sql` (등록 없는 흐름): 들어올 때 서버 `_prefill_member`가 루틴(없으면 하루 종일, 플레이 시간만큼 늘림)으로 availability를 채우고 `submitted_at`을 넣음. `room_members.seen_at`(방을 처음 연 때, 없으면 "확인 전"), `rooms.pref_start/pref_end`(선호 시작 시간대, 분, 1440 넘으면 자정 넘김, null이면 상관없음). 총원이 차면 `_room_filled`가 `all_submitted` 알림. 2일 미기입 알림은 없앰. 후보 계산은 `lib/room.ts` `computeRoom`(임시 후보 포함, `complete`일 때만 확정).
@@ -102,7 +103,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 드래그는 손잡이와 날짜 줄로. 시간표 칸 위에서 끌면 스크롤
 - 칠하기 모드는 없앰. R-03은 [+ 가능한 시간] 또는 빈 칸 누르기 → "가능한 시간 추가" 입력창(시작~끝, 빠른 선택, 여러 날 한 번에). 모임방에는 [내 일정 수정]도 있음(내 캘린더에서 들어온 "불가능" 일정 고치기). 홈은 "가능한 시간"이 아니라 [+ 일정 추가](H-02, 개인 일정)이고, 0.5초 길게 눌러 끌면 여러 칸 선택, 그냥 드래그는 스크롤
 - 종일 불가능: 길게 누르기 또는 버튼, 되돌리기 토스트 제공
-- 모임방에는 등록 단계가 없음(0015). 들어오는 순간 루틴으로 계산되고, 후보 화면에서 안 되는 후보만 [안 돼요]. 루틴을 바꾸면 "참여 중인 방 N개에도 적용할까요?"
+- 모임방 등록(0019): 링크·초대로 들어오면 참여만("등록 전"), 본인이 [내 캘린더로 등록](`register_room`)을 눌러야 루틴·일정이 계산에 들어감. 방장은 만들 때 등록. 후보 화면에서 안 되는 후보만 [안 돼요]. 루틴을 바꾸면 등록한 방에 "적용할까요?"
 
 **모임방**
 - 개설 설정: 날짜 범위 기본 2개월, [직접 설정]은 내년 같은 달까지. 최소 인원 기본값은 전원

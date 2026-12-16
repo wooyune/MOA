@@ -31,7 +31,7 @@ export default function RoomList() {
   const list = useMemo(() => {
     if (!rooms) return [];
     const startKey = (r: RoomWithMembers) => (r.confirmed_date ? `${r.confirmed_date}-${String(r.confirmed_start).padStart(4, "0")}` : "~");
-    const todo = (r: RoomWithMembers) => !r.confirmed_date && !r.room_members.find((m) => m.user_id === me)?.seen_at;
+    const todo = (r: RoomWithMembers) => !r.confirmed_date && !r.room_members.find((m) => m.user_id === me)?.submitted_at;
     let out = rooms.filter((r) => (filter === "all" ? true : filter === "talking" ? !r.confirmed_date : !!r.confirmed_date));
     const s: Sort = filter === "confirmed" ? "soon" : sort;
     out = [...out].sort((a, b) => {

@@ -84,7 +84,7 @@ function text(n: Noti): ReactNode {
       return (
         <>
           {room} 모임을 만든 지 2주가 지났어요. 모임을 유지할까요?
-          {d.pending?.length ? <span className="block text-sub">확인 전 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
+          {d.pending?.length ? <span className="block text-sub">등록 전 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
         </>
       );
     case "member_left":

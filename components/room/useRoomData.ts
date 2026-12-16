@@ -36,8 +36,8 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
         return;
       }
       const mine = room.room_members.find((m) => m.user_id === me);
-      // 처음 들어오면 루틴(없으면 하루 종일)으로 가능한 시간을 미리 채움
-      if (mine && !mine.prefilled && !mine.submitted_at && !room.confirmed_date && !prefilling.current) {
+      // 예전 방식(등록은 했는데 채워지지 않은 줄)만 루틴으로 채움. 등록 전인 사람은 [내 캘린더로 등록]에서 서버가 채움
+      if (mine && !mine.prefilled && mine.submitted_at && !room.confirmed_date && !prefilling.current) {
         prefilling.current = true;
         const from = room.range_start > today() ? room.range_start : today();
         const rows = from <= room.range_end ? prefillRows(routine, from, room.range_end, room.playtime_min).filter((r) => r.date <= addDays(room.range_end, 1)) : [];

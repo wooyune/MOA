@@ -128,7 +128,7 @@ export default function CreateRoom() {
           </button>
         </div>
       </div>
-      <p className="text-caption font-normal text-sub">그 전에는 임시 후보가 보이고, 이만큼 모두 들어오면 방장이 확정할 수 있어요. 다 차면 더 들어올 수 없어요.</p>
+      <p className="text-caption font-normal text-sub">그 전에는 임시 후보가 보이고, 이만큼 모두 들어와 내 캘린더로 등록하면 방장이 확정할 수 있어요. 다 차면 더 들어올 수 없어요.</p>
     </div>
   );
   const playField = (
