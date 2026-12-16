@@ -40,9 +40,9 @@ export default function InAppBrowserBanner() {
   return (
     <div role="region" aria-label="브라우저 안내" className="flex items-center gap-2.5 rounded-xl bg-lime py-3 pl-3.5 pr-2">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold">{ios ? "Safari로 열면 알림을 받을 수 있어요" : "브라우저로 열면 알림을 받을 수 있어요"}</p>
+        <p className="text-sm font-bold">{ios ? "Safari로 열어 주세요" : "브라우저로 열면 알림을 받을 수 있어요"}</p>
         <p className="mt-0.5 text-caption font-normal text-sub">
-          {ios ? "카카오톡 안에서는 홈 화면에 추가할 수 없어요" : "카카오톡 안에서는 알림이 오지 않아요"}
+          {ios ? "카카오톡 안에서는 로그인이 자주 풀릴 수 있어요" : "카카오톡 안에서는 알림이 오지 않아요"}
         </p>
       </div>
       <Button size="sm" onClick={() => openOutside(env)} className="whitespace-nowrap">

@@ -174,7 +174,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
 
       <section id="notify" aria-label="알림 설정" className="rounded-card bg-surface px-4 pb-2 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
         <h2 className="text-body font-bold">알림 설정</h2>
-        <p className="pb-2 pt-1 text-caption font-normal leading-normal text-sub">끄면 푸시만 안 오고 알림창(종 아이콘)에는 그대로 쌓여요. 아이폰은 홈 화면에 추가해야 받을 수 있어요.</p>
+        <p className="pb-2 pt-1 text-caption font-normal leading-normal text-sub">끄면 푸시만 안 오고 알림창(종 아이콘)에는 그대로 쌓여요. 푸시는 PC와 안드로이드 브라우저에서 와요. 아이폰은 알림창으로 확인해 주세요.</p>
         {(perm === "default" || perm === "denied") && (
           <div className="mb-2 flex items-center gap-2 rounded-xl bg-lime px-3 py-2">
             <p className="flex-1 text-caption font-semibold">이 브라우저의 알림이 꺼져 있어요. 켜야 푸시를 받을 수 있어요.</p>

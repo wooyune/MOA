@@ -5,8 +5,6 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "MOA",
   description: "같이 게임할 시간을 맞추는 일정 협의 서비스",
-  manifest: "/manifest.webmanifest",
-  appleWebApp: { capable: true, title: "MOA", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {

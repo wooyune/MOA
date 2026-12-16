@@ -69,7 +69,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 **남은 일**
 1. Vercel 배포: 환경 변수(위 푸시 키, 필요하면 `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY`).
 2. Supabase Auth: Kakao provider 켜기, Redirect URL에 `https://배포주소/auth/callback` 추가. 카카오 개발자 콘솔에 Supabase 콜백 주소 등록.
-3. 실제 폰(아이폰 홈 화면 추가)에서 푸시·바텀시트 손잡이 확인.
+3. 실제 폰에서 바텀시트 손잡이 확인. 앱 설치(홈 화면 추가)는 쓰지 않기로 해서 manifest·InstallGuide를 없앰. 푸시는 PC·안드로이드 브라우저만, 아이폰은 알림창으로만(나중에 필요하면 manifest와 아이콘을 넣고 InstallGuide를 다시 붙이면 됨).
 4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
 
 **운영 (무료 플랜 대비)**
