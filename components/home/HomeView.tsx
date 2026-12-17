@@ -91,6 +91,13 @@ export default function HomeView() {
 
   useEffect(() => {
     const id = setTimeout(() => {
+      // 나의 기록 [원본 일정 보기]: /?date=YYYY-MM-DD 그날을 고른 채로
+      const d = new URLSearchParams(window.location.search).get("date");
+      if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        setSelected(d);
+        setMonth(monthStart(d));
+        window.history.replaceState(null, "", "/");
+      }
       void load();
       void loadTodos();
     }, 0);

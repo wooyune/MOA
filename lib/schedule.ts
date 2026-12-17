@@ -3,6 +3,8 @@ import { addDays, DAY, diffDays, range, weekday, WEEKDAYS, hhmm, type DateStr } 
 // ───────────────────────── 타입 ─────────────────────────
 export type EventRow = {
   id: string;
+  /** 반복 일정을 쪼개도 같은 묶음 id (나의 기록 원본 키) */
+  series_id?: string | null;
   user_id?: string;
   kind: "personal" | "meeting";
   title: string | null;

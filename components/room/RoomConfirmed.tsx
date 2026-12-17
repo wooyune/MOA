@@ -11,6 +11,7 @@ import { errorText } from "@/lib/data";
 import { memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
+import MeetingCategory from "@/components/records/MeetingCategory";
 import { BottomBar, type PaneProps } from "./RoomParts";
 
 /** R-05 모임방 상세: 확정 후 (끝난 모임은 읽기 전용) */
@@ -71,6 +72,8 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
           </div>
         )}
       </section>
+
+      <MeetingCategory roomId={room.id} me={me} />
 
       {isHost &&
         !ended &&

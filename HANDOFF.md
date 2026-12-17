@@ -57,6 +57,20 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 | N-01 | `components/notifications/NotificationsView.tsx` | 완료 |
 | F-01 | `components/friends/FriendsView.tsx`, `FriendCalendar.tsx`, `FriendDetail.tsx` | 완료 |
 | M-01 | `components/me/MeView.tsx` | 완료 (탈퇴는 실제로 누르지 않음) |
+| L-00~L-06 (나의 기록 1단계) | `components/records/*`, `lib/records/*`, `app/(main)/records/*` | 완료 (실DB `0024` 적용, 임시 계정으로 켜기 → 카테고리 고르기 → 미리보기 → 목록·작품 상세·PC 확인 뒤 계정 삭제) |
+
+**나의 기록 (1단계, `0024_records.sql`)**
+- 계획 문서 "MOA 나의 기록 디자인·개발 계획"의 1단계. 켠 사람만(`user_settings.records_enabled`) 하단 탭에 "기록". 연결한 카테고리(또는 "기본", 확정 모임은 `room_members.category_id`)의 **끝난** 일정만 `record_plays`에 한 줄. 예정·진행 중은 저장하지 않고 `lib/records/upcoming.ts`가 계산.
+- 원본 키: 개인 일정 `e:<events.series_id>:<날짜>`, 확정 모임 `m:<room_id>`. `events.series_id`는 반복 일정을 "이 날만/이후 전부"로 쪼개도 같은 묶음(`lib/data.ts`가 이어 줌, 새 일정은 트리거가 자기 id).
+- 수집은 `records_sync()`(security invoker, 1분 throttle). 기록 탭을 열 때·켜기·연결을 바꿀 때 부름. 사라진 회차는 입력이 없으면 지우고, 입력이 있으면 `source_gone`. 연결을 끊은 카테고리·`collect_from` 이전·쉬는 기간(`records_gaps`)은 건드리지 않음.
+- 지운 작품의 원본 키는 `record_skips`에 남아 다시 수집되지 않음(계획 문서에 없던 표). 기록 전체 삭제는 컬렉션·연결까지 지우고 메뉴를 숨김.
+- 컬렉션 관리: 줄마다 ⋯(고치기 · 연결 해제 · 기록 옮기기 · 삭제). 연결을 끊을 때 "후기·별점 없는 자동 기록 지우기"를 고를 수 있음(`lib/records/api.ts` `pruneAutoRecords`, 손댄 회차·작품은 남김).
+- `0024b_records_collection_edited.sql`: 직접 옮긴 작품(`record_works.collection_edited`)은 수집이 연결 컬렉션으로 되돌리지 않음. 실DB 적용됨(2026-12-17).
+- `0024c_records_keep_source.sql`(실DB 적용됨, 2026-12-17): 일정 날짜를 옮기면 `records_move_occurrence`가 회차를 같은 줄 그대로 옮김(`lib/data.ts` updateEvent). 원본이 없어진 회차는 `records_resolve_source`로 남기기(직접 넣은 기록으로 전환, 다시 묻지 않음)·지우기. 일정 삭제 때 기록이 있으면 먼저 물음(EventEditor). 점검 `supabase/tests/records_0024c.sql`.
+- 검색·통계 기간은 `lib/records/search.ts` `playInPeriod` 하나로(월·연도만 아는 회차는 그 달·그해 전체가 기간 안이어야 함, `search.test.ts`).
+- 모바일 검색은 전체 화면(history 한 칸, 뒤로 가기로 닫힘), PC는 목록 위 입력칸.
+- 점검: `supabase/tests/records_0024.sql`(임시 사용자 2명, 끝에 rollback, 0024b 포함).
+- 2단계(사람·표지·별점·후기·합치기), 3단계(함께한 친구·통계), 4단계(고정 멤버·보내기·비교)는 아직.
 
 **알아 둘 것**
 - 모임방 가능한 시간: 처음 들어오면 `useRoomData`가 루틴(없으면 하루 종일)으로 `availability`를 채우고 `room_members.prefilled=true`. 고칠 때는 내 줄을 칸 지도(SlotMap)로 바꿔 통째로 다시 씀(`saveMyAvail`). 계산(`computeRoom`)은 "가능한 시간 − 내 일정"이라 일정이 겹쳐 있어도 됨.
