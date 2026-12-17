@@ -45,7 +45,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const ev = target.mode === "edit" ? target.event : null;
   const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
   const prefill = target.mode === "new" ? target.prefill : undefined; // 할 일 → 일정으로 만들기
-  const [title, setTitle] = useState(ev?.title ?? prefill?.title?.slice(0, 20) ?? "");
+  const [title, setTitle] = useState(ev?.title ?? prefill?.title?.slice(0, 30) ?? "");
   // 나의 기록 L-07: 비슷한 작품의 회차로 넣기로 고른 작품
   const [recordWork, setRecordWork] = useState<string | null>(null);
   const [memo, setMemo] = useState(ev?.memo ?? prefill?.memo ?? "");
@@ -199,7 +199,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             <TextField
               label="제목"
               value={title}
-              maxLength={20}
+              maxLength={30}
               showCount
               placeholder="예: 학원, 저녁 약속"
               onChange={(e) => {

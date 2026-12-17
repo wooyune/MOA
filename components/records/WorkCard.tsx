@@ -24,7 +24,7 @@ function Faces({ people }: { people: Person[] }) {
   );
 }
 
-/** L-02 카드: 표지 · 작품명(2줄) · 최근 날짜 · 회차 · 컬렉션 꽃 점. "자동"은 확인 안 한 자동 기록 */
+/** L-02 카드: 표지(왼쪽 아래 별점 · 총 플레이 시간) · 작품명(2줄) · 최근 날짜 · 회차 · 컬렉션 꽃 점 · 인원·함께한 사람. "자동"은 확인 안 한 자동 기록 */
 export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen: () => void }) {
   const people = workPeople(v.plays);
   return (
@@ -32,6 +32,12 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
       <div className="relative">
         <Cover work={v.work} collection={v.collection}/>
         {v.auto && <span className="absolute right-1.5 top-1.5 rounded-xs bg-surface/90 px-1.5 py-0.5 text-caption text-sub">자동</span>}
+        {(v.work.rating || v.minutes) ? (
+          <span className="absolute bottom-1.5 left-1.5 flex max-w-[calc(100%-12px)] items-center gap-1.5 truncate rounded-xs bg-surface/90 px-1.5 py-0.5 text-caption">
+            {v.work.rating ? <span className="font-bold text-navy">★ {v.work.rating}</span> : null}
+            {v.minutes ? <span className="text-ink">{durationLabel(v.minutes)}</span> : null}
+          </span>
+        ) : null}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-0.5 pb-0.5">
         <p className="line-clamp-2 break-all text-body font-semibold leading-snug">{v.work.title}</p>
@@ -42,11 +48,10 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
             {v.plays.length > 1 ? ` · ${v.plays.length}회차` : ""}
           </span>
         </p>
-        {(v.work.rating || v.work.players || people.length) ? (
+        {(v.work.players || people.length) ? (
           <div className="flex min-h-5 items-center gap-1.5">
             <Faces people={people} />
             {v.work.players ? <span className="rounded-xs bg-fill px-1.5 text-caption text-gray-text">{playersLabel(v.work.players)}</span> : null}
-            {v.work.rating ? <span className="text-caption text-navy">★ {v.work.rating}</span> : null}
           </div>
         ) : null}
         {via && <p className="truncate text-caption text-sub">원본 제목: {via}</p>}

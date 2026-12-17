@@ -1,6 +1,7 @@
 "use client";
 
 import PlayersPicker from "./PlayersPicker";
+import DurationInput from "./DurationInput";
 import { useState } from "react";
 import Button from "@/components/common/Button";
 import Chip from "@/components/common/Chip";
@@ -37,6 +38,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
 
   const [rating, rate] = useState<number | null>(null);
   const [players, setPlayers] = useState<number | null>(null);
+  const [dur, setDur] = useState<number | null>(null);
   const [notes, edit] = useState<Notes>({
     role: null, people: [], character: null, seq_override: null, campaign: null, memo: null, review: null,
   });
@@ -48,6 +50,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
     date_precision: when.date_precision,
     start_min: when.date_precision === "day" && time ? time.start : null,
     end_min: when.date_precision === "day" && time ? time.end : null,
+    play_minutes: when.date_precision === "day" && time ? null : dur,
   });
 
   const ensureCollection = async () => {
@@ -154,6 +157,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
                 시간 넣기 (선택)
               </Button>
             ))}
+          {!(when.date_precision === "day" && time) && <DurationInput value={dur} onChange={setDur} />}
           <details>
             <summary className="cursor-pointer py-2 text-sm font-bold text-navy">역할 · 함께한 사람 · 감상 (선택)</summary>
             <SessionNotes value={notes} set={edit}/>

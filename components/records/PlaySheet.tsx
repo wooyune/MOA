@@ -1,5 +1,6 @@
 "use client";
 
+import DurationInput from "./DurationInput";
 import { useState } from "react";
 import {SessionNotes} from "./People";
 import Button from "@/components/common/Button";
@@ -30,6 +31,7 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
   const manual = play.source_type === "manual" || play.source_type === "shared";
   const [status, setStatus] = useState<PlayStatus>(play.status);
   const [time, setTime] = useState<{ start: number; end: number } | null>(play.start_min != null && play.end_min != null ? { start: play.start_min, end: play.end_min } : null);
+  const [dur, setDur] = useState<number | null>(play.play_minutes ?? null);
   const [when, setWhen] = useState<PreciseDate>({ date: play.date, date_precision: play.date_precision });
   const [busy, setBusy] = useState(false);
 
@@ -52,6 +54,10 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
       Object.assign(patch, { start_min: day && time ? time.start : null, end_min: day && time ? time.end : null });
       if (!manual) patch.time_edited = true;
     }
+    // 시작~끝 시간이 있으면 그 시간이 플레이 시간. 없을 때만 직접 넣은 값을 남김
+    const hasTime = !!time && (!manual || when.date_precision === "day");
+    const nextDur = hasTime ? null : dur;
+    if (nextDur !== (play.play_minutes ?? null)) patch.play_minutes = nextDur;
     try {
       if (Object.keys(patch).length) await updatePlays([play.id], patch);
       const prev = play.status;
@@ -128,6 +134,7 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
               )}
             </div>
             {time && <TimeRangePicker start={time.start} end={time.end} onChange={(start, end) => setTime({ start, end })} />}
+            {!time && <DurationInput value={dur} onChange={setDur} />}
             {!manual && play.time_edited && (
               <button type="button" disabled={busy} onClick={resetTime} className="h-11 self-start text-caption font-semibold text-navy">
                 원본 일정 시간으로 되돌리기
@@ -135,6 +142,7 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
             )}
           </div>
         )}
+        {manual && when.date_precision !== "day" && <DurationInput value={dur} onChange={setDur} />}
         {(manual || play.source_gone) && (
           <button
             type="button"

@@ -143,7 +143,7 @@ export async function deleteWork(workId: string) {
   }
 }
 
-export type ManualPlay = { date: DateStr | null; date_precision: DatePrecision; start_min: number | null; end_min: number | null };
+export type ManualPlay = { date: DateStr | null; date_precision: DatePrecision; start_min: number | null; end_min: number | null; play_minutes: number | null };
 
 /** 직접 등록: 새 작품 + 회차 하나 (캘린더에는 일정을 만들지 않음) */
 export async function addManualWork(title: string, collectionId: string, play: ManualPlay, rating: number | null = null, players: number | null = null): Promise<string> {

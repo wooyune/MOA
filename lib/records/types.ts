@@ -63,6 +63,8 @@ export type Play = {
   date_precision: DatePrecision;
   start_min: number | null;
   end_min: number | null;
+  /** 직접 넣은 플레이 시간(분). 시작~끝 시간이 없을 때만 씀 */
+  play_minutes?: number | null;
   time_edited: boolean;
   status: PlayStatus;
   seq_override: number | null;
@@ -87,3 +89,7 @@ export const COLLECT_RANGES: { key: CollectRange; label: string }[] = [
 
 /** "기본"(카테고리 없는 일정)을 고를 때 쓰는 키 */
 export const DEFAULT_KEY = "default";
+
+/** 회차 플레이 시간(분): 시작~끝 시간이 있으면 그 차이, 없으면 직접 넣은 값 */
+export const playMinutes = (p: Pick<Play, "start_min" | "end_min" | "play_minutes">) =>
+  p.start_min != null && p.end_min != null ? p.end_min - p.start_min : (p.play_minutes ?? 0);

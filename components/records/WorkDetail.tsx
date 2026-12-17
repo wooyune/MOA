@@ -20,7 +20,7 @@ import { confirmWork, deleteWork, resolveSource, updateWork, useRecords } from "
 import { isVisible, type Play } from "@/lib/records/types";
 import { durationLabel } from "@/lib/time";
 import {Cover,Journal,Regroup} from "./Journal";
-import {roles} from "@/lib/records/types";
+import {roles, playMinutes} from "@/lib/records/types";
 import { errorText } from "@/lib/data";
 import ManualRecordSheet from "./ManualRecordSheet";
 import PlaySheet, { STATUS_LABEL, timeLabel } from "./PlaySheet";
@@ -45,7 +45,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
   const hidden = all.filter((p) => !isVisible(p));
   const latest = [...visible].reverse().find((p) => p.date) ?? visible[visible.length - 1];
   const auto = visible.some((p) => p.status === "auto");
-  const minutes = visible.reduce((s, p) => s + (p.start_min != null && p.end_min != null ? p.end_min - p.start_min : 0), 0);
+  const minutes = visible.reduce((s, p) => s + playMinutes(p), 0);
   const similarWorks = useMemo(
     () => (bundle && work ? buildViews(bundle).filter((v) => v.work.id !== work.id && v.work.collection_id === work.collection_id && similar(v.work.title, work.title)) : []),
     [bundle, work],

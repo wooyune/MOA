@@ -1,5 +1,5 @@
 // 검색·필터·정렬 (클라이언트에서 함. 계획 문서 L-03, 10.6)
-import { isVisible, type Collection, type Person, type Play, type RecordsBundle, type Work } from "./types";
+import { isVisible, playMinutes, type Collection, type Person, type Play, type RecordsBundle, type Work } from "./types";
 import { monthEnd, type DateStr } from "../time";
 
 /** 띄어쓰기·특수문자·대소문자 무시 (DB title_norm과 같은 규칙) */
@@ -59,7 +59,7 @@ function summarize(plays: Play[]) {
     plays,
     latest: plays.findLast((p) => p.date) ?? plays.at(-1),
     auto: plays.some((p) => p.status === "auto"),
-    minutes: plays.reduce((sum, p) => sum + (p.start_min != null && p.end_min != null ? p.end_min - p.start_min : 0), 0),
+    minutes: plays.reduce((sum, p) => sum + playMinutes(p), 0),
   };
 }
 

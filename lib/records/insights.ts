@@ -1,4 +1,4 @@
-import { isVisible, type Person, type Play, type RecordsBundle } from "./types";
+import { isVisible, playMinutes, type Person, type Play, type RecordsBundle } from "./types";
 import { orderPlays, playInPeriod } from "./search";
 import { today } from "../time";
 
@@ -12,7 +12,7 @@ export function matchesPeriod(p: Play, year: string, from = "", to = "") {
 export function eligible(bundle: RecordsBundle, auto = true, now = today()) {
   return orderPlays(bundle.plays.filter((p) => isVisible(p) && (auto || p.status === "confirmed") && (!p.date || p.date <= now)));
 }
-export const minutes = (p: Play) => (p.start_min == null || p.end_min == null ? 0 : p.end_min - p.start_min);
+export const minutes = (p: Play) => playMinutes(p);
 export function summary(plays: Play[]) {
   const timed = plays.filter((p) => minutes(p) > 0);
   const total = timed.reduce((n, p) => n + minutes(p), 0);
