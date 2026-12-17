@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { draft, stage } from "@/lib/records/roomDraft";
+import { useSession } from "@/lib/session";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
@@ -37,6 +39,20 @@ export default function CreateRoom() {
   const maxEnd = monthEnd(addMonths(t, 12));
   const [name, setName] = useState("");
   const [game, setGame] = useState("");
+  const me = useSession().user?.id;
+  const [invites, setInvites] = useState<string[]>([]);
+  useEffect(() => {
+    const token = new URLSearchParams(location.search).get("draft");
+    if (!me || !token) return;
+    const item = draft(me, token);
+    if (!item) return;
+    const timer = setTimeout(() => {
+      setGame(item.game.slice(0,20));
+      setInvites(item.ids);
+      draft(me, token, true);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [me]);
   const [play, setPlay] = useState<number | null>(null);
   const [start, setStart] = useState<DateStr>(t);
   const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
@@ -65,6 +81,7 @@ export default function CreateRoom() {
     setBusy(true);
     try {
       const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end });
+      if (me && invites.length) stage(me, id, invites);
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
     } catch (e) {

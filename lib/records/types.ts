@@ -54,6 +54,7 @@ export type Play = {
   source_event_id: string | null;
   source_room_id: string | null;
   source_gone: boolean;
+  src_category: string | null;
   src_title: string | null;
   /** 정밀도에 맞게: month면 1일, year면 1월 1일, unknown이면 null */
   date: DateStr | null;
