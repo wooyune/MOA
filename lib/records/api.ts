@@ -6,7 +6,7 @@ import { addMonths, addDays, today, type DateStr } from "@/lib/time";
 import type { CollectRange, Collection, CollectionLink, Play, RecordsBundle, SyncResult, Work } from "./types";
 
 const COLLECTION_COLS = "id,name,icon,color,position,link_default,default_collect_from";
-const WORK_COLS = "id,collection_id,title,title_edited,source_series,source_room,dup_hint,created_at,rating,one_liner,cover_path,review,spoiler_memo";
+const WORK_COLS = "id,collection_id,title,title_edited,source_series,source_room,dup_hint,created_at,rating,players,one_liner,cover_path,review,spoiler_memo";
 // 아직 0025가 없는 환경에서도 기존 회차를 읽을 수 있게 한다.
 const PLAY_COLS = "*";
 

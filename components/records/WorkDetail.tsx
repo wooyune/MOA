@@ -74,7 +74,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
           <EmptyState title="기록을 찾지 못했어요" description="지워졌거나 다른 계정의 기록이에요" action={<Button onClick={close}>기록 목록으로</Button>} />
         ) : (
           <div className="flex gap-4 p-4" aria-busy="true">
-            <Skeleton className="aspect-[3/4] w-2/5 rounded-md" />
+            <Skeleton className="aspect-[4/3] w-2/5 rounded-md" />
             <div className="flex flex-1 flex-col gap-2 pt-2">
               <Skeleton className="h-4 w-4/5" />
               <Skeleton className="h-3 w-2/5" />
@@ -116,8 +116,8 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
         />,
       )}
       <div className={`flex flex-col gap-5 px-4 pb-10 ${panel ? "pt-4" : "pt-2 md:mx-auto md:w-full md:max-w-2xl md:pt-6"}`}>
-        <section className="flex gap-4">
-          <div className="w-2/5 shrink-0">
+        <section className="flex flex-col gap-3 md:flex-row md:gap-4">
+          <div className="w-full shrink-0 md:w-2/5">
             <Cover work={work} collection={collection}/>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
@@ -131,6 +131,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
               </p>
             )}
             <p className="text-caption text-sub">
+              {work.players ? `${work.players}인 · ` : ""}
               {visible.length}회{minutes ? ` · 총 ${durationLabel(minutes)}` : ""}
               {auto ? " · 자동 기록" : ""}
             </p>

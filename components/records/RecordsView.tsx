@@ -165,7 +165,7 @@ function Records() {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5" aria-busy="true">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="flex flex-col gap-2 rounded-xl bg-surface p-2">
-              <Skeleton className="aspect-[3/4] w-full rounded-md" />
+              <Skeleton className="aspect-[4/3] w-full rounded-md" />
               <Skeleton className="h-3 w-4/5" />
               <Skeleton className="h-2.5 w-2/5" />
             </div>

@@ -33,13 +33,13 @@ const FG: Record<string, string> = {
 };
 
 /**
- * 기본 표지 (3:4): 컬렉션 연한 색 바탕 + 가운데 꽃(진한 색) + 컬렉션 아이콘. 글자는 넣지 않음(카드 아래에 제목)
+ * 기본 표지 (4:3 가로): 컬렉션 연한 색 바탕 + 가운데 꽃(진한 색) + 컬렉션 아이콘. 글자는 넣지 않음(카드 아래에 제목)
  */
 export default function DefaultCover({ color, icon, className = "" }: { color: string | null | undefined; icon?: string | null; className?: string }) {
   const name = collectionIcon(icon);
   return (
-    <div aria-hidden className={`relative flex aspect-[3/4] w-full items-center justify-center overflow-hidden rounded-md ${color ? BG[color] : "bg-fill"} ${className}`}>
-      <svg viewBox="0 0 24 24" className={`w-[58%] ${color ? FG[color] : "fill-gray-strong"}`}>
+    <div aria-hidden className={`relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-md ${color ? BG[color] : "bg-fill"} ${className}`}>
+      <svg viewBox="0 0 24 24" className={`h-[62%] ${color ? FG[color] : "fill-gray-strong"}`}>
         <path d={SCALLOP_PATH} />
         {!name && <circle cx="12" cy="12" r="3.4" className="fill-cream" />}
       </svg>

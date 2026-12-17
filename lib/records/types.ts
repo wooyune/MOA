@@ -20,6 +20,8 @@ export type Role = keyof typeof roles;
 export type Person = { id: string; name: string; role: Role | null };
 export type Work = {
   rating: number | null;
+  /** 몇 인 작품인지 ("4인"). 없으면 null */
+  players: number | null;
   one_liner: string | null;
   review: string | null;
   spoiler_memo: string | null;

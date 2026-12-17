@@ -1,13 +1,13 @@
 "use client";
 
-// 표지: 비공개 버킷 covers, 경로 {uid}/{work}-{시각}.jpg. 3:4로 잘라 600px JPEG(300KB 아래)로 줄여 올림.
+// 표지: 비공개 버킷 covers, 경로 {uid}/{work}-{시각}.jpg. 4:3으로 잘라 800×600 JPEG(300KB 아래)로 줄여 올림.
 // 화면은 서명 주소(1시간)를 한 번에 받아 모듈 캐시에 둠
 import { useEffect, useSyncExternalStore } from "react";
 import { sb } from "@/lib/supabase/client";
 
 const BUCKET = "covers";
-const W = 600;
-const H = 800;
+const W = 800;
+const H = 600;
 const MAX = 300 * 1024;
 
 async function shrink(file: File): Promise<Blob> {

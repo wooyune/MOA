@@ -146,8 +146,8 @@ export async function deleteWork(workId: string) {
 export type ManualPlay = { date: DateStr | null; date_precision: DatePrecision; start_min: number | null; end_min: number | null };
 
 /** 직접 등록: 새 작품 + 회차 하나 (캘린더에는 일정을 만들지 않음) */
-export async function addManualWork(title: string, collectionId: string, play: ManualPlay, rating: number | null = null): Promise<string> {
-  const { data, error } = await sb().from("record_works").insert({ rating, title: title.trim(), collection_id: collectionId, title_edited: true }).select("id").single();
+export async function addManualWork(title: string, collectionId: string, play: ManualPlay, rating: number | null = null, players: number | null = null): Promise<string> {
+  const { data, error } = await sb().from("record_works").insert({ rating, players, title: title.trim(), collection_id: collectionId, title_edited: true }).select("id").single();
   if (error || !data) throw saveError();
   try {
     await addManualPlay(data.id as string, play, false);

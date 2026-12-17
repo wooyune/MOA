@@ -9,6 +9,7 @@ import { confirmWork, loadRecords, updateWork, useRecords } from "@/lib/records/
 import { rpc } from "@/lib/supabase/client";
 import { playDateLabel } from "@/lib/records/search";
 import DefaultCover from "./DefaultCover";
+import PlayersPicker from "./PlayersPicker";
 import { removeCovers, uploadCover, useCoverUrl } from "@/lib/records/cover";
 import { useSession } from "@/lib/session";
 export const field = "mt-1 block min-h-11 w-full rounded-lg bg-fill p-3 text-body text-ink";
@@ -20,7 +21,7 @@ export function Cover({ work, collection, preview }: { work: Pick<Work, "cover_p
       <div
         role="img"
         aria-label="작품 표지"
-        className="aspect-[3/4] w-full rounded-md bg-fill bg-cover bg-center"
+        className="aspect-[4/3] w-full rounded-md bg-fill bg-cover bg-center"
         style={{ backgroundImage: 'url("' + src + '")' }}
       />
     );
@@ -62,11 +63,12 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
   async function save() {
     wait(true);
     try {
-      const { rating, one_liner, spoiler_memo, review } = form;
+      const { rating, players, one_liner, spoiler_memo, review } = form;
       let cover_path = form.cover_path;
       if (picked && profile) cover_path = await uploadCover(profile.id, work.id, picked.file);
       await updateWork(work.id, {
         rating,
+        players,
         cover_path,
         one_liner: one_liner?.trim() || null,
         review: review?.trim() || null,
@@ -135,9 +137,10 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
                 기본 표지
               </button>
             )}
-            <p className="mt-2 text-caption text-sub">나만 보는 3:4 표지로 줄여 올려요.</p>
+            <p className="mt-2 text-caption text-sub">나만 보는 4:3 가로 표지로 줄여 올려요.</p>
           </div>
         </div>
+        <PlayersPicker value={form.players} onChange={(players) => set({ ...form, players })} />
         <label>
           별점
           <select className={field} value={form.rating ?? 0} onChange={(e) => set({ ...form, rating: Number(e.target.value) || null })}>

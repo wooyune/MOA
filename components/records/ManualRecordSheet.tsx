@@ -1,5 +1,6 @@
 "use client";
 
+import PlayersPicker from "./PlayersPicker";
 import { useState } from "react";
 import Button from "@/components/common/Button";
 import Chip from "@/components/common/Chip";
@@ -35,6 +36,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
   const [dup, setDup] = useState<WorkView | null>(null);
 
   const [rating, rate] = useState<number | null>(null);
+  const [players, setPlayers] = useState<number | null>(null);
   const [notes, edit] = useState<Notes>({
     role: null, people: [], character: null, seq_override: null, campaign: null, memo: null, review: null,
   });
@@ -78,7 +80,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
       const same = buildViews(bundle).find((v) => v.work.collection_id === coll && similar(v.work.title, t));
       if (same) return setDup(same);
     }
-    return run(async () => addManualWork(t, await ensureCollection(), play(), rating), "기록을 추가했어요");
+    return run(async () => addManualWork(t, await ensureCollection(), play(), rating, players), "기록을 추가했어요");
   };
 
   return (
@@ -155,6 +157,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
           <details>
             <summary className="cursor-pointer py-2 text-sm font-bold text-navy">역할 · 함께한 사람 · 감상 (선택)</summary>
             <SessionNotes value={notes} set={edit}/>
+            {!work && <div className="mt-3 text-sm"><PlayersPicker value={players} onChange={setPlayers} /></div>}
             {!work && <label className="mt-3 block text-sm">새 작품 별점
               <select aria-label="새 작품 별점" className={field} value={rating??0} onChange={e=>rate(Number(e.target.value)||null)}>
                 <option value={0}>평가 안 함</option>

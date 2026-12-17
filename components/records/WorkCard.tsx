@@ -5,6 +5,7 @@ import { playDateLabel, workPeople, type WorkView } from "@/lib/records/search";
 import { roles, type Person } from "@/lib/records/types";
 import { monthLabel, durationLabel } from "@/lib/time";
 import {Cover} from "./Journal";
+import { playersLabel } from "./PlayersPicker";
 import { useFriends } from "./People";
 
 /** 함께한 사람 얼굴 최대 2개 + "+N". 친구는 프로필 사진, 지인은 이름 첫 글자 */
@@ -41,9 +42,10 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
             {v.plays.length > 1 ? ` · ${v.plays.length}회차` : ""}
           </span>
         </p>
-        {(v.work.rating || people.length) ? (
+        {(v.work.rating || v.work.players || people.length) ? (
           <div className="flex min-h-5 items-center gap-1.5">
             <Faces people={people} />
+            {v.work.players ? <span className="rounded-xs bg-fill px-1.5 text-caption text-gray-text">{playersLabel(v.work.players)}</span> : null}
             {v.work.rating ? <span className="text-caption text-navy">★ {v.work.rating}</span> : null}
           </div>
         ) : null}
@@ -78,7 +80,7 @@ export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: str
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-semibold">{v.work.title}</span>
                     <span className="block truncate text-caption text-sub">
-                      {[v.latest ? playDateLabel(v.latest) : null, v.latest?.role ? roles[v.latest.role] : null, v.latest?.people?.length ? `${v.latest.people.length + 1}명 참여` : null, v.work.rating ? "★ " + v.work.rating : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
+                      {[v.latest ? playDateLabel(v.latest) : null, playersLabel(v.work.players), v.latest?.role ? roles[v.latest.role] : null, v.latest?.people?.length ? `${v.latest.people.length + 1}명 참여` : null, v.work.rating ? "★ " + v.work.rating : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
