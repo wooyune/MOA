@@ -4,7 +4,7 @@ import { sb } from "@/lib/supabase/client";
 import type { EventRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
-const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day";
+const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day,series_id";
 
 async function uid() {
   const { data } = await sb().auth.getUser();
@@ -51,6 +51,8 @@ export type EventDraft = {
   memo?: string | null;
   all_day?: boolean;
   blocks_day?: boolean;
+  /** 반복 일정을 쪼갤 때 원래 묶음 id를 이어 줌 (없으면 DB가 자기 id로) */
+  series_id?: string | null;
 };
 
 export async function createEvent(d: EventDraft) {
@@ -76,12 +78,12 @@ export async function updateEvent(ev: EventRow, occurrence: DateStr, d: EventDra
       .update({ exceptions: [...(ev.exceptions ?? []), occurrence] })
       .eq("id", ev.id);
     if (error) throw error;
-    await createEvent({ ...d, repeat_days: null, repeat_until: null, scope_room_id: ev.scope_room_id ?? null });
+    await createEvent({ ...d, repeat_days: null, repeat_until: null, scope_room_id: ev.scope_room_id ?? null, series_id: ev.series_id ?? ev.id });
     return;
   }
   const { error } = await sb().from("events").update({ repeat_until: addDays(occurrence, -1) }).eq("id", ev.id);
   if (error) throw error;
-  await createEvent({ ...d, scope_room_id: ev.scope_room_id ?? null });
+  await createEvent({ ...d, scope_room_id: ev.scope_room_id ?? null, series_id: ev.series_id ?? ev.id });
 }
 
 export async function deleteEvent(ev: EventRow, occurrence: DateStr, scope: "all" | "this" | "after") {

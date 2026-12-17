@@ -17,6 +17,11 @@ export type Settings = {
   push_asked: boolean;
   /** 카테고리 없는 일정의 이름. null이면 "기본" */
   default_category_name: string | null;
+  /** 나의 기록: 켜면 하단 탭에 "기록" */
+  records_enabled: boolean;
+  records_paused_at: string | null;
+  records_gaps: { from: string; to: string }[];
+  records_synced_at: string | null;
 };
 
 type SessionValue = {

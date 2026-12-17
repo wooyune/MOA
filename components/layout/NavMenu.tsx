@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "@/components/common/Icon";
-import { NAV_ITEMS, isActive } from "@/lib/nav";
+import { navItems, isActive } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 
 // PC 헤더 메뉴 (768px 이상). 프로필 옆. 켜진 메뉴는 남색 알약 + 라임 아이콘
 export default function NavMenu({ className = "" }: { className?: string }) {
   const pathname = usePathname();
-  const { friendRequests } = useSession();
+  const { friendRequests, settings } = useSession();
+  const items = navItems(!!settings?.records_enabled);
   return (
     <nav aria-label="주 메뉴" className={`gap-1 ${className}`}>
-      {NAV_ITEMS.map((item) => {
+      {items.map((item) => {
         const on = isActive(pathname, item.href);
         return (
           <Link

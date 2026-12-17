@@ -1,5 +1,6 @@
 "use client";
 import { clearCategories } from "@/lib/categories";
+import { clearRecords } from "@/lib/records/store";
 
 import { sb } from "@/lib/supabase/client";
 
@@ -66,6 +67,7 @@ export async function resetPassword(nickname: string, phone: string, question: s
 
 export async function signOut() {
   clearCategories();
+  clearRecords();
   await sb().auth.signOut();
 }
 

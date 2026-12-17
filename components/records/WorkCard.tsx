@@ -1,0 +1,68 @@
+import { FlowerDot } from "@/components/calendar/CategorySheet";
+import { playDateLabel, type WorkView } from "@/lib/records/search";
+import { monthLabel, durationLabel } from "@/lib/time";
+import DefaultCover from "./DefaultCover";
+
+/** L-02 카드: 표지 · 작품명(2줄) · 최근 날짜 · 회차 · 컬렉션 꽃 점. "자동"은 확인 안 한 자동 기록 */
+export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-2 text-left shadow-[0_0_0_1px_var(--color-line)]">
+      <div className="relative">
+        <DefaultCover color={v.collection?.color} icon={v.collection?.icon} />
+        {v.auto && <span className="absolute right-1.5 top-1.5 rounded-xs bg-surface/90 px-1.5 py-0.5 text-caption text-sub">자동</span>}
+      </div>
+      <div className="flex min-w-0 flex-col gap-0.5 px-0.5 pb-0.5">
+        <p className="line-clamp-2 break-all text-body font-semibold leading-snug">{v.work.title}</p>
+        <p className="flex items-center gap-1 text-caption text-sub">
+          <FlowerDot color={v.collection?.color ?? null} size={12} />
+          <span className="truncate">
+            {v.latest ? playDateLabel(v.latest, true) : ""}
+            {v.plays.length > 1 ? ` · ${v.plays.length}회차` : ""}
+          </span>
+        </p>
+        {via && <p className="truncate text-caption text-sub">원본 제목: {via}</p>}
+        {v.work.dup_hint && <p className="text-caption font-bold text-navy">같은 작품일까요?</p>}
+      </div>
+    </button>
+  );
+}
+
+/** L-02 목록 보기: 연월 묶음 아래 줄마다 작품명 · 날짜 · 회차 · 누적 시간 */
+export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: string }[]; onOpen: (id: string) => void }) {
+  const groups: { key: string; label: string; items: typeof items }[] = [];
+  for (const it of items) {
+    const p = it.view.latest;
+    const key = p?.date && p.date_precision !== "year" ? p.date.slice(0, 7) : p?.date ? p.date.slice(0, 4) : "";
+    const label = !p?.date ? "날짜 모름" : p.date_precision === "year" ? `${p.date.slice(0, 4)}년` : monthLabel(p.date);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(it);
+    else groups.push({ key, label, items: [it] });
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      {groups.map((g) => (
+        <section key={g.key + g.label} aria-label={g.label}>
+          <h3 className="pb-1.5 text-caption font-bold text-sub">{g.label}</h3>
+          <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+            {g.items.map(({ view: v, via }) => (
+              <li key={v.work.id} className="border-b border-line last:border-0">
+                <button type="button" onClick={() => onOpen(v.work.id)} className="flex min-h-[56px] w-full items-center gap-3 px-3.5 py-2 text-left">
+                  <FlowerDot color={v.collection?.color ?? null} size={18} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-body font-semibold">{v.work.title}</span>
+                    <span className="block truncate text-caption text-sub">
+                      {[v.latest ? playDateLabel(v.latest) : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </span>
+                  {v.auto && <span className="text-caption text-sub">자동</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
