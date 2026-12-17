@@ -115,6 +115,10 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 **테스트**
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
+- 전체 회귀(2026-12-17): SQL 점검 6개(0001~0027 새 DB), `insights`·`search` 테스트, tsc·lint·build 통과. 임시 계정 2개로 일정 추가·고치기, 친구 요청·수락, 모임 만들기 → 링크 참여 → 등록 → 후보 → 확정 → 알림 → 변경 요청 → 다시 협의, 할 일 추가·체크, 내 정보, 기록 켜기, PC(1280) 7개 화면을 확인하고 계정·방을 지움.
+- 클라이언트에서 내 id는 `myId()`(`lib/supabase/client.ts`, 저장된 세션에서 읽음)로 얻음. `auth.getUser()`는 요청마다 인증 서버를 불러(약 1초) 저장 뒤 목록이 늦게 바뀌었음(일정 저장 → 보이기 3.9초 → 1.3초). 로그인 확인은 앱을 열 때 `session.tsx` refresh가 getUser로 한 번 함.
+- 로그인 직후 SessionGate가 아직 로그인 전으로 보고 `/login?next=/`로 한 번 되돌리던 것을 고침(LoginView가 `session.refresh()`를 기다린 뒤 이동).
+- Supabase 보안 점검에 남은 것: `create_room`·`register_room`을 anon이 부를 수 있음(함수 안에서 로그인·멤버 확인으로 막힘, 권한만 좁히면 됨). 유출 비밀번호 검사(대시보드 Auth 설정)는 꺼져 있음. `pg_net` public 스키마, 정책 없는 표 6개(정의자 함수로만 씀)는 의도한 것.
 
 ## 6. 반응형 규칙
 

@@ -54,8 +54,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [friendRequests, setFriendRequests] = useState(0);
 
   const refreshCounts = useCallback(async () => {
-    const { data } = await sb().auth.getUser();
-    const uid = data.user?.id;
+    // 로그인 확인은 refresh가 getUser로 했으니 여기서는 저장된 세션의 id만 씀(인증 서버 왕복 없이)
+    const { data } = await sb().auth.getSession();
+    const uid = data.session?.user.id;
     if (!uid) return;
     const [n, f] = await Promise.all([
       sb().from("notifications").select("id", { count: "exact", head: true }).eq("user_id", uid).is("read_at", null),
