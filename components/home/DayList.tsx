@@ -57,9 +57,7 @@ export default function DayList({
         </ul>
       )}
       {sorted.length === 0 && untimed.length === 0 && !off ? (
-        <button type="button" onClick={onAdd} className="flex min-h-14 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border text-sm font-semibold text-sub">
-          <Icon name="plus" size={16} />이 날 일정 추가
-        </button>
+        <p className="flex min-h-14 items-center justify-center rounded-xl border border-dashed border-border text-sm font-semibold text-sub">이 날은 일정이 없어요</p>
       ) : sorted.length === 0 ? null : (
         <ul className="flex flex-col gap-2">
           {sorted.map((s) => {

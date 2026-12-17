@@ -22,7 +22,7 @@ import { myAvailMap, saveMyAvail } from "./useRoomData";
 
 /**
  * 모임방 자세히 보기 (R-03): 되는 날·시간만 보고 고쳐요.
- * 달력 = 되는 날(남색 줄) / 안 되는 날(회색), [여러 날 고르기]로 한 번에. 그날 칸 = 시작 가능(남색) + 내 일정(회색).
+ * 달력 = 되는 날(남색 줄) / 안 되는 날(회색), [되는 시간 고치기]로 여러 날 한 번에. 그날 칸 = 시작 가능(남색) + 내 일정(회색).
  * 고치는 곳은 "되는 시간 정하기" 시트 하나(시간 · 이 날 안 돼요 · 루틴대로). 이 방에만 적용돼요.
  */
 export default function RoomInput({ data, me, reload, onDone }: PaneProps & { onDone: () => void }) {
@@ -38,7 +38,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   /** 되는 시간 정하기 시트를 연 날들 */
   const [timeFor, setTimeFor] = useState<DateStr[] | null>(null);
-  /** 여러 날 고르기 */
+  /** 되는 시간 고치기(날짜 고르는 중) */
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<DateStr[]>([]);
 
@@ -139,10 +139,10 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
       후보로 돌아가기
     </Button>
   );
-  /** 여러 날 고르기 중 아래 줄 */
+  /** 날짜 고르는 중 아래 줄 */
   const multiBar = (
     <div className="flex w-full flex-col gap-2 md:max-w-[480px]">
-      <p className="text-center text-caption font-semibold text-sub">{picked.length ? `${picked.length}일 골랐어요` : "바꿀 날을 눌러 골라요"}</p>
+      <p className="text-center text-caption font-semibold text-sub">{picked.length ? `${picked.length}일 골랐어요 · 다른 날도 누르면 함께 고쳐요` : "고칠 날을 눌러 골라요"}</p>
       <div className="flex gap-2">
         <Button variant="ghost" onClick={() => (setMulti(false), setPicked([]))}>
           취소
@@ -176,12 +176,14 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
           type="button"
           aria-pressed={multi}
           onClick={() => {
+            // 보고 있던 날을 골라 둔 채로 시작. 다른 날을 더 누르면 함께 고쳐요
+            setPicked(multi ? [] : inRange(selected) ? [selected] : []);
             setMulti((v) => !v);
-            setPicked([]);
           }}
-          className={`ml-1 flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${multi ? "bg-navy text-white" : "bg-fill text-ink"}`}
+          className={`ml-1 flex h-9 items-center gap-1 rounded-full px-3 text-[13px] font-bold ${multi ? "bg-navy text-white" : "bg-sky-light text-ink"}`}
         >
-          {multi && <Icon name="check" size={14} />}여러 날 고르기
+          <Icon name={multi ? "check" : "pen"} size={14} />
+          되는 시간 고치기
         </button>
       }
       look={(d) => {
@@ -224,10 +226,6 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
               : "이 날은 안 돼요"}
         </p>
       </div>
-      <Button size="sm" variant="soft" onClick={() => setTimeFor([selected])}>
-        <Icon name="pen" size={14} />
-        되는 시간
-      </Button>
     </div>
   );
 
