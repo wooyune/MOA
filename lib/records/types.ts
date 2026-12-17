@@ -15,7 +15,15 @@ export type Collection = {
 
 export type CollectionLink = { category_id: string; collection_id: string; collect_from: DateStr | null };
 
+export const roles = { player: "플레이어", gm: "GM", sub_gm: "보조 GM", watch: "관전", etc: "기타" } as const;
+export type Role = keyof typeof roles;
+export type Person = { id: string; name: string; role: Role | null };
 export type Work = {
+  rating: number | null;
+  one_liner: string | null;
+  review: string | null;
+  spoiler_memo: string | null;
+  cover_path: string | null;
   id: string;
   collection_id: string;
   title: string;
@@ -33,6 +41,12 @@ export type PlayStatus = "auto" | "confirmed" | "not_played" | "excluded";
 export type DatePrecision = "day" | "month" | "year" | "unknown";
 
 export type Play = {
+  role: Role | null;
+  character: string | null;
+  campaign?: string | null;
+  people?: Person[];
+  memo: string | null;
+  review: string | null;
   id: string;
   work_id: string;
   source_type: "event" | "meeting" | "manual" | "shared";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import ExistingWork from "@/components/records/ExistingWork";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
@@ -172,6 +173,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
           </div>
 
           <div>
+            {target.mode==="new" && !scopeRoom && <ExistingWork title={title} category={categoryId}/>}
             <TextField
               label="제목"
               value={title}

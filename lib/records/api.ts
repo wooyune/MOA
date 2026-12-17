@@ -6,9 +6,9 @@ import { addMonths, addDays, today, type DateStr } from "@/lib/time";
 import type { CollectRange, Collection, CollectionLink, Play, RecordsBundle, SyncResult, Work } from "./types";
 
 const COLLECTION_COLS = "id,name,icon,color,position,link_default,default_collect_from";
-const WORK_COLS = "id,collection_id,title,title_edited,source_series,source_room,dup_hint,created_at";
-const PLAY_COLS =
-  "id,work_id,source_type,source_key,source_event_id,source_room_id,source_gone,src_title,date,date_precision,start_min,end_min,time_edited,status,seq_override,created_at";
+const WORK_COLS = "id,collection_id,title,title_edited,source_series,source_room,dup_hint,created_at,rating,one_liner,cover_path,review,spoiler_memo";
+// 아직 0025가 없는 환경에서도 기존 회차를 읽을 수 있게 한다.
+const PLAY_COLS = "*";
 
 /** 컬렉션·연결·작품·회차를 한 번에 (한 사람 수백~수천 줄이라 통째로 받아 화면에서 계산) */
 export async function fetchBundle(): Promise<RecordsBundle> {
@@ -75,7 +75,7 @@ export async function pruneAutoRecords(catKeys: string[], defaultKey: string): P
   const untouched = () =>
     sb()
       .from("record_plays")
-      .select("id, work_id")
+      .select("*")
       .in("source_type", ["event", "meeting"])
       .eq("status", "auto")
       .eq("time_edited", false)
@@ -93,7 +93,7 @@ export async function pruneAutoRecords(catKeys: string[], defaultKey: string): P
   for (const r of res) {
     if (!r) continue;
     if (r.error) throw r.error;
-    found.push(...((r.data ?? []) as { id: string; work_id: string }[]));
+    found.push(...(r.data ?? []).filter(p=>!p.campaign && !p.people?.length));
   }
   if (!found.length) return 0;
   const workIds = [...new Set(found.map((p) => p.work_id))];

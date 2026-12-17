@@ -1,14 +1,14 @@
 import { FlowerDot } from "@/components/calendar/CategorySheet";
 import { playDateLabel, type WorkView } from "@/lib/records/search";
 import { monthLabel, durationLabel } from "@/lib/time";
-import DefaultCover from "./DefaultCover";
+import {Cover} from "./Journal";
 
 /** L-02 카드: 표지 · 작품명(2줄) · 최근 날짜 · 회차 · 컬렉션 꽃 점. "자동"은 확인 안 한 자동 기록 */
 export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-2 text-left shadow-[0_0_0_1px_var(--color-line)]">
       <div className="relative">
-        <DefaultCover color={v.collection?.color} icon={v.collection?.icon} />
+        <Cover work={v.work} collection={v.collection}/>
         {v.auto && <span className="absolute right-1.5 top-1.5 rounded-xs bg-surface/90 px-1.5 py-0.5 text-caption text-sub">자동</span>}
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 px-0.5 pb-0.5">
@@ -20,6 +20,7 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
             {v.plays.length > 1 ? ` · ${v.plays.length}회차` : ""}
           </span>
         </p>
+        {(v.work.rating||v.latest?.people?.length)?<p className="truncate text-caption text-navy">{[v.work.rating?"★ "+v.work.rating:null,v.latest?.people?.length?v.latest.people[0].name.split("#")[0]+(v.latest.people.length>1?" 외 "+(v.latest.people.length-1)+"명":""):null].filter(Boolean).join(" · ")}</p>:null}
         {via && <p className="truncate text-caption text-sub">원본 제목: {via}</p>}
         {v.work.dup_hint && <p className="text-caption font-bold text-navy">같은 작품일까요?</p>}
       </div>
@@ -51,7 +52,7 @@ export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: str
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-semibold">{v.work.title}</span>
                     <span className="block truncate text-caption text-sub">
-                      {[v.latest ? playDateLabel(v.latest) : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
+                      {[v.work.rating?"★ "+v.work.rating:null,v.latest ? playDateLabel(v.latest) : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
