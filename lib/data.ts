@@ -1,6 +1,6 @@
 "use client";
 
-import { sb } from "@/lib/supabase/client";
+import { rpc, sb } from "@/lib/supabase/client";
 import type { EventRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
@@ -67,6 +67,18 @@ export async function createEvent(d: EventDraft) {
  * - 이후 전부: 원래 일정을 전날까지로 끊고, 그날부터 새 일정
  */
 export async function updateEvent(ev: EventRow, occurrence: DateStr, d: EventDraft, scope: "all" | "this" | "after") {
+  await writeEvent(ev, occurrence, d, scope);
+  // 나의 기록: 한 번짜리 일정(또는 반복의 "이 날만")의 날짜를 옮기면 그 회차 기록도 같은 줄 그대로 옮김.
+  // 기록을 안 쓰거나 기록이 없으면 DB가 아무것도 안 함. 실패해도 일정 저장은 끝난 것이라 넘어감
+  const single = !ev.repeat_days?.length && scope === "all";
+  if ((single || scope === "this") && d.date && d.date !== occurrence) {
+    await rpc("records_move_occurrence", { p_series: ev.series_id ?? ev.id, p_from: occurrence, p_to: d.date })
+      .then(() => import("@/lib/records/store").then((m) => m.recordsChanged()))
+      .catch(() => {});
+  }
+}
+
+async function writeEvent(ev: EventRow, occurrence: DateStr, d: EventDraft, scope: "all" | "this" | "after") {
   if (scope === "all" || (scope === "after" && occurrence === ev.date)) {
     const { error } = await sb().from("events").update(d).eq("id", ev.id);
     if (error) throw error;

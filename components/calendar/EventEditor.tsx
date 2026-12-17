@@ -10,6 +10,9 @@ import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
+import { playsFromEvent } from "@/lib/records/api";
+import { resolveSource } from "@/lib/records/store";
+import { useSession } from "@/lib/session";
 import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
 import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 import MiniCalendar from "./MiniCalendar";
@@ -59,6 +62,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | "leave" | null>(null);
+  const { settings } = useSession();
   const repeating = !!ev && isRepeating(ev);
 
   const draft = (): EventDraft => ({
@@ -104,10 +108,26 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
       else await updateEvent(target.event, target.occurrence, draft(), scope);
     }, "일정을 저장했어요");
 
-  const remove = (scope: "all" | "this" | "after") =>
+  // 나의 기록을 켰으면: 지우는 일정에서 나온 기록이 있을 때 남길지·같이 지울지 먼저 물음
+  const [recordAsk, setRecordAsk] = useState<{ scope: "all" | "this" | "after"; ids: string[] } | null>(null);
+  const remove = async (scope: "all" | "this" | "after") => {
+    if (target.mode !== "edit") return;
+    if (settings?.records_enabled) {
+      const ids = await playsFromEvent(target.event, target.occurrence, scope).catch(() => []);
+      if (ids.length) {
+        setAsk(null);
+        setRecordAsk({ scope, ids });
+        return;
+      }
+    }
+    return removeWith(scope, null);
+  };
+  const removeWith = (scope: "all" | "this" | "after", records: { ids: string[]; keep: boolean } | null) =>
     run(async () => {
-      if (target.mode === "edit") await deleteEvent(target.event, target.occurrence, scope);
-    }, "일정을 삭제했어요");
+      if (target.mode !== "edit") return;
+      if (records) await resolveSource(records.ids, records.keep);
+      await deleteEvent(target.event, target.occurrence, scope);
+    }, records?.keep ? "일정을 삭제하고 기록은 남겼어요" : "일정을 삭제했어요");
 
   const onSave = () => {
     if (!title.trim()) {
@@ -370,6 +390,16 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         }
         actions={[{ label: "삭제", danger: true, onClick: () => remove("all") }]}
         onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={!!recordAsk}
+        title="이 일정의 기록도 지울까요?"
+        description={`나의 기록에 이 일정으로 남은 회차가 ${recordAsk?.ids.length ?? 0}개 있어요. 남기면 일정과 연결을 끊고 직접 넣은 기록으로 둬요.`}
+        actions={[
+          { label: "기록은 남기기", soft: true, onClick: () => recordAsk && removeWith(recordAsk.scope, { ids: recordAsk.ids, keep: true }) },
+          { label: "기록도 지우기", danger: true, onClick: () => recordAsk && removeWith(recordAsk.scope, { ids: recordAsk.ids, keep: false }) },
+        ]}
+        onClose={() => setRecordAsk(null)}
       />
     </>
   );
