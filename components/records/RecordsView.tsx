@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Button from "@/components/common/Button";
 import Chip from "@/components/common/Chip";
 import EmptyState from "@/components/common/EmptyState";
@@ -186,7 +186,7 @@ function Records() {
     <div className="mx-auto flex w-full max-w-6xl flex-1 gap-6 px-4 pb-8 md:px-6">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {header}
-        {searching && (
+        {searching && pc && (
           <div className="flex items-center gap-2">
             <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[inset_0_0_0_1.5px_var(--color-border)] focus-within:shadow-[inset_0_0_0_2px_var(--color-navy)]">
               <Icon name="search" size={18} className="text-sub" />
@@ -267,6 +267,20 @@ function Records() {
         {body}
       </div>
 
+      {searching && !pc && (
+        <MobileSearch
+          q={q}
+          onQ={setQ}
+          hits={q.trim() ? searchViews(views, q, EMPTY_FILTER, prefs.sort) : []}
+          // 검색 칸(history 한 칸) 자리를 작품 화면으로 바꿔서, 뒤로 가기가 목록으로 돌아오게
+          onOpen={(id) => router.replace(`/records/w/${id}`)}
+          onClose={() => {
+            setSearching(false);
+            setQ("");
+          }}
+        />
+      )}
+
       {pc && selected && (
         <aside className="sticky top-[72px] my-5 flex max-h-[calc(100dvh-96px)] w-[440px] shrink-0 flex-col overflow-y-auto rounded-card bg-surface shadow-[0_0_0_1px_var(--color-line)]">
           <WorkDetail id={selected} panel onClose={() => setSelected(null)} />
@@ -315,6 +329,80 @@ function Records() {
         ]}
         onClose={() => setAskDelete(false)}
       />
+    </div>
+  );
+}
+
+/**
+ * L-03 모바일 검색: 전체 화면(하단 탭 숨김), 입력칸 자동 포커스. history 한 칸을 쌓아 뒤로 가기로 닫힘.
+ * 결과는 목록 줄로 보여 주고, 원본 일정 제목으로 찾았으면 그 제목을 함께 보여 줌. 필터는 적용하지 않음.
+ */
+function MobileSearch({
+  q,
+  onQ,
+  hits,
+  onOpen,
+  onClose,
+}: {
+  q: string;
+  onQ: (v: string) => void;
+  hits: ReturnType<typeof searchViews>;
+  onOpen: (id: string) => void;
+  onClose: () => void;
+}) {
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    // 한 칸만 쌓음(개발 모드에서 effect가 두 번 돌아도). 닫기는 늘 뒤로 가기 → popstate로
+    if (!(history.state as { moaPanel?: boolean } | null)?.moaPanel) history.pushState({ moaPanel: true }, "");
+    const onPop = () => closeRef.current();
+    window.addEventListener("popstate", onPop);
+    document.body.dataset.sheet = "full";
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      delete document.body.dataset.sheet;
+    };
+  }, []);
+  const close = () => ((history.state as { moaPanel?: boolean } | null)?.moaPanel ? history.back() : onClose());
+  return (
+    <div role="dialog" aria-modal="true" aria-label="기록 검색" className="fixed inset-0 z-[45] flex flex-col bg-cream pt-[env(safe-area-inset-top)] md:hidden">
+      <div className="flex items-center gap-1 px-2 py-2">
+        <button type="button" aria-label="검색 닫기" onClick={close} className="flex size-11 shrink-0 items-center justify-center text-ink">
+          <Icon name="back" size={24} />
+        </button>
+        <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[inset_0_0_0_1.5px_var(--color-border)] focus-within:shadow-[inset_0_0_0_2px_var(--color-navy)]">
+          <Icon name="search" size={18} className="text-sub" />
+          <input
+            autoFocus
+            type="search"
+            enterKeyHint="search"
+            aria-label="기록 검색"
+            placeholder="작품, 원본 일정 제목, 컬렉션"
+            value={q}
+            onChange={(e) => onQ(e.target.value)}
+            className="h-full min-w-0 flex-1 bg-transparent text-body outline-none placeholder:text-faint [&::-webkit-search-cancel-button]:hidden"
+          />
+          {q && (
+            <button type="button" aria-label="검색어 지우기" onClick={() => onQ("")} className="flex size-8 items-center justify-center text-sub">
+              <Icon name="close" size={16} />
+            </button>
+          )}
+        </label>
+      </div>
+      <div className="flex-1 overflow-y-auto px-4 pb-[calc(16px+env(safe-area-inset-bottom))] pt-2">
+        {!q.trim() ? (
+          <p className="pt-10 text-center text-body text-sub">작품 이름, 원본 일정 제목, 컬렉션 이름으로 찾아요</p>
+        ) : hits.length ? (
+          <>
+            <p className="pb-2 text-caption text-sub">{hits.length}개 찾았어요</p>
+            <WorkRows items={hits} onOpen={onOpen} />
+          </>
+        ) : (
+          <p className="pt-10 text-center text-body text-sub">&lsquo;{q.trim()}&rsquo;에 맞는 기록이 없어요</p>
+        )}
+      </div>
     </div>
   );
 }

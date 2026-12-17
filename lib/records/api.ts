@@ -62,3 +62,81 @@ export async function fetchLinks() {
   if (l.error) throw l.error;
   return { links: (l.data ?? []) as CollectionLink[], defaultCollection: (d.data as { id: string; name: string } | null) ?? null };
 }
+
+/**
+ * 연결을 끊을 때 고르면: 끊은 카테고리에서 모인 자동 기록 중 손대지 않은 것(상태 "자동", 시간·메모·후기 없음,
+ * 작품에도 별점·후기·이름 고침 없음)만 지우고, 그래서 빈 자동 작품도 지웁니다. 지운 수를 돌려줌.
+ * 연결이 끊긴 뒤라 다시 모이지 않고, 다시 연결하면 그때 새로 모입니다.
+ */
+export async function pruneAutoRecords(catKeys: string[], defaultKey: string): Promise<number> {
+  const cats = catKeys.filter((k) => k !== defaultKey);
+  const withDefault = catKeys.includes(defaultKey);
+  if (!cats.length && !withDefault) return 0;
+  const untouched = () =>
+    sb()
+      .from("record_plays")
+      .select("id, work_id")
+      .in("source_type", ["event", "meeting"])
+      .eq("status", "auto")
+      .eq("time_edited", false)
+      .is("role", null)
+      .is("character", null)
+      .is("memo", null)
+      .is("review", null)
+      .is("seq_override", null)
+      .is("run_id", null);
+  const res = await Promise.all([
+    cats.length ? untouched().in("src_category", cats) : null,
+    withDefault ? untouched().is("src_category", null).eq("source_type", "event") : null,
+  ]);
+  const found: { id: string; work_id: string }[] = [];
+  for (const r of res) {
+    if (!r) continue;
+    if (r.error) throw r.error;
+    found.push(...((r.data ?? []) as { id: string; work_id: string }[]));
+  }
+  if (!found.length) return 0;
+  const workIds = [...new Set(found.map((p) => p.work_id))];
+  const { data: works, error: e1 } = await sb()
+    .from("record_works")
+    .select("id")
+    .in("id", workIds)
+    .eq("title_edited", false)
+    .is("rating", null)
+    .is("one_liner", null)
+    .is("review", null)
+    .is("spoiler_memo", null)
+    .is("cover_path", null);
+  if (e1) throw e1;
+  const clean = new Set((works ?? []).map((w) => w.id as string));
+  const ids = found.filter((p) => clean.has(p.work_id)).map((p) => p.id);
+  if (!ids.length) return 0;
+  const { error: e2 } = await sb().from("record_plays").delete().in("id", ids);
+  if (e2) throw e2;
+  // 회차가 하나도 안 남은 자동 작품 정리
+  const { data: left, error: e3 } = await sb().from("record_plays").select("work_id").in("work_id", [...clean]);
+  if (e3) throw e3;
+  const keep = new Set((left ?? []).map((p) => p.work_id as string));
+  const empty = [...clean].filter((id) => !keep.has(id));
+  if (empty.length) {
+    const { error } = await sb().from("record_works").delete().in("id", empty).or("source_series.not.is.null,source_room.not.is.null");
+    if (error) throw error;
+  }
+  return ids.length;
+}
+
+/** 컬렉션의 작품을 통째로 다른 컬렉션으로 (컬렉션은 그대로 둠) */
+export async function moveCollectionWorks(from: string, to: string) {
+  const { error } = await sb().from("record_works").update({ collection_id: to, collection_edited: true }).eq("collection_id", from);
+  if (error) throw error;
+}
+
+/** 컬렉션의 연결(카테고리·"기본")을 모두 끊음 */
+export async function unlinkCollection(c: Pick<Collection, "id" | "link_default">) {
+  const { error } = await sb().from("record_collection_links").delete().eq("collection_id", c.id);
+  if (error) throw error;
+  if (c.link_default) {
+    const { error: e } = await sb().from("record_collections").update({ link_default: false }).eq("id", c.id);
+    if (e) throw e;
+  }
+}

@@ -12,7 +12,7 @@ import { useToast } from "@/components/common/Toast";
 import Flower, { flowerColor } from "@/components/calendar/Flower";
 import { FlowerDot, useCategories, useDefaultCategoryName } from "@/components/calendar/CategorySheet";
 import { EVENT_COLORS } from "@/lib/eventColors";
-import { collectFrom, previewRecords } from "@/lib/records/api";
+import { collectFrom, moveCollectionWorks, previewRecords, pruneAutoRecords, unlinkCollection } from "@/lib/records/api";
 import { loadRecords, reorderCollections, useRecords } from "@/lib/records/store";
 import { COLLECT_RANGES, DEFAULT_KEY, type Collection, type CollectRange } from "@/lib/records/types";
 import { sb } from "@/lib/supabase/client";
@@ -22,15 +22,42 @@ import { RadioList } from "./parts";
 
 const ROW = 56;
 
-/** L-01 컬렉션 관리: 순서 바꾸기(손잡이) · 고치기 · 삭제 · 추가 */
+/** L-01 컬렉션 관리: 순서 바꾸기(손잡이) · 줄마다 ⋯(고치기 · 연결 해제 · 기록 옮기기 · 삭제) · 추가 */
 export default function CollectionSheet({ onClose }: { onClose: () => void }) {
   const { bundle } = useRecords();
   const toast = useToast();
   const list = bundle?.collections ?? [];
   const [edit, setEdit] = useState<Collection | "new" | null>(null);
   const [del, setDel] = useState<Collection | null>(null);
-  const [moveFrom, setMoveFrom] = useState<Collection | null>(null);
+  const [menu, setMenu] = useState<Collection | null>(null);
+  const [unlink, setUnlink] = useState<Collection | null>(null);
+  /** del: 삭제하면서 옮기기 / 아니면 기록만 옮기기 */
+  const [moveFrom, setMoveFrom] = useState<{ c: Collection; del: boolean } | null>(null);
   const workCount = (id: string) => (bundle?.works ?? []).filter((w) => w.collection_id === id).length;
+  const linkKeys = (c: Collection) => (bundle?.links ?? []).filter((l) => l.collection_id === c.id).map((l) => l.category_id).concat(c.link_default ? [DEFAULT_KEY] : []);
+
+  const doUnlink = async (c: Collection, prune: boolean) => {
+    const keys = linkKeys(c);
+    try {
+      await unlinkCollection(c);
+      const n = prune ? await pruneAutoRecords(keys, DEFAULT_KEY) : 0;
+      await loadRecords({ sync: false });
+      toast(n ? `연결을 끊고 자동 기록 ${n}개를 지웠어요` : "연결을 끊었어요. 모인 기록은 그대로예요");
+    } catch {
+      await loadRecords({ sync: false }).catch(() => {});
+      toast("연결을 끊지 못했어요. 다시 시도해주세요.");
+    }
+  };
+
+  const moveWorks = async (from: Collection, to: Collection) => {
+    try {
+      await moveCollectionWorks(from.id, to.id);
+      await loadRecords({ sync: false });
+      toast(`기록을 '${to.name}'(으)로 옮겼어요`);
+    } catch {
+      toast("옮기지 못했어요. 다시 시도해주세요.");
+    }
+  };
 
   const remove = async (c: Collection, moveTo: string | null) => {
     try {
@@ -47,11 +74,61 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
     <>
       <Sheet open onClose={onClose} title="컬렉션 관리">
         <p className="pb-2 text-[13px] leading-normal text-sub">컬렉션에 카테고리를 연결하면 그 일정이 끝날 때 기록으로 모여요. 왼쪽 점을 잡고 끌면 순서가 바뀌어요.</p>
-        <SortableCollections list={list} workCount={workCount} onEdit={setEdit} onDelete={setDel} onError={(m) => toast(m)} />
+        <SortableCollections list={list} workCount={workCount} linkCount={(c) => linkKeys(c).length} onEdit={setEdit} onMenu={setMenu} onError={(m) => toast(m)} />
         <Button variant="soft" block className="mt-3" disabled={list.length >= 20} onClick={() => setEdit("new")}>
           <Icon name="plus" size={18} /> 컬렉션 추가
         </Button>
       </Sheet>
+
+      <Sheet open={!!menu} onClose={() => setMenu(null)} title={menu?.name ?? ""} z="z-[60]">
+        {menu && (
+          <div role="menu" aria-label={`${menu.name} 메뉴`} className="-mx-1 flex flex-col pb-1">
+            {[
+              { label: "고치기", on: true, run: () => setEdit(menu) },
+              { label: "연결 해제", on: linkKeys(menu).length > 0, run: () => setUnlink(menu) },
+              { label: "기록 옮기기", on: workCount(menu.id) > 0 && list.length > 1, run: () => setMoveFrom({ c: menu, del: false }) },
+            ]
+              .filter((x) => x.on)
+              .map((x) => (
+                <button
+                  key={x.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(null);
+                    x.run();
+                  }}
+                  className="h-12 rounded-md px-3 text-left text-body font-medium hover:bg-fill"
+                >
+                  {x.label}
+                </button>
+              ))}
+            <div className="my-1 border-t border-line" />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(null);
+                setDel(menu);
+              }}
+              className="h-12 rounded-md px-3 text-left text-body font-bold text-danger-text hover:bg-fill"
+            >
+              삭제
+            </button>
+          </div>
+        )}
+      </Sheet>
+
+      <Modal
+        open={!!unlink}
+        title={`'${unlink?.name}' 연결을 끊을까요?`}
+        description="원본 일정은 그대로고, 앞으로 이 컬렉션에 일정이 모이지 않아요. 이미 모인 기록은 남기거나, 후기·별점·메모가 없는 자동 기록만 지울 수 있어요."
+        actions={[
+          { label: "기록 남기고 끊기", onClick: () => (setUnlink(null), void doUnlink(unlink!, false)) },
+          { label: "자동 기록 지우고 끊기", danger: true, onClick: () => (setUnlink(null), void doUnlink(unlink!, true)) },
+        ]}
+        onClose={() => setUnlink(null)}
+      />
 
       {edit && <CollectionForm initial={edit === "new" ? null : edit} onClose={() => setEdit(null)} />}
 
@@ -62,7 +139,7 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
         actions={
           del && workCount(del.id)
             ? [
-                ...(list.length > 1 ? [{ label: "다른 컬렉션 고르기", onClick: () => (setMoveFrom(del), setDel(null)) }] : []),
+                ...(list.length > 1 ? [{ label: "다른 컬렉션 고르기", onClick: () => (setMoveFrom({ c: del, del: true }), setDel(null)) }] : []),
                 { label: "기록도 지우기", danger: true, onClick: () => (setDel(null), void remove(del, null)) },
               ]
             : [{ label: "삭제", danger: true, onClick: () => (setDel(null), void remove(del!, null)) }]
@@ -71,16 +148,19 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
       />
 
       <Sheet open={!!moveFrom} onClose={() => setMoveFrom(null)} title="기록을 옮길 컬렉션" z="z-[60]">
+        <p className="pb-2 text-caption leading-normal text-sub">
+          {moveFrom?.del ? "기록을 옮긴 뒤 컬렉션을 지워요." : `'${moveFrom?.c.name}'의 기록 ${moveFrom ? workCount(moveFrom.c.id) : 0}개를 옮겨요. 연결한 카테고리는 그대로예요.`}
+        </p>
         <div className="flex flex-wrap gap-1.5 pb-2">
           {list
-            .filter((c) => c.id !== moveFrom?.id)
+            .filter((c) => c.id !== moveFrom?.c.id)
             .map((c) => (
               <Chip
                 key={c.id}
                 onClick={() => {
-                  const from = moveFrom!;
+                  const m = moveFrom!;
                   setMoveFrom(null);
-                  void remove(from, c.id);
+                  void (m.del ? remove(m.c, c.id) : moveWorks(m.c, c));
                 }}
               >
                 {c.name}
@@ -95,14 +175,16 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
 function SortableCollections({
   list,
   workCount,
+  linkCount,
   onEdit,
-  onDelete,
+  onMenu,
   onError,
 }: {
   list: Collection[];
   workCount: (id: string) => number;
+  linkCount: (c: Collection) => number;
   onEdit: (c: Collection) => void;
-  onDelete: (c: Collection) => void;
+  onMenu: (c: Collection) => void;
   onError: (m: string) => void;
 }) {
   const [drag, setDrag] = useState<{ id: string; from: number; dy: number } | null>(null);
@@ -159,13 +241,12 @@ function SortableCollections({
             <FlowerDot color={c.color} size={22} />
             <button type="button" onClick={() => onEdit(c)} className="ml-2 flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left">
               <span className="truncate text-body font-semibold">{c.name}</span>
-              <span className="text-caption text-sub">기록 {workCount(c.id)}개</span>
+              <span className="text-caption text-sub">
+                기록 {workCount(c.id)}개{linkCount(c) ? ` · 카테고리 ${linkCount(c)}개 연결` : " · 연결 없음"}
+              </span>
             </button>
-            <button type="button" aria-label={`${c.name} 수정`} onClick={() => onEdit(c)} className="flex size-11 items-center justify-center text-sub">
-              <Icon name="pen" size={18} />
-            </button>
-            <button type="button" aria-label={`${c.name} 삭제`} onClick={() => onDelete(c)} className="flex size-11 items-center justify-center text-danger-text">
-              <Icon name="trash" size={18} />
+            <button type="button" aria-label={`${c.name} 메뉴`} aria-haspopup="menu" onClick={() => onMenu(c)} className="flex size-11 items-center justify-center text-navy">
+              <Icon name="more" size={22} />
             </button>
           </li>
         );
@@ -188,6 +269,7 @@ function CollectionForm({ initial, onClose }: { initial: Collection | null; onCl
   const [color, setColor] = useState<string | null>(initial ? initial.color : "blue");
   const [picked, setPicked] = useState<string[]>(mine);
   const [range, setRange] = useState<CollectRange>("all");
+  const [prune, setPrune] = useState(false);
   const [count, setCount] = useState<number | null>(null);
   const [err, setErr] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -256,13 +338,14 @@ function CollectionForm({ initial, onClose }: { initial: Collection | null; onCl
         if (error) throw error;
       }
       if (removed.includes(DEFAULT_KEY)) await sb().from("record_collections").update({ link_default: false }).eq("id", id);
+      const pruned = removed.length && prune ? await pruneAutoRecords(removed, DEFAULT_KEY) : 0;
       if (added.includes(DEFAULT_KEY)) {
         await sb().from("record_collections").update({ link_default: false }).eq("link_default", true).neq("id", id);
         const { error } = await sb().from("record_collections").update({ link_default: true, default_collect_from: from }).eq("id", id);
         if (error) throw error;
       }
       const res = await loadRecords({ force: true });
-      toast(syncMessage(res) ?? (initial ? "컬렉션을 바꿨어요" : "컬렉션을 만들었어요"));
+      toast(pruned ? `자동 기록 ${pruned}개를 지웠어요` : (syncMessage(res) ?? (initial ? "컬렉션을 바꿨어요" : "컬렉션을 만들었어요")));
       onClose();
     } catch (e) {
       const code = (e as { code?: string } | null)?.code;
@@ -286,7 +369,8 @@ function CollectionForm({ initial, onClose }: { initial: Collection | null; onCl
           {(added.length > 0 || removed.length > 0) && (
             <p className="text-caption leading-normal text-sub">
               {added.length > 0 && (count == null ? "지난 일정을 세는 중…" : `지난 일정 ${count}개가 추가돼요. `)}
-              {removed.length > 0 && "연결을 끊은 카테고리의 기록은 이 컬렉션에 남고, 앞으로는 안 모여요."}
+              {removed.length > 0 &&
+                (prune ? "연결을 끊은 카테고리의 자동 기록 중 후기·별점·메모가 없는 것은 지워지고, 앞으로는 안 모여요." : "연결을 끊은 카테고리의 기록은 이 컬렉션에 남고, 앞으로는 안 모여요.")}
             </p>
           )}
           <div className="flex gap-2">
@@ -367,6 +451,14 @@ function CollectionForm({ initial, onClose }: { initial: Collection | null; onCl
             );
           })}
         </div>
+        {removed.length > 0 && (
+          <Checkbox checked={prune} onChange={(e) => setPrune(e.target.checked)}>
+            <span className="flex flex-col">
+              <span className="text-body font-semibold">후기·별점 없는 자동 기록 지우기</span>
+              <span className="text-caption text-sub">연결을 끊은 카테고리에서 모인 것만. 원본 일정은 그대로예요</span>
+            </span>
+          </Checkbox>
+        )}
         {added.length > 0 && (
           <div className="flex flex-col">
             <span className="text-[13px] font-semibold">새로 연결한 카테고리의 지난 일정</span>

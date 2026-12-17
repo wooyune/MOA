@@ -263,7 +263,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
               onClick={() => {
                 setSheet(null);
                 if (c.id !== work.collection_id)
-                  void updateWork(work.id, { collection_id: c.id }).then(
+                  void updateWork(work.id, { collection_id: c.id, collection_edited: true }).then(
                     () => toast(`${c.name}(으)로 옮겼어요`),
                     (e: Error) => toast(e.message),
                   );

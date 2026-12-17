@@ -24,6 +24,8 @@ export type Work = {
   source_room: string | null;
   /** 같은 컬렉션에 이름이 비슷한 작품이 있음 ("같은 작품일까요?") */
   dup_hint: boolean;
+  /** 직접 옮긴 작품 (수집이 컬렉션을 되돌리지 않음). 목록에서는 읽지 않고 옮길 때만 씀 */
+  collection_edited?: boolean;
   created_at: string;
 };
 

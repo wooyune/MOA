@@ -1,4 +1,4 @@
--- 0024 기록 수집 점검 (T2·T3·T7~T10·T13). 실DB에 남지 않게 늘 rollback으로 끝남
+-- 0024·0024b 기록 수집 점검 (T2·T3·T7~T10·T13, 직접 옮긴 작품). 실DB에 남지 않게 늘 rollback으로 끝남
 -- 임시 사용자 2명을 만들어 시험하고 마지막 select로 결과를 봄
 begin;
 insert into auth.users (id, email, aud, role) values
@@ -56,6 +56,13 @@ insert into res(k,v) select 'sync_after_delete', records_sync(true)::jsonb;
 -- 기본 카테고리 연결
 insert into res(k,v) select 'enable_default', records_enable('[{"category_id":null,"name":"기본"}]', '2026-12-01')::jsonb;
 insert into res(k,v) select 'collections', (select jsonb_agg(jsonb_build_object('n',name,'c',color,'def',link_default)) from record_collections);
+-- 0024b 직접 옮긴 작품: 표시 없으면 수집이 연결 컬렉션으로 되돌리고, 표시 있으면 그대로 둠
+update record_works set collection_id=(select id from record_collections where name='방탈출') where source_room='33333333-3333-3333-3333-333333333333';
+select records_sync(true);
+insert into res(k,v) select 'move_no_flag', to_jsonb((select k.name from record_works w join record_collections k on k.id=w.collection_id where w.source_room='33333333-3333-3333-3333-333333333333'));
+update record_works set collection_id=(select id from record_collections where name='방탈출'), collection_edited=true where source_room='33333333-3333-3333-3333-333333333333';
+select records_sync(true);
+insert into res(k,v) select 'move_flag', to_jsonb((select k.name from record_works w join record_collections k on k.id=w.collection_id where w.source_room='33333333-3333-3333-3333-333333333333'));
 -- 다른 사용자는 못 봄
 set local request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
 insert into res(k,v) select 'rls_other', to_jsonb((select count(*) from record_plays) + (select count(*) from record_works));
