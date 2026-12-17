@@ -16,11 +16,12 @@ import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { FlowerDot } from "@/components/calendar/CategorySheet";
 import { buildViews, orderPlays, playDateLabel, similar } from "@/lib/records/search";
-import { confirmWork, deletePlay, deleteWork, updatePlays, updateWork, useRecords } from "@/lib/records/store";
+import { confirmWork, deleteWork, resolveSource, updateWork, useRecords } from "@/lib/records/store";
 import { isVisible, type Play } from "@/lib/records/types";
 import { durationLabel } from "@/lib/time";
 import {Cover,Journal,Regroup} from "./Journal";
 import {roles} from "@/lib/records/types";
+import { errorText } from "@/lib/data";
 import ManualRecordSheet from "./ManualRecordSheet";
 import PlaySheet, { STATUS_LABEL, timeLabel } from "./PlaySheet";
 
@@ -167,12 +168,13 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
                 size="sm"
                 variant="outline"
                 onClick={() =>
-                  updatePlays(
+                  // 원본과 연결을 끊고 직접 넣은 기록으로 바꿈 (다음 수집 때 다시 묻지 않음)
+                  resolveSource(
                     gone.map((p) => p.id),
-                    { source_gone: false, status: "confirmed" },
+                    true,
                   ).then(
                     () => toast("기록을 남겼어요"),
-                    (e: Error) => toast(e.message),
+                    (e: Error) => toast(errorText(e)),
                   )
                 }
               >
@@ -183,7 +185,10 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
                 variant="ghost"
                 onClick={async () => {
                   try {
-                    for (const p of gone) await deletePlay(p.id);
+                    await resolveSource(
+                      gone.map((p) => p.id),
+                      false,
+                    );
                     toast("기록을 지웠어요");
                     if (gone.length === all.length) close();
                   } catch (e) {

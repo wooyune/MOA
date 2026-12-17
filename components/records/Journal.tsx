@@ -8,37 +8,22 @@ import { loadRecords, updateWork, useRecords } from "@/lib/records/store";
 import { rpc } from "@/lib/supabase/client";
 import { playDateLabel } from "@/lib/records/search";
 import DefaultCover from "./DefaultCover";
+import { removeCovers, uploadCover, useCoverUrl } from "@/lib/records/cover";
+import { useSession } from "@/lib/session";
 export const field = "mt-1 block min-h-11 w-full rounded-lg bg-fill p-3 text-body text-ink";
-export function Cover({ work, collection }: { work: Work; collection?: Collection }) {
-  if (work.cover_path && /^data:image\/(webp|jpeg);base64,[a-z0-9+\/=]+$/i.test(work.cover_path))
+export function Cover({ work, collection, preview }: { work: Pick<Work, "cover_path">; collection?: Collection; preview?: string | null }) {
+  const url = useCoverUrl(preview ? null : work.cover_path);
+  const src = preview ?? url;
+  if (src)
     return (
       <div
         role="img"
         aria-label="작품 표지"
-        className="aspect-[3/4] w-full rounded-md bg-cover bg-center"
-        style={{ backgroundImage: 'url("' + work.cover_path + '")' }}
+        className="aspect-[3/4] w-full rounded-md bg-fill bg-cover bg-center"
+        style={{ backgroundImage: 'url("' + src + '")' }}
       />
     );
   return <DefaultCover color={collection?.color} icon={collection?.icon} />;
-}
-// 표지는 원본 대신 크기를 제한한 비공개 미리보기만 저장한다.
-async function thumbnail(file: File) {
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) throw Error();
-  const img = await createImageBitmap(file);
-  const canvas = document.createElement("canvas");
-  canvas.width = 300;
-  canvas.height = 400;
-  const scale = Math.max(300 / img.width, 400 / img.height);
-  const w = img.width * scale,
-    h = img.height * scale;
-  canvas.getContext("2d")!.drawImage(img, (300 - w) / 2, (400 - h) / 2, w, h);
-  img.close();
-  for (const quality of [0.85, 0.64, 0.4, 0.2]) {
-    let url = canvas.toDataURL("image/webp", quality);
-    if (!url.startsWith("data:image/webp;")) url = canvas.toDataURL("image/jpeg", quality);
-    if (url.length <= 65536) return url;
-  }
-  throw Error();
 }
 export function Journal({ work, collection }: { work: Work; collection?: Collection }) {
   const [editing, setEditing] = useState(false);
@@ -65,11 +50,16 @@ export function Journal({ work, collection }: { work: Work; collection?: Collect
 function Edit({ work, collection, close }: { work: Work; collection?: Collection; close: () => void }) {
   const [form, set] = useState(work),
     [busy, wait] = useState(false);
+  // 고른 사진은 저장할 때 올림 (미리보기는 브라우저 안에서만)
+  const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
+  const { profile } = useSession();
   const toast = useToast();
   async function save() {
     wait(true);
     try {
-      const { rating, one_liner, cover_path, spoiler_memo, review } = form;
+      const { rating, one_liner, spoiler_memo, review } = form;
+      let cover_path = form.cover_path;
+      if (picked && profile) cover_path = await uploadCover(profile.id, work.id, picked.file);
       await updateWork(work.id, {
         rating,
         cover_path,
@@ -77,10 +67,13 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
         review: review?.trim() || null,
         spoiler_memo: spoiler_memo?.trim() || null,
       });
+      // 바뀐 표지의 예전 파일은 저장이 끝난 뒤 지움
+      if (work.cover_path && work.cover_path !== cover_path) void removeCovers([work.cover_path]).catch(() => {});
+      if (picked) URL.revokeObjectURL(picked.url);
       close();
       toast("감상을 저장했어요");
-    } catch {
-      toast("저장하지 못했어요. 다시 시도해 주세요.");
+    } catch (e) {
+      toast(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장하지 못했어요. 다시 시도해 주세요.");
     } finally {
       wait(false);
     }
@@ -99,7 +92,7 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
       <div className="flex flex-col gap-4 pb-2 text-sm">
         <div className="flex items-center gap-4">
           <div className="w-20 shrink-0">
-            <Cover work={form} collection={collection} />
+            <Cover work={form} collection={collection} preview={picked?.url} />
           </div>
           <div>
             <label className="inline-flex cursor-pointer rounded-lg bg-lime px-3 py-2 font-bold focus-within:ring-2">
@@ -113,24 +106,30 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
                   const file = e.target.files?.[0];
                   if (!file) return;
                   e.target.value = "";
-                  wait(true);
-                  try {
-                    const cover_path = await thumbnail(file);
-                    set((old) => ({ ...old, cover_path }));
-                  } catch {
+                  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
                     toast("8MB 이하 JPG, PNG, WebP 이미지를 선택해 주세요.");
-                  } finally {
-                    wait(false);
+                    return;
                   }
+                  setPicked((old) => {
+                    if (old) URL.revokeObjectURL(old.url);
+                    return { file, url: URL.createObjectURL(file) };
+                  });
                 }}
               />
             </label>
-            {form.cover_path && (
-              <button className="ml-2 text-sm text-sub" onClick={() => set({ ...form, cover_path: null })}>
+            {(form.cover_path || picked) && (
+              <button
+                className="ml-2 min-h-11 text-sm text-sub"
+                onClick={() => {
+                  if (picked) URL.revokeObjectURL(picked.url);
+                  setPicked(null);
+                  set({ ...form, cover_path: null });
+                }}
+              >
                 기본 표지
               </button>
             )}
-            <p className="mt-2 text-caption text-sub">나만 보는 3:4 표지로 줄여 저장해요.</p>
+            <p className="mt-2 text-caption text-sub">나만 보는 3:4 표지로 줄여 올려요.</p>
           </div>
         </div>
         <label>

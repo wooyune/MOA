@@ -11,6 +11,7 @@ import MoreMenu from "@/components/common/MoreMenu";
 import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
 import { deleteAllRecords } from "@/lib/records/api";
+import { removeAllCovers } from "@/lib/records/cover";
 import { EMPTY_FILTER, SORTS, buildViews, filterCount, searchViews, type RecordFilter, type RecordSort } from "@/lib/records/search";
 import { clearRecords, loadRecords, useRecords } from "@/lib/records/store";
 import { useIsPC } from "@/lib/useMedia";
@@ -62,7 +63,7 @@ function Records() {
   const router = useRouter();
   const toast = useToast();
   const pc = useIsPC();
-  const { refresh } = useSession();
+  const { refresh, profile } = useSession();
   const { bundle, status: loadState } = useRecords();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
   const [filter, setFilter] = useState<RecordFilter>(EMPTY_FILTER);
@@ -346,6 +347,7 @@ function Records() {
               setAskDelete(false);
               try {
                 await deleteAllRecords();
+                if (profile) void removeAllCovers(profile.id).catch(() => {});
                 clearRecords();
                 await refresh();
                 toast("기록을 모두 지웠어요");

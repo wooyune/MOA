@@ -26,6 +26,7 @@ import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from
 import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
+import { removeAllCovers } from "@/lib/records/cover";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { dateLabel, durationLabel, endLabel, hhmm, today } from "@/lib/time";
@@ -405,6 +406,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             onClick: async () => {
               try {
                 if (session.profile) await removeMyPhotos(session.profile.id).catch(() => {});
+                if (session.profile) await removeAllCovers(session.profile.id).catch(() => {});
                 await rpc("withdraw");
                 await signOut().catch(() => {});
                 router.replace("/login");
