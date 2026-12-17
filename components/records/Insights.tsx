@@ -62,7 +62,7 @@ function Bars({ title, rows, percentage = false }: { title: string; rows: [strin
   );
 }
 
-export default function Insights({ bundle, stats, initial }: { bundle: RecordsBundle; stats: boolean; initial: string }) {
+export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boolean; bundle: RecordsBundle; stats: boolean; initial: string }) {
   const { user } = useSession(),
     { friends } = useFriends(),
     toast = useToast();
@@ -82,7 +82,7 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
     [busy, wait] = useState(false);
   const [cats, categories] = useState<Category[]>([]);
   const [panel, show] = useState<"" | "filter" | "sort">(""),
-    [socialTab, openSocial] = useState(-1);
+    [socialTab, openSocial] = useState(inbox ? 3 : -1);
   useEffect(() => {
     loadCategories().then(categories, () => {});
   }, []);

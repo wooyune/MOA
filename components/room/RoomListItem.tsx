@@ -22,7 +22,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
       href={`/rooms/${room.id}`}
       className={`flex flex-col gap-1.5 rounded-xl bg-surface px-4 py-3.5 ${todo ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}
     >
-      <div className="flex items-center gap-1.5 text-caption">
+      <div className="flex flex-wrap items-center gap-1.5 text-caption">
         {confirmed ? (
           <>
             <span className="size-2 rounded-full bg-navy" />
@@ -38,7 +38,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
           <>
             <span className="size-2 rounded-full shadow-[inset_0_0_0_2px_var(--color-sky)]" />
             <span className="font-bold text-sub">협의 중</span>
-            <span className="ml-auto flex gap-1">
+            <span className="ml-auto flex flex-wrap gap-1">
               {keep && <Badge tone="keep">2주 유지</Badge>}
               {todo && <Badge tone="todo">시간 입력 필요</Badge>}
               {!todo && members.length > submitted && <Badge tone="talking">{members.length - submitted}명 응답 대기</Badge>}

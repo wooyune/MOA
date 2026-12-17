@@ -51,6 +51,12 @@ export default function CreateRoom() {
       });
     return () => { live = false; };
   }, [me, settings?.records_enabled]);
+  const [play, setPlay] = useState<number | null>(null);
+  const [start, setStart] = useState<DateStr>(t);
+  const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
+  const [min, setMin] = useState<number | null>(null);
+  const [cap, setCapRaw] = useState<number | null>(null);
+  const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const [invites, setInvites] = useState<string[]>([]);
   useEffect(() => {
     const token = new URLSearchParams(location.search).get("draft");
@@ -60,16 +66,14 @@ export default function CreateRoom() {
     const timer = setTimeout(() => {
       setGame(item.game.slice(0,20));
       setInvites(item.ids);
+      if (item.start && item.end && item.start>=today()) {setStart(item.start);setEnd(item.end);}
+      if (item.play) setPlay(item.play);
+      if (item.capacity) setCapRaw(item.capacity);
+      if (item.pref) setPref(item.pref);
       draft(me, token, true);
     }, 0);
     return () => clearTimeout(timer);
   }, [me]);
-  const [play, setPlay] = useState<number | null>(null);
-  const [start, setStart] = useState<DateStr>(t);
-  const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
-  const [min, setMin] = useState<number | null>(null);
-  const [cap, setCapRaw] = useState<number | null>(null);
-  const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const setCap = (v: number) => {
     setCapRaw(v);
     if (min !== null && min >= v) setMin(null); // 최소 인원은 총원보다 적어야
@@ -195,7 +199,7 @@ export default function CreateRoom() {
   const prefField = (
     <div className="flex flex-col gap-1.5">
       <span className="text-[13px] font-semibold">선호 시작 시간대</span>
-      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-4 gap-1.5">
+      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4">
         {PREF_OPTIONS.map((o) => (
           <button
             key={o.key}
@@ -263,7 +267,7 @@ export default function CreateRoom() {
         <div className="flex flex-1 flex-col md:flex-none md:rounded-card md:bg-surface md:p-6 md:shadow-[0_0_0_1px_var(--color-line)]">
           <h1 className="hidden pb-5 text-title1 md:block">모임 만들기</h1>
           <div className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5">
               {gameField}
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
               {nameField}
@@ -271,7 +275,7 @@ export default function CreateRoom() {
               {playField}
               {prefField}
             </div>
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5">
               {rangeField}
               {minField}
               {notice}

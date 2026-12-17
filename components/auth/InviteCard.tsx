@@ -10,9 +10,9 @@ export default function InviteCard({ inviter, roomName, memberCount }: Props) {
         <Icon name="room" size={22} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-caption text-sub">{inviter}님이 초대했어요</p>
+        <p className="text-caption text-sub">{inviter ? inviter + "님이 초대했어요" : "초대받은 모임"}</p>
         <p className="mt-0.5 truncate text-base font-bold">{roomName}</p>
-        <p className="mt-0.5 text-caption font-normal text-sub">로그인하면 바로 참여돼요 · 멤버 {memberCount}명</p>
+        <p className="mt-0.5 text-caption font-normal text-sub">참여 인원 {memberCount}명</p>
       </div>
     </div>
   );

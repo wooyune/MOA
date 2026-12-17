@@ -13,6 +13,7 @@ import { useToast } from "@/components/common/Toast";
 import { errorText } from "@/lib/data";
 import { fetchBlocked, fetchFriendships, fullName, type Friendship } from "@/lib/friends";
 import type { Profile } from "@/lib/room";
+import { nextRoom } from "@/lib/records/roomDraft";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { useIsPC } from "@/lib/useMedia";
@@ -25,7 +26,7 @@ export default function FriendsView() {
   const router = useRouter();
   const toast = useToast();
   const pc = useIsPC();
-  const { user, profile, refreshCounts } = useSession();
+  const { user, settings, profile, refreshCounts } = useSession();
   const me = user!.id;
   const [list, setList] = useState<Friendship[] | null>(null);
   const [blocked, setBlocked] = useState<Profile[]>([]);
@@ -241,6 +242,8 @@ export default function FriendsView() {
                   label={`${f.other.nickname} 메뉴`}
                   items={[
                     { label: "시간표 보기", onSelect: () => router.push(`/friends/${f.other.id}`) },
+                    { label: "함께 모임 만들기", onSelect: () => router.push(nextRoom(me,[f.other.id])) },
+                    ...(settings?.records_enabled ? [{label:"함께한 기록 보기",onSelect:()=>router.push("/records?friend="+f.other.id)}] : []),
                     { label: "친구 삭제", danger: true, onSelect: () => setAsk({ kind: "remove", p: f.other }) },
                     { label: "차단", danger: true, onSelect: () => setAsk({ kind: "block", p: f.other }) },
                   ]}

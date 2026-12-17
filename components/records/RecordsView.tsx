@@ -103,11 +103,14 @@ function Records() {
   const statusLabel = prefs.status === "done" ? `플레이 완료 ${hits.length}개` : prefs.status === "upcoming" ? "예정" : "진행 중";
 
   const [tab, setTab] = useState("컬렉션");
+  const [inbox, setInbox] = useState(false);
   const [friend, setFriend] = useState("");
   useEffect(() => {
-    const id = new URLSearchParams(location.search).get("friend");
-    if (!id) return;
-    const timer = setTimeout(() => { setTab("함께한 친구"); setFriend(id); }, 0);
+    const params = new URLSearchParams(location.search);
+    const id = params.get("friend");
+    const mail = params.get("inbox")==="1";
+    if (!id && !mail) return;
+    const timer = setTimeout(() => { setTab("함께한 친구"); setFriend(id ?? ""); setInbox(mail); }, 0);
     return () => clearTimeout(timer);
   }, []);
   const tabs = (
@@ -115,7 +118,7 @@ function Records() {
       {["컬렉션", "함께한 친구", "통계"].map(name => (
         <button key={name} aria-pressed={name === tab}
           className={"h-11 flex-1 text-sm font-semibold " + (tab === name ? "border-b-2 border-navy text-navy" : "text-sub")}
-          onClick={() => { setFriend(""); setSelected(null); setTab(name); }}>
+          onClick={() => { setInbox(false); setFriend(""); setSelected(null); setTab(name); }}>
           {name}
         </button>
       ))}
@@ -125,7 +128,7 @@ function Records() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 md:px-6">
       <h1 className="pt-2 text-title1 md:pt-6">나의 기록</h1>
       {tabs}
-      <Insights key={tab} bundle={bundle} stats={tab==="통계"} initial={friend}/>
+      <Insights key={tab} bundle={bundle} stats={tab==="통계"} initial={friend} inbox={inbox}/>
     </div>
   );
 
@@ -263,34 +266,22 @@ function Records() {
             {statusLabel}
           </Chip>
           {prefs.status === "done" && (
-            <Chip selected={nFilter > 0} onClick={() => setSheet("filter")}>
-              <Icon name="filter" size={14} /> {nFilter ? `필터 ${nFilter}` : "필터"}
-            </Chip>
-          )}
-          {nFilter > 0 && (
-            <button type="button" aria-label="필터 초기화" onClick={() => setFilter((f) => ({ ...EMPTY_FILTER, collection: f.collection }))} className="flex size-9 items-center justify-center text-sub">
-              <Icon name="close" size={16} />
-            </button>
-          )}
-          <span className="flex-1" />
-          {prefs.status === "done" && (
             <>
-              <Chip dropdown onClick={() => setSheet("sort")}>
-                {SORTS.find((s) => s.key === prefs.sort)?.label}
-              </Chip>
-              <div role="group" aria-label="보기" className="flex rounded-full bg-fill p-0.5">
-                {(["card", "list"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-pressed={prefs.view === v}
-                    onClick={() => savePrefs({ view: v })}
-                    className={`h-8 rounded-full px-3 text-[13px] ${prefs.view === v ? "bg-navy font-bold text-white" : "font-semibold text-sub"}`}
-                  >
-                    {v === "card" ? "카드" : "목록"}
-                  </button>
-                ))}
-              </div>
+              <button aria-label={nFilter ? `필터 ${nFilter}개 적용 중` : "필터"} onClick={()=>setSheet("filter")}
+                className={`flex size-9 items-center justify-center gap-1 rounded-full text-caption font-bold ${nFilter ? "bg-navy text-white" : "bg-fill"}`}>
+                <Icon name="filter" size={15}/>{nFilter || null}
+              </button>
+              {nFilter > 0 && <button aria-label="필터 초기화" onClick={() => setFilter((f) => ({ ...EMPTY_FILTER, collection: f.collection }))} className="flex size-8 items-center justify-center">
+                <Icon name="close" size={14}/>
+              </button>}
+              <button className="ml-auto flex h-9 min-w-9 items-center justify-center gap-1 rounded-full bg-fill px-2 text-[13px] font-bold"
+                aria-label={`정렬 · ${SORTS.find(s=>s.key===prefs.sort)?.label}`} onClick={()=>setSheet("sort")}>
+                <Icon name="sort" size={16}/><span className="hidden min-[420px]:inline">{SORTS.find(s=>s.key===prefs.sort)?.label}</span>
+              </button>
+              <button className="flex size-9 items-center justify-center rounded-full bg-fill text-navy" aria-label={prefs.view==="card"?"목록으로 보기":"카드로 보기"}
+                onClick={()=>savePrefs({view:prefs.view==="card"?"list":"card"})}>
+                <Icon name={prefs.view==="card"?"list":"grid"} size={16}/>
+              </button>
             </>
           )}
         </div>

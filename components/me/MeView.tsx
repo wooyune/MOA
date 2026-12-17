@@ -15,6 +15,7 @@ import TopBar from "@/components/layout/TopBar";
 import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameForm";
 import RoutineEditor, { useRoutineState, WeekBars } from "@/components/signup/RoutineEditor";
 import TermsViewer from "@/components/signup/TermsViewer";
+import RepeatRoom from "@/components/room/RepeatRoom";
 import RecordsOnboarding from "@/components/records/RecordsOnboarding";
 import { disableRecords } from "@/lib/records/api";
 import { myAvailMap, saveMyAvail } from "@/components/room/useRoomData";
@@ -49,7 +50,7 @@ export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string
       { key: "room_news", label: "방 소식", types: ["member_left", "became_host", "deadline_member", "deadline_host"] },
     ],
   },
-  { group: "친구", items: [{ key: "friend_request", label: "친구 요청", types: ["friend_request"] }] },
+  { group: "친구", items: [{ key: "friend_request", label: "친구 요청", types: ["friend_request"] }, {key:"record_request",label:"기록·작품 비교 요청",types:["record_request"]}] },
 ];
 
 const VIS: { v: Settings["visibility"]; label: string; desc: string }[] = [
@@ -595,12 +596,13 @@ function PastSheet({ rooms, me, onClose }: { rooms: RoomWithMembers[]; me: strin
             {open.game} · {durationLabel(open.playtime_min)}
           </p>
         </div>
+        <RepeatRoom room={open} me={me}/>
         <p className="pb-2 pt-4 text-caption font-bold text-sub">같이 한 사람 {open.room_members.length}명</p>
         <ul className="flex flex-wrap gap-1.5">
           {open.room_members.map((m) => (
             <li key={m.user_id} className="flex h-8 items-center gap-1 rounded-full bg-sky-light px-3 text-[13px] font-semibold">
               {m.user_id === open.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-              {memberName(m.profiles)}
+              {memberName(m.profiles)}{m.guest && " · 게스트"}
               {m.user_id === me && <span className="text-sub">(나)</span>}
             </li>
           ))}
