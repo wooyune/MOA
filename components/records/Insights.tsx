@@ -11,6 +11,9 @@ import { counts, summary, eligible, minutes, partners, teams, matchesPeriod } fr
 import { norm, playDateLabel } from "@/lib/records/search";
 import { durationLabel, today, weekday, diffDays } from "@/lib/time";
 import Button from "@/components/common/Button";
+import Sheet from "@/components/common/Sheet";
+import Modal from "@/components/common/Modal";
+import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import { useFriends } from "./People";
 import { field } from "./Journal";
@@ -57,6 +60,9 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
     [sort, by] = useState("count"),
     [card, preview] = useState(false),
     [target, link] = useState("");
+  const [contactSheet, openContact] = useState<"" | "rename" | "link">(""),
+    [newName, rename] = useState(""),
+    [busy, wait] = useState(false);
   const [cats, categories] = useState<Category[]>([]);
   useEffect(() => {
     loadCategories().then(categories, () => {});
@@ -109,15 +115,34 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
     a.localeCompare(b),
   );
   const calendar = new Map(months);
+  // 지인(이름만 넣은 사람): 이름 바꾸기 · 가입한 친구(또는 다른 지인)로 한 번에 바꾸기. 모든 회차와 고정 멤버에 적용
+  const localName = names.get(person) ?? "지인";
+  const linkTargets = [...names].filter(([id]) => id !== person && (id.startsWith("local:") || friends?.some((f) => f.id === id)));
   const changeContact = async () => {
-    if (!confirm("이 지인의 모든 회차를 선택한 사람에게 연결할까요? 제외한 기록에도 적용돼요.")) return;
+    wait(true);
     try {
       await rpc("records_link_contact", { p_id: person, p_target: target, p_name: names.get(target) });
       await loadRecords({ sync: false, force: true });
+      openContact("");
       move(target);
-      toast("기록을 연결했어요");
+      toast(`${localName}님 기록을 ${names.get(target)}님으로 바꿨어요`);
     } catch {
-      toast("같은 회차에 두 사람이 있는지 확인해 주세요.");
+      toast("바꾸지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      wait(false);
+    }
+  };
+  const renameContact = async () => {
+    wait(true);
+    try {
+      await rpc("records_rename_contact", { p_id: person, p_name: newName.trim() });
+      await loadRecords({ sync: false, force: true });
+      openContact("");
+      toast("이름을 바꿨어요");
+    } catch {
+      toast("이름을 바꾸지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      wait(false);
     }
   };
   return (
@@ -173,6 +198,68 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
           </button>
           <h2 className="break-all text-title1">{names.get(person) ?? "친구"}님과 함께한 기록</h2>
           {currentFriend && <RoomButton ids={[person]} />}
+          {person.startsWith("local:") && (
+            <div className="flex flex-col gap-2 rounded-xl bg-surface p-3 shadow-[0_0_0_1px_var(--color-line)]">
+              <p className="text-caption text-sub">이름만 넣은 지인이에요. 나중에 가입해서 친구가 되면 지금까지 기록을 한 번에 친구로 바꿀 수 있어요.</p>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    rename(localName);
+                    openContact("rename");
+                  }}
+                >
+                  이름 바꾸기
+                </Button>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  onClick={() => {
+                    link("");
+                    openContact("link");
+                  }}
+                >
+                  가입한 친구로 바꾸기
+                </Button>
+              </div>
+            </div>
+          )}
+          <Sheet
+            open={contactSheet === "rename"}
+            onClose={() => !busy && openContact("")}
+            title="지인 이름 바꾸기"
+            footer={
+              <Button block loading={busy} disabled={!newName.trim() || newName.trim() === localName} onClick={renameContact}>
+                저장
+              </Button>
+            }
+          >
+            <TextField label="이름" value={newName} maxLength={40} showCount onChange={(e) => rename(e.target.value)} hint="이 사람이 들어간 모든 회차와 고정 멤버에서 바뀌어요" />
+          </Sheet>
+          <Sheet open={contactSheet === "link" && !target} onClose={() => openContact("")} title={`${localName}님을 누구로 바꿀까요?`}>
+            {linkTargets.length ? (
+              <ul className="flex flex-col pb-2">
+                {linkTargets.map(([id, name]) => (
+                  <li key={id}>
+                    <button type="button" className="flex min-h-12 w-full items-center gap-2 border-b border-line text-left text-body last:border-0" onClick={() => link(id)}>
+                      <span className="min-w-0 flex-1 truncate">{name}</span>
+                      <span className="text-caption text-sub">{id.startsWith("local:") ? "지인 · 합치기" : "친구"}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="pb-4 text-body text-sub">아직 친구가 없어요. {localName}님이 가입하면 먼저 친구 요청을 보내 친구를 맺어 주세요.</p>
+            )}
+          </Sheet>
+          <Modal
+            open={contactSheet === "link" && !!target}
+            title={`${localName}님 기록을 ${names.get(target) ?? ""}님으로 바꿀까요?`}
+            description={`함께한 회차 ${group?.count ?? known.find((g) => g.person.id === person)?.count ?? 0}개와 고정 멤버가 모두 바뀌어요. 제외한 기록에도 적용돼요.`}
+            actions={[{ label: busy ? "바꾸는 중…" : "바꾸기", onClick: () => void changeContact() }]}
+            onClose={() => !busy && link("")}
+          />
         </>
       )}
       {!plays.length ? (
@@ -323,24 +410,6 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
                     </Link>
                   ))}
               </section>
-              {person.startsWith("local:") && (
-                <details className={box}>
-                  <summary>지인 병합 · 친구 계정 연결</summary>
-                  <select aria-label="연결할 사람" className={field} value={target} onChange={(e) => link(e.target.value)}>
-                    <option value="">연결할 사람 선택</option>
-                    {[...names]
-                      .filter(([id]) => id !== person && (id.startsWith("local:") || friends?.some((f) => f.id === id)))
-                      .map(([id, name]) => (
-                        <option key={id} value={id}>
-                          {name} {id.startsWith("local:") ? id.slice(-4) : ""}
-                        </option>
-                      ))}
-                  </select>
-                  <Button disabled={!target} onClick={changeContact}>
-                    전체 회차 연결
-                  </Button>
-                </details>
-              )}
             </div>
           ) : (
             <>
