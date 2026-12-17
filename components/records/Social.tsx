@@ -22,6 +22,7 @@ import RoomButton from "./RoomButton";
 
 const box = "min-w-0 space-y-3 break-all rounded-xl border border-line bg-surface p-3 text-sm";
 const sections = ["고정 멤버", "기록 보내기", "작품 비교", "요청함"];
+/** job이 글자를 돌려주면 그 글자로 알림 (여러 작품 비교에서 일부만 보냈을 때) */
 type Run = (job: () => Promise<unknown>, message: string) => Promise<void>;
 type Data = { bundle: RecordsBundle; groups: Group[]; friends: Profile[]; run: Run };
 export default function Social({ bundle }: { bundle: RecordsBundle }) {
@@ -55,8 +56,8 @@ export default function Social({ bundle }: { bundle: RecordsBundle }) {
     if (busy) return;
     wait(true);
     try {
-      await job();
-      toast(message);
+      const result = await job();
+      toast(typeof result === "string" ? result : message);
       refresh();
     } catch (err) {
       const error = (err as Error).message;
@@ -230,61 +231,94 @@ function Groups({ bundle, friends, groups, run }: Data) {
 function Send({ compare, bundle, friends, groups, run }: Data & { compare: boolean }) {
   const [ids, pick] = useState<string[]>([]),
     [id, play] = useState(""),
-    [title, name] = useState(""),
-    [answer, reply] = useState(""),
+    [rows, setRows] = useState<{ title: string; answer: string }[]>([{ title: "", answer: "" }]),
     [q, query] = useState("");
   const list = eligible(bundle).reverse(),
     chosen = list.find((p) => p.id === id),
     works = new Map(bundle.works.map((w) => [w.id, w.title]));
-  const target = compare ? title.trim() : chosen && works.get(chosen.work_id);
+  // L-14: 후보 작품 최대 10개를 한 번에. 작품마다 요청 하나(답·결과는 작품별)
+  const titles = rows.map((r) => ({ ...r, title: r.title.trim() })).filter((r) => r.title);
+  const target = compare ? titles.map((r) => r.title).join(", ") : chosen && works.get(chosen.work_id);
+  const ready = compare ? titles.length > 0 && titles.every((r) => r.answer) && new Set(titles.map((r) => r.title.toLowerCase())).size === titles.length : !!target;
+  const edit = (i: number, patch: Partial<{ title: string; answer: string }>) =>
+    setRows(rows.map((r, j) => {
+      if (j !== i) return r;
+      const next = { ...r, ...patch };
+      // 내 기록에 비슷한 작품이 있으면 "경험 있음"을 먼저 골라 둠 (본인이 확인)
+      if (patch.title !== undefined) next.answer = [...works.values()].some((t) => similar(t, patch.title!)) ? "seen" : "";
+      return next;
+    }));
   const recipients = friends.filter((f) => ids.includes(f.id)).map((f) => fullName(f));
   const when = chosen ? [playDateLabel(chosen), timeLabel(chosen)].filter(Boolean).join(" · ") : "";
   const send = () =>
-    run(
-      () =>
-        rpc("records_send", {
-          p_kind: compare ? "compare" : "share",
-          p_ids: ids,
-          p_play: chosen?.id ?? null,
-          p_title: target,
-          p_answer: answer || null,
-          p_preview: chosen ? [chosen.date, chosen.date_precision, chosen.start_min, chosen.end_min] : null,
-        }),
-      "요청함에서 확인할 수 있어요.",
-    );
+    compare
+      ? run(async () => {
+          const failed: string[] = [];
+          let first: unknown = null;
+          for (const r of titles) {
+            try {
+              await rpc("records_send", { p_kind: "compare", p_ids: ids, p_play: null, p_title: r.title, p_answer: r.answer, p_preview: null });
+            } catch (e) {
+              failed.push(r.title);
+              first ??= e;
+            }
+          }
+          if (failed.length === titles.length) throw first;
+          return failed.length ? `${titles.length - failed.length}개를 보냈어요. 보내지 못한 작품: ${failed.join(", ")}` : undefined;
+        }, "요청함에서 확인할 수 있어요.")
+      : run(
+          () =>
+            rpc("records_send", {
+              p_kind: "share",
+              p_ids: ids,
+              p_play: chosen?.id ?? null,
+              p_title: target,
+              p_answer: null,
+              p_preview: chosen ? [chosen.date, chosen.date_precision, chosen.start_min, chosen.end_min] : null,
+            }),
+          "요청함에서 확인할 수 있어요.",
+        );
   if (!friends.length) return <p>친구를 추가한 뒤 이용해 주세요.</p>;
   return (
     <>
       {compare ? (
         <>
-          <label>
-            비교할 작품
-            <input
-              className={field}
-              list="my-titles"
-              maxLength={60}
-              value={title}
-              onChange={(e) => {
-                name(e.target.value);
-                reply("");
-              }}
-              placeholder="작품 이름과 판본을 정확히 입력해 주세요"
-            />
-          </label>
+          <p className="text-sub">후보 작품을 최대 10개까지 한 번에 물어볼 수 있어요. 동명 작품은 판본도 적어 주세요. GM이나 스포일러 경험도 ‘경험 있음’으로 답해요.</p>
+          {rows.map((r, i) => (
+            <div key={i} className="flex flex-col gap-1.5 rounded-lg border border-line p-2">
+              <div className="flex items-center gap-1">
+                <input
+                  className={field + " mt-0 min-w-0 flex-1"}
+                  list="my-titles"
+                  maxLength={60}
+                  aria-label={`비교할 작품 ${i + 1}`}
+                  value={r.title}
+                  onChange={(e) => edit(i, { title: e.target.value })}
+                  placeholder="작품 이름과 판본"
+                />
+                {rows.length > 1 && (
+                  <button aria-label={`작품 ${i + 1} 빼기`} className="size-10 shrink-0 text-sub" onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                )}
+              </div>
+              <select className={field + " mt-0"} aria-label={`작품 ${i + 1} 내 경험`} value={r.answer} onChange={(e) => edit(i, { answer: e.target.value })}>
+                <option value="">내 경험 선택</option>
+                <option value="new">미플레이</option>
+                <option value="seen">경험 있음</option>
+              </select>
+            </div>
+          ))}
           <datalist id="my-titles">
             {Array.from(new Set(works.values())).map((t) => (
               <option key={t} value={t} />
             ))}
           </datalist>
-          <p className="text-sub">동명 작품은 판본도 적어 주세요. GM이나 스포일러 경험도 ‘경험 있음’으로 답해요.</p>
-          <label>
-            내 경험
-            <select className={field} value={answer} onChange={(e) => reply(e.target.value)}>
-              <option value="">선택해 주세요</option>
-              <option value="new">미플레이</option>
-              <option value="seen">경험 있음</option>
-            </select>
-          </label>
+          {rows.length < 10 && (
+            <Button variant="outline" size="sm" onClick={() => setRows([...rows, { title: "", answer: "" }])}>
+              + 작품 추가
+            </Button>
+          )}
         </>
       ) : (
         <label>
@@ -341,12 +375,12 @@ function Send({ compare, bundle, friends, groups, run }: Data & { compare: boole
         </p>
         <p className="text-caption text-sub">
           {compare
-            ? "친구에게 작품명과 참여 인원이 보여요. 모두 답하면 내 답을 포함한 합계만 확인할 수 있어요."
+            ? "친구에게 작품명과 참여 인원이 보여요. 모두 답하면 내 답을 포함한 합계만 확인할 수 있어요." + (ids.length === 1 ? " 친구가 한 명이면 합계로 서로의 답을 알 수 있어요." : "")
             : "친구에게 작품명과 입력된 날짜·시간만 보내요. 친구가 수락하면 개인 기록에 사본이 생겨요."}
         </p>
       </div>
-      <Button block disabled={!ids.length || ids.length > 30 || !target || (compare && !answer)} onClick={send}>
-        {compare ? "경험 비교 요청 보내기" : "기록 보내기"}
+      <Button block disabled={!ids.length || ids.length > 30 || !ready} onClick={send}>
+        {compare ? `경험 비교 요청 보내기${titles.length > 1 ? ` (${titles.length}개)` : ""}` : "기록 보내기"}
       </Button>
     </>
   );

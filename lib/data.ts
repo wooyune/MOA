@@ -55,10 +55,19 @@ export type EventDraft = {
   series_id?: string | null;
 };
 
-export async function createEvent(d: EventDraft) {
+/**
+ * 새 일정. `recordWork`를 주면 나의 기록에서 이 일정(반복이면 묶음 전체)의 회차가 그 작품으로 들어감
+ * (L-07 기존 작품 안내 [회차 추가]). 연결이 실패해도 일정은 저장된 것이라 넘어감
+ */
+export async function createEvent(d: EventDraft, recordWork?: string | null) {
   const me = await uid();
-  const { error } = await sb().from("events").insert({ ...d, user_id: me });
+  const { data, error } = await sb().from("events").insert({ ...d, user_id: me }).select("id, series_id").single();
   if (error) throw error;
+  if (recordWork && data)
+    await sb()
+      .from("record_work_series")
+      .upsert({ user_id: me, series_id: data.series_id ?? data.id, work_id: recordWork })
+      .then(() => {}, () => {});
 }
 
 /**

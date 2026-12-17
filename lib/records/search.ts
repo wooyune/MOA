@@ -1,5 +1,5 @@
 // 검색·필터·정렬 (클라이언트에서 함. 계획 문서 L-03, 10.6)
-import { isVisible, type Collection, type Play, type RecordsBundle, type Work } from "./types";
+import { isVisible, type Collection, type Person, type Play, type RecordsBundle, type Work } from "./types";
 import { monthEnd, type DateStr } from "../time";
 
 /** 띄어쓰기·특수문자·대소문자 무시 (DB title_norm과 같은 규칙) */
@@ -41,6 +41,18 @@ export type WorkView = {
   /** 시간 있는 회차의 합 (분) */
   minutes: number;
 };
+
+/** 작품의 함께한 사람 (여러 회차 합쳐 한 번씩, 자주 함께한 순) */
+export function workPeople(plays: Play[]): Person[] {
+  const seen = new Map<string, { p: Person; n: number }>();
+  for (const pl of plays)
+    for (const x of pl.people ?? []) {
+      const e = seen.get(x.id);
+      if (e) e.n++;
+      else seen.set(x.id, { p: x, n: 1 });
+    }
+  return [...seen.values()].sort((a, b) => b.n - a.n).map((e) => e.p);
+}
 
 function summarize(plays: Play[]) {
   return {

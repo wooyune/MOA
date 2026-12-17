@@ -46,6 +46,8 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const scopeRoom = target.mode === "new" ? target.scopeRoomId : ev?.scope_room_id;
   const prefill = target.mode === "new" ? target.prefill : undefined; // 할 일 → 일정으로 만들기
   const [title, setTitle] = useState(ev?.title ?? prefill?.title?.slice(0, 20) ?? "");
+  // 나의 기록 L-07: 비슷한 작품의 회차로 넣기로 고른 작품
+  const [recordWork, setRecordWork] = useState<string | null>(null);
   const [memo, setMemo] = useState(ev?.memo ?? prefill?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
   const [timed, setTimed] = useState(!ev?.all_day);
@@ -105,7 +107,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
 
   const save = (scope: "all" | "this" | "after" = "all") =>
     run(async () => {
-      if (target.mode === "new") await createEvent(draft());
+      if (target.mode === "new") await createEvent(draft(), recordWork);
       else await updateEvent(target.event, target.occurrence, draft(), scope);
     }, "일정을 저장했어요");
 
@@ -193,7 +195,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
           </div>
 
           <div>
-            {target.mode==="new" && !scopeRoom && <ExistingWork title={title} category={categoryId}/>}
+            {target.mode==="new" && !scopeRoom && <ExistingWork title={title} category={categoryId} value={recordWork} onChange={setRecordWork}/>}
             <TextField
               label="제목"
               value={title}

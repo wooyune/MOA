@@ -84,10 +84,14 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
       </div>
     );
 
+  // L-06 캠페인: 같은 캠페인 안에서 회차 번호를 따로 셈 (캠페인 없는 회차끼리 따로)
+  const campaignOf = (p: Play) => p.campaign?.trim() || "";
   const seqOf = (p: Play) => {
-    const i = visible.indexOf(p);
+    const i = visible.filter((x) => campaignOf(x) === campaignOf(p)).indexOf(p);
     return i < 0 ? null : (p.seq_override ?? i + 1);
   };
+  const campaigns = [...new Set([...visible].reverse().map(campaignOf))];
+  const grouped = campaigns.some(Boolean);
   const gone = all.filter((p) => p.source_gone && p.status !== "excluded");
 
   return (
@@ -205,14 +209,41 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
         <section aria-label="플레이 회차">
           <h2 className="pb-1 text-body font-bold">플레이 회차 {visible.length}</h2>
           <p className="pb-2 text-caption text-sub">회차를 눌러 역할과 함께한 사람을 기록해요.</p>
-          <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
-            {[...visible].reverse().map((p) => (
-              <PlayRow key={p.id} play={p} seq={seqOf(p)} onOpen={() => setPlayOpen({ play: p, seq: seqOf(p) })} />
-            ))}
-            {hidden.map((p) => (
-              <PlayRow key={p.id} play={p} seq={null} onOpen={() => setPlayOpen({ play: p, seq: null })} />
-            ))}
-          </ul>
+          {grouped ? (
+            <div className="flex flex-col gap-3">
+              {campaigns.map((c) => {
+                const list = [...visible].reverse().filter((p) => campaignOf(p) === c);
+                return (
+                  <div key={c || "-"}>
+                    <h3 className="pb-1 text-caption font-bold text-sub">
+                      {c || "캠페인 없음"} · {list.length}회
+                    </h3>
+                    <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+                      {list.map((p) => (
+                        <PlayRow key={p.id} play={p} seq={seqOf(p)} grouped onOpen={() => setPlayOpen({ play: p, seq: seqOf(p) })} />
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+              {hidden.length > 0 && (
+                <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+                  {hidden.map((p) => (
+                    <PlayRow key={p.id} play={p} seq={null} onOpen={() => setPlayOpen({ play: p, seq: null })} />
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : (
+            <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+              {[...visible].reverse().map((p) => (
+                <PlayRow key={p.id} play={p} seq={seqOf(p)} onOpen={() => setPlayOpen({ play: p, seq: seqOf(p) })} />
+              ))}
+              {hidden.map((p) => (
+                <PlayRow key={p.id} play={p} seq={null} onOpen={() => setPlayOpen({ play: p, seq: null })} />
+              ))}
+            </ul>
+          )}
           <Button variant="soft" block className="mt-2" onClick={() => setSheet("add")}>
             <Icon name="plus" size={18} /> 회차 추가
           </Button>
@@ -349,7 +380,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
   );
 }
 
-function PlayRow({ play, seq, onOpen }: { play: Play; seq: number | null; onOpen: () => void }) {
+function PlayRow({ play, seq, grouped, onOpen }: { play: Play; seq: number | null; grouped?: boolean; onOpen: () => void }) {
   const off = !isVisible(play);
   return (
     <li className="border-b border-line last:border-0">
@@ -361,7 +392,7 @@ function PlayRow({ play, seq, onOpen }: { play: Play; seq: number | null; onOpen
           </span>
           <span className="block truncate text-caption text-sub">
             {[
-              play.campaign,play.role&&roles[play.role],play.people?.length?play.people[0].name+(play.people.length>1?" 외 "+(play.people.length-1)+"명":""):null,
+              grouped ? null : play.campaign,play.role&&roles[play.role],play.people?.length?play.people[0].name+(play.people.length>1?" 외 "+(play.people.length-1)+"명":""):null,
               play.status === "auto" ? "확인 전" : play.status === "confirmed" ? null : STATUS_LABEL[play.status],
               play.source_type === "manual" ? "직접 추가" : play.source_type === "meeting" ? "확정 모임" : null,
               play.source_gone ? (play.source_type === "meeting" ? "모임방이 없어졌어요" : "원본 일정이 지워졌어요") : null,

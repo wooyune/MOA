@@ -282,6 +282,15 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
                 <Recap
                   year={year}
                   items={[...metric, ["대표 컬렉션", collections[0]?.[0] ?? "—"], ["최다 동행", (people[0]?.count ?? 0) + "회"]]}
+                  mate={
+                    people[0]
+                      ? (() => {
+                          const f = friends?.find((x) => x.id === people[0].person.id);
+                          // 친구는 닉네임(태그 없이)·프로필 사진, 지인은 이름만
+                          return { name: f?.nickname ?? people[0].person.name.split("#")[0], avatar: f?.avatar_url ?? null };
+                        })()
+                      : undefined
+                  }
                   close={() => preview(false)}
                 />
               )}
