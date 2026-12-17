@@ -28,6 +28,18 @@ export function RolePicker({ label, value, onChange }: { label: string; value: R
     </select>
   );
 }
+/** 친구 목록은 기록 화면 여러 곳(카드·함께한 사람)이 같이 쓰니 1분 동안 한 번만 불러옴 */
+let friendCache: { me: string; at: number; p: Promise<Profile[]> } | null = null;
+const loadFriends = (me: string) => {
+  if (friendCache?.me !== me || Date.now() - friendCache.at > 60_000) {
+    const p = fetchFriendships(me).then((data) => data.filter((f) => f.status === "accepted" && f.other).map((f) => f.other));
+    p.catch(() => {
+      if (friendCache?.p === p) friendCache = null;
+    });
+    friendCache = { me, at: Date.now(), p };
+  }
+  return friendCache.p;
+};
 export function useFriends() {
   const me = useSession().user?.id;
   const [friends, set] = useState<Profile[] | null>(null);
@@ -35,9 +47,9 @@ export function useFriends() {
   useEffect(() => {
     if (!me) return;
     let live = true;
-    fetchFriendships(me).then(
+    loadFriends(me).then(
       (data) => {
-        if (live) set(data.filter((f) => f.status === "accepted" && f.other).map((f) => f.other));
+        if (live) set(data);
       },
       () => {
         if (live) fail(true);
@@ -76,17 +88,25 @@ export function People({
       live = false;
     };
   }, [editingGroup]);
+  const me = useSession().user?.id;
   const [q, query] = useState(""),
-    [members, load] = useState<string[]>([]);
+    [roomMembers, load] = useState<{ id: string; name: string }[]>([]);
+  const members = roomMembers.map((m) => m.id);
   useEffect(() => {
     if (!room) return;
     let live = true;
     void sb()
       .from("room_members")
-      .select("user_id")
+      .select("user_id, profiles(nickname, tag)")
       .eq("room_id", room)
       .then(({ data }) => {
-        if (live) load((data ?? []).map((m) => m.user_id));
+        if (live)
+          load(
+            (data ?? []).map((m) => {
+              const pr = (Array.isArray(m.profiles) ? m.profiles[0] : m.profiles) as { nickname: string | null; tag: string | null } | null;
+              return { id: m.user_id as string, name: fullName(pr) || "알 수 없는 멤버" };
+            }),
+          );
       });
     return () => {
       live = false;
@@ -115,9 +135,42 @@ export function People({
     set([...people, x]);
     query("");
   };
+  // L-08 확정 모임: 모임 멤버 중 아직 넣지 않은 사람을 "왔어요"로 넣음. 친구가 아니면 이름만 지인으로 (같은 이름 지인이 있으면 그 사람)
+  const asPerson = (m: { id: string; name: string }): Person => {
+    if (friends?.some((f) => f.id === m.id)) return { id: m.id, name: m.name, role: null };
+    const local = [...contacts.values()].find((c) => c.id.startsWith("local:") && c.name === m.name);
+    return local ? { ...local, role: null } : { id: "local:" + crypto.randomUUID(), name: m.name, role: null };
+  };
+  const unchecked = friends
+    ? roomMembers.filter((m) => m.id !== me && !people.some((y) => y.id === m.id || (y.id.startsWith("local:") && y.name === m.name)))
+    : [];
   return (
     <div className="flex flex-col gap-2">
       <p className="text-caption text-sub">내 기록에만 남고 친구에게 알림이 가지 않아요.</p>
+      {unchecked.length > 0 && (
+        <div className="rounded-lg bg-sky-light p-3">
+          <div className="flex items-center justify-between gap-2">
+            <b className="text-sm">참석 확인할 모임 멤버 {unchecked.length}명</b>
+            <Button size="sm" variant="outline" onClick={() => set([...people, ...unchecked.map(asPerson)])}>
+              모두 왔어요
+            </Button>
+          </div>
+          <ul className="mt-1">
+            {unchecked.map((m) => (
+              <li key={m.id} className="flex min-h-11 items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">
+                  {m.name}
+                  {!friends?.some((f) => f.id === m.id) && <span className="text-caption text-sub"> · 친구가 아니라 지인으로 넣어요</span>}
+                </span>
+                <Button size="sm" variant="soft" onClick={() => add(asPerson(m))}>
+                  왔어요
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-caption text-sub">안 온 사람은 넣지 않으면 돼요.</p>
+        </div>
+      )}
       {groups.length > 0 && friends && (
         <select
           aria-label="고정 멤버 불러오기"
@@ -187,6 +240,8 @@ export function People({
 }
 export type Notes = Pick<Play, "role" | "people" | "campaign" | "memo" | "review" | "seq_override" | "character"> & Partial<Pick<Play,"source_room_id">>;
 export function SessionNotes<T extends Notes>({ value, set }: { value: T; set: (p: T) => void }) {
+  const { bundle } = useRecords();
+  const campaignNames = [...new Set((bundle?.plays ?? []).map((p) => p.campaign?.trim()).filter((c): c is string => !!c))];
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between">
@@ -217,9 +272,16 @@ export function SessionNotes<T extends Notes>({ value, set }: { value: T; set: (
               <input
                 className={field}
                 maxLength={30}
+                list="record-campaigns"
+                placeholder="같은 캠페인끼리 묶어 회차를 따로 세요"
                 value={value.campaign ?? ""}
                 onChange={(e) => set({ ...value, campaign: e.target.value || null })}
               />
+              <datalist id="record-campaigns">
+                {campaignNames.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
             </label>
           )}
           <label>
@@ -229,7 +291,7 @@ export function SessionNotes<T extends Notes>({ value, set }: { value: T; set: (
               type="number"
               min={1}
               max={9999}
-              placeholder="날짜순 자동"
+              placeholder="날짜순 자동 (캠페인 안에서 셈)"
               value={value.seq_override ?? ""}
               onChange={(e) => set({ ...value, seq_override: Math.max(0, Math.min(9999, Math.floor(Number(e.target.value)))) || null })}
             />

@@ -4,7 +4,8 @@ import Button from "@/components/common/Button";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import type { Work, Play, Collection } from "@/lib/records/types";
-import { loadRecords, updateWork, useRecords } from "@/lib/records/store";
+import Checkbox from "@/components/common/Checkbox";
+import { confirmWork, loadRecords, updateWork, useRecords } from "@/lib/records/store";
 import { rpc } from "@/lib/supabase/client";
 import { playDateLabel } from "@/lib/records/search";
 import DefaultCover from "./DefaultCover";
@@ -54,6 +55,10 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
   const [picked, setPicked] = useState<{ file: File; url: string } | null>(null);
   const { profile } = useSession();
   const toast = useToast();
+  // 감상을 쓰면 "확인 전" 자동 회차도 참여한 것으로 (L-02: 후기·별점을 넣으면 "자동" 표시가 사라짐)
+  const autoPlays = (useRecords().bundle?.plays ?? []).filter((p) => p.work_id === work.id && p.status === "auto");
+  const [confirmAuto, setConfirmAuto] = useState(true);
+  const wrote = !!(form.rating || form.one_liner?.trim() || form.review?.trim());
   async function save() {
     wait(true);
     try {
@@ -67,6 +72,7 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
         review: review?.trim() || null,
         spoiler_memo: spoiler_memo?.trim() || null,
       });
+      if (wrote && confirmAuto && autoPlays.length) await confirmWork(work.id);
       // 바뀐 표지의 예전 파일은 저장이 끝난 뒤 지움
       if (work.cover_path && work.cover_path !== cover_path) void removeCovers([work.cover_path]).catch(() => {});
       if (picked) URL.revokeObjectURL(picked.url);
@@ -162,6 +168,13 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
             onChange={(e) => set({ ...form, spoiler_memo: e.target.value })}
           />
         </details>
+        {wrote && autoPlays.length > 0 && (
+          <div className="rounded-lg bg-sky-light px-3 py-1">
+            <Checkbox checked={confirmAuto} onChange={(e) => setConfirmAuto(e.target.checked)}>
+              확인 전 회차 {autoPlays.length}개({autoPlays.map((p) => playDateLabel(p)).join(", ")})도 참여했어요로 바꾸기
+            </Checkbox>
+          </div>
+        )}
       </div>
     </Sheet>
   );

@@ -1,10 +1,31 @@
+"use client";
 import { FlowerDot } from "@/components/calendar/CategorySheet";
-import { playDateLabel, type WorkView } from "@/lib/records/search";
+import Avatar from "@/components/common/Avatar";
+import { playDateLabel, workPeople, type WorkView } from "@/lib/records/search";
+import { roles, type Person } from "@/lib/records/types";
 import { monthLabel, durationLabel } from "@/lib/time";
 import {Cover} from "./Journal";
+import { useFriends } from "./People";
+
+/** 함께한 사람 얼굴 최대 2개 + "+N". 친구는 프로필 사진, 지인은 이름 첫 글자 */
+function Faces({ people }: { people: Person[] }) {
+  const { friends } = useFriends();
+  if (!people.length) return null;
+  return (
+    <span className="flex items-center" aria-label={`함께한 사람 ${people.length}명`}>
+      {people.slice(0, 2).map((x, i) => (
+        <span key={x.id} className={`rounded-full ring-2 ring-surface ${i ? "-ml-1.5" : ""}`}>
+          <Avatar profile={friends?.find((f) => f.id === x.id) ?? { nickname: x.name }} size={20} />
+        </span>
+      ))}
+      {people.length > 2 && <span className="ml-1 text-caption text-sub">+{people.length - 2}</span>}
+    </span>
+  );
+}
 
 /** L-02 카드: 표지 · 작품명(2줄) · 최근 날짜 · 회차 · 컬렉션 꽃 점. "자동"은 확인 안 한 자동 기록 */
 export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen: () => void }) {
+  const people = workPeople(v.plays);
   return (
     <button type="button" onClick={onOpen} className="flex min-w-0 flex-col gap-2 rounded-xl bg-surface p-2 text-left shadow-[0_0_0_1px_var(--color-line)]">
       <div className="relative">
@@ -20,7 +41,12 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
             {v.plays.length > 1 ? ` · ${v.plays.length}회차` : ""}
           </span>
         </p>
-        {(v.work.rating||v.latest?.people?.length)?<p className="truncate text-caption text-navy">{[v.work.rating?"★ "+v.work.rating:null,v.latest?.people?.length?v.latest.people[0].name.split("#")[0]+(v.latest.people.length>1?" 외 "+(v.latest.people.length-1)+"명":""):null].filter(Boolean).join(" · ")}</p>:null}
+        {(v.work.rating || people.length) ? (
+          <div className="flex min-h-5 items-center gap-1.5">
+            <Faces people={people} />
+            {v.work.rating ? <span className="text-caption text-navy">★ {v.work.rating}</span> : null}
+          </div>
+        ) : null}
         {via && <p className="truncate text-caption text-sub">원본 제목: {via}</p>}
         {v.work.dup_hint && <p className="text-caption font-bold text-navy">같은 작품일까요?</p>}
       </div>
@@ -28,7 +54,7 @@ export function WorkCard({ v, via, onOpen }: { v: WorkView; via?: string; onOpen
   );
 }
 
-/** L-02 목록 보기: 연월 묶음 아래 줄마다 작품명 · 날짜 · 회차 · 누적 시간 */
+/** L-02 목록 보기: 연월 묶음 아래 줄마다 작품명 · 날짜 · 역할 · 인원 · 회차 · 별점 · 누적 시간 */
 export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: string }[]; onOpen: (id: string) => void }) {
   const groups: { key: string; label: string; items: typeof items }[] = [];
   for (const it of items) {
@@ -52,7 +78,7 @@ export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: str
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-body font-semibold">{v.work.title}</span>
                     <span className="block truncate text-caption text-sub">
-                      {[v.work.rating?"★ "+v.work.rating:null,v.latest ? playDateLabel(v.latest) : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
+                      {[v.latest ? playDateLabel(v.latest) : null, v.latest?.role ? roles[v.latest.role] : null, v.latest?.people?.length ? `${v.latest.people.length + 1}명 참여` : null, v.work.rating ? "★ " + v.work.rating : null, v.plays.length > 1 ? `${v.plays.length}회차` : null, v.minutes ? `총 ${durationLabel(v.minutes)}` : null, via ? `원본 제목: ${via}` : null]
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
