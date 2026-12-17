@@ -21,13 +21,28 @@ import { timeLabel } from "./PlaySheet";
 import RoomButton from "./RoomButton";
 
 const box = "min-w-0 space-y-3 break-all rounded-xl border border-line bg-surface p-3 text-sm";
-const sections = ["고정 멤버", "기록 보내기", "작품 비교", "요청함"];
+/** 서버가 보내는 영어 오류 코드를 사용자 문구로 */
+const ERRORS: [string, string][] = [
+  ["too frequent", "같은 요청은 하루 뒤에 다시 보낼 수 있어요."],
+  ["duplicate key", "이미 사용한 그룹 이름이에요."],
+  ["friend required", "지금 친구인 사람에게만 보낼 수 있어요."],
+  ["preview changed", "기록이 바뀌었어요. 다시 골라 보내 주세요."],
+  ["answer required", "답을 골라 주세요."],
+  ["invalid request", "보낼 내용을 다시 확인해 주세요."],
+  ["request closed", "이미 끝난 요청이에요."],
+  ["already handled", "이미 처리한 요청이에요."],
+];
+const errorText = (message: string) =>
+  ERRORS.find(([code]) => message.includes(code))?.[1] ?? "처리하지 못했어요. 친구와 기록 상태를 다시 확인해 주세요.";
+
+export const SOCIAL_SECTIONS = ["고정 멤버", "기록 보내기", "작품 비교", "요청함"] as const;
+const sections = SOCIAL_SECTIONS;
 /** job이 글자를 돌려주면 그 글자로 알림 (여러 작품 비교에서 일부만 보냈을 때) */
 type Run = (job: () => Promise<unknown>, message: string) => Promise<void>;
 type Data = { bundle: RecordsBundle; groups: Group[]; friends: Profile[]; run: Run };
-export default function Social({ bundle }: { bundle: RecordsBundle }) {
-  const [tab, select] = useState(-1),
-    [data, load] = useState<{ groups: Group[]; mail: Requests }>(),
+/** 함께한 친구의 고정 멤버 · 기록 보내기 · 작품 비교 · 요청함. 여는 버튼은 부모(⋯ 메뉴)가 두고, 여기서는 받은 요청 알림 띠만 보여 줌 */
+export default function Social({ bundle, tab, select }: { bundle: RecordsBundle; tab: number; select: (i: number) => void }) {
+  const [data, load] = useState<{ groups: Group[]; mail: Requests }>(),
     [failed, fail] = useState(false),
     [busy, wait] = useState(false),
     [version, retry] = useState(0);
@@ -60,14 +75,7 @@ export default function Social({ bundle }: { bundle: RecordsBundle }) {
       toast(typeof result === "string" ? result : message);
       refresh();
     } catch (err) {
-      const error = (err as Error).message;
-      toast(
-        error?.includes("too frequent")
-          ? "같은 요청은 하루 뒤에 다시 보낼 수 있어요."
-          : error?.includes("duplicate key")
-            ? "이미 사용한 그룹 이름이에요."
-            : "처리하지 못했어요. 친구와 기록 상태를 다시 확인해 주세요.",
-      );
+      toast(errorText((err as Error).message ?? ""));
     } finally {
       wait(false);
     }
@@ -76,14 +84,12 @@ export default function Social({ bundle }: { bundle: RecordsBundle }) {
   const props = { bundle, friends: friends ?? [], groups: data?.groups ?? [], run };
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {sections.map((name, i) => (
-          <Button key={name} variant={i === 3 && count ? "primary" : "soft"} size="sm" onClick={() => select(i)}>
-            {name}
-            {i === 3 && !!count && " · " + count}
-          </Button>
-        ))}
-      </div>
+      {!!count && (
+        <button type="button" onClick={() => select(3)} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-lime px-3.5 text-left text-sm">
+          <span className="flex-1 font-semibold text-ink">받은 기록 요청 {count}개</span>
+          <span className="text-caption font-bold text-navy">확인하기</span>
+        </button>
+      )}
       {tab >= 0 && (
         <Sheet open title={sections[tab]} onClose={() => !busy && select(-1)}>
           {friendError || failed ? (
@@ -267,15 +273,17 @@ function Send({ compare, bundle, friends, groups, run }: Data & { compare: boole
           return failed.length ? `${titles.length - failed.length}개를 보냈어요. 보내지 못한 작품: ${failed.join(", ")}` : undefined;
         }, "요청함에서 확인할 수 있어요.")
       : run(
-          () =>
-            rpc("records_send", {
+          async () => {
+            // records_send는 요청 id(uuid)를 돌려줌. 토스트에 나오지 않게 버림
+            await rpc("records_send", {
               p_kind: "share",
               p_ids: ids,
               p_play: chosen?.id ?? null,
               p_title: target,
               p_answer: null,
               p_preview: chosen ? [chosen.date, chosen.date_precision, chosen.start_min, chosen.end_min] : null,
-            }),
+            });
+          },
           "요청함에서 확인할 수 있어요.",
         );
   if (!friends.length) return <p>친구를 추가한 뒤 이용해 주세요.</p>;
@@ -447,7 +455,7 @@ function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: 
         open={!!askClose}
         title="요청을 종료할까요?"
         description="수락한 기록은 그대로 남아요."
-        actions={[{ label: "종료", danger: true, onClick: () => { const id = askClose; setAskClose(null); if (id) props.run(() => respond(id, "close"), "요청을 종료했어요"); } }]}
+        actions={[{ label: "종료", danger: true, onClick: () => { const id = askClose; setAskClose(null); if (id) props.run(async () => { await respond(id, "close"); }, "요청을 종료했어요"); } }]}
         onClose={() => setAskClose(null)}
       />
     </>
@@ -463,7 +471,10 @@ function Receive({ item: m, bundle, friends, run }: Data & { item: Inbox }) {
       await respond(m.id, "accepted", collection, work);
       await loadRecords({ force: true, sync: false });
     }, "내 기록에 추가했어요");
-  const act = (action: string) => run(() => respond(m.id, action), "요청을 처리했어요");
+  const act = (action: string) =>
+    run(async () => {
+      await respond(m.id, action);
+    }, "요청을 처리했어요");
   const answered = m.answer === "new" || m.answer === "seen";
   return (
     <article className={box}>

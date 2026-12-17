@@ -19,6 +19,23 @@ import { useFriends } from "./People";
 import { field } from "./Journal";
 import RoomButton from "./RoomButton";
 import Recap from "./Recap";
+import Social, { SOCIAL_SECTIONS } from "./Social";
+import { OptionSheet } from "./parts";
+import Avatar from "@/components/common/Avatar";
+import Chip from "@/components/common/Chip";
+import Icon from "@/components/common/Icon";
+import MoreMenu from "@/components/common/MoreMenu";
+import Checkbox from "@/components/common/Checkbox";
+import EmptyState from "@/components/common/EmptyState";
+
+type SortKey = "count" | "works" | "total" | "last" | "first";
+const SORTS: { key: SortKey; label: string }[] = [
+  { key: "count", label: "횟수순" },
+  { key: "works", label: "작품순" },
+  { key: "total", label: "시간순" },
+  { key: "last", label: "최근순" },
+  { key: "first", label: "처음 함께한 순" },
+];
 
 export const box = "min-w-0 break-words rounded-2xl border border-line bg-surface p-4 text-sm";
 const label = (r?: Role | null) => (r ? roles[r] : "미지정");
@@ -57,13 +74,15 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
     [collection, filter] = useState("");
   const [person, focus] = useState(initial),
     [q, search] = useState(""),
-    [sort, by] = useState("count"),
+    [sort, by] = useState<SortKey>("count"),
     [card, preview] = useState(false),
     [target, link] = useState("");
   const [contactSheet, openContact] = useState<"" | "rename" | "link">(""),
     [newName, rename] = useState(""),
     [busy, wait] = useState(false);
   const [cats, categories] = useState<Category[]>([]);
+  const [panel, show] = useState<"" | "filter" | "sort">(""),
+    [socialTab, openSocial] = useState(-1);
   useEffect(() => {
     loadCategories().then(categories, () => {});
   }, []);
@@ -89,6 +108,18 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
     gm = people.filter((g) => g.gm).sort((a, b) => b.gm - a.gm)[0];
   const ratings = Array.from(new Set(plays.map((p) => p.work_id))).flatMap((id) => works.get(id)?.rating ?? []);
   const title = (p: Play) => works.get(p.work_id)?.title ?? "";
+  const nFilter = (year ? 1 : 0) + (collection ? 1 : 0) + (role ? 1 : 0) + (auto ? 0 : 1);
+  const resetFilter = () => {
+    period("");
+    start("");
+    end("");
+    filter("");
+    choose("");
+    include(true);
+  };
+  const friendOf = (id: string) => friends?.find((f) => f.id === id);
+  const face = (id: string, size: number) => <Avatar profile={friendOf(id) ?? { nickname: names.get(id) ?? "?" }} size={size} tone={id.startsWith("local:") ? "fill" : "sky"} />;
+  const playedWorks = counts(plays.map((p) => p.work_id));
   const move = (id: string) => {
     focus(id);
     search("");
@@ -145,84 +176,133 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
       wait(false);
     }
   };
+  const filterRow = (
+    <div className="flex items-center gap-1.5">
+      <Chip selected={nFilter > 0} onClick={() => show("filter")}>
+        <Icon name="filter" size={14} /> {nFilter ? `필터 ${nFilter}` : "필터"}
+      </Chip>
+      {nFilter > 0 && (
+        <button type="button" aria-label="필터 초기화" onClick={resetFilter} className="flex size-9 items-center justify-center text-sub">
+          <Icon name="close" size={16} />
+        </button>
+      )}
+      <span className="flex-1" />
+      {!stats && !person && (
+        <Chip dropdown onClick={() => show("sort")}>
+          {SORTS.find((o) => o.key === sort)?.label}
+        </Chip>
+      )}
+      {!stats && !person && <MoreMenu label="함께한 친구 메뉴" items={SOCIAL_SECTIONS.map((name, i) => ({ label: name, onSelect: () => openSocial(i) }))} />}
+    </div>
+  );
+  const sheets = (
+    <>
+      <Sheet open={panel === "filter"} onClose={() => show("")} title="필터" footer={<Button block onClick={() => show("")}>적용</Button>}>
+        <div className="flex flex-col gap-4 pb-2 text-sm">
+          <label className="flex flex-col gap-1 font-semibold">
+            기간
+            <select className={field} value={year} onChange={(e) => period(e.target.value)}>
+              <option value="">전체 기간</option>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}년
+                </option>
+              ))}
+              <option value="range">직접 선택</option>
+            </select>
+          </label>
+          {year === "range" && (
+            <div className="flex gap-2">
+              {[from, to].map((v, i) => (
+                <input
+                  className="min-h-11 min-w-0 flex-1 rounded-lg bg-fill px-3 text-sm"
+                  key={i}
+                  aria-label={i ? "종료일" : "시작일"}
+                  type="date"
+                  value={v}
+                  onChange={(e) => (i ? end : start)(e.target.value)}
+                />
+              ))}
+            </div>
+          )}
+          {bundle.collections.length > 1 && (
+            <label className="flex flex-col gap-1 font-semibold">
+              컬렉션
+              <select className={field} value={collection} onChange={(e) => filter(e.target.value)}>
+                <option value="">전체 컬렉션</option>
+                {bundle.collections.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="flex flex-col gap-1 font-semibold">
+            내 역할
+            <select className={field} value={role} onChange={(e) => choose(e.target.value)}>
+              <option value="">모든 역할</option>
+              {Object.entries(roles).map(([r, l]) => (
+                <option key={r} value={r}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Checkbox checked={auto} onChange={() => include(!auto)}>
+            확인 전 자동 기록도 포함
+          </Checkbox>
+        </div>
+      </Sheet>
+      <OptionSheet open={panel === "sort"} title="정렬" options={SORTS} value={sort} onPick={by} onClose={() => show("")} />
+      {!stats && <Social bundle={bundle} tab={socialTab} select={openSocial} />}
+    </>
+  );
+  const stat = (k: string, v: string) => (
+    <div key={k} className="min-w-0 flex-1">
+      <p className="text-caption text-sub">{k}</p>
+      <p className="truncate text-subtitle text-ink">{v}</p>
+    </div>
+  );
   return (
-    <div className="space-y-4 pb-8">
-      <div className="grid grid-cols-2 items-center gap-2 sm:grid-cols-4">
-        <select aria-label="기간" className={field} value={year} onChange={(e) => period(e.target.value)}>
-          <option value="">전체 기간</option>
-          {years.map((y) => (
-            <option key={y} value={y}>
-              {y}년
-            </option>
-          ))}
-          <option value="range">직접 선택</option>
-        </select>
-        <select className={field} aria-label="컬렉션" value={collection} onChange={(e) => filter(e.target.value)}>
-          <option value="">전체 컬렉션</option>
-          {bundle.collections.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <select className={field} aria-label="내 역할" value={role} onChange={(e) => choose(e.target.value)}>
-          <option value="">모든 역할</option>
-          {Object.entries(roles).map(([r, l]) => (
-            <option key={r} value={r}>
-              {l}
-            </option>
-          ))}
-        </select>
-        <label className="text-center text-sm">
-          <input type="checkbox" checked={auto} onChange={() => include(!auto)} /> 자동 기록 포함
-        </label>
-        {year === "range" && (
-          <div className="col-span-2 flex flex-wrap gap-2">
-            {[from, to].map((v, i) => (
-              <input
-                className="min-w-0 flex-1 rounded-lg bg-fill p-2 text-sm"
-                key={i}
-                aria-label={i ? "종료일" : "시작일"}
-                type="date"
-                value={v}
-                onChange={(e) => (i ? end : start)(e.target.value)}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-      {person && (
+    <div className="flex flex-col gap-3 pb-8">
+      {sheets}
+      {person ? (
         <>
-          <button className="text-sm text-navy" onClick={() => move("")}>
-            ← 전체 친구
+          <button className="flex h-9 items-center gap-1 self-start text-sm font-semibold text-sub" onClick={() => move("")}>
+            <Icon name="back" size={18} /> 함께한 사람
           </button>
-          <h2 className="break-all text-title1">{names.get(person) ?? "친구"}님과 함께한 기록</h2>
-          {currentFriend && <RoomButton ids={[person]} />}
-          {person.startsWith("local:") && (
-            <div className="flex flex-col gap-2 rounded-xl bg-surface p-3 shadow-[0_0_0_1px_var(--color-line)]">
-              <p className="text-caption text-sub">이름만 넣은 지인이에요. 나중에 가입해서 친구가 되면 지금까지 기록을 한 번에 친구로 바꿀 수 있어요.</p>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    rename(localName);
-                    openContact("rename");
-                  }}
-                >
-                  이름 바꾸기
-                </Button>
-                <Button
-                  size="sm"
-                  variant="soft"
-                  onClick={() => {
-                    link("");
-                    openContact("link");
-                  }}
-                >
-                  가입한 친구로 바꾸기
-                </Button>
-              </div>
+          <div className="flex items-center gap-3">
+            {face(person, 52)}
+            <div className="min-w-0 flex-1">
+              <h2 className="break-all text-title2">{names.get(person) ?? "친구"}</h2>
+              <p className="text-caption text-sub">{person.startsWith("local:") ? "이름만 넣은 지인 · 가입하면 친구로 바꿀 수 있어요" : "친구"}</p>
+            </div>
+            {person.startsWith("local:") && (
+              <MoreMenu
+                label="지인 메뉴"
+                items={[
+                  {
+                    label: "이름 바꾸기",
+                    onSelect: () => {
+                      rename(localName);
+                      openContact("rename");
+                    },
+                  },
+                  {
+                    label: "가입한 친구로 바꾸기",
+                    onSelect: () => {
+                      link("");
+                      openContact("link");
+                    },
+                  },
+                ]}
+              />
+            )}
+          </div>
+          {currentFriend && (
+            <div className="self-start">
+              <RoomButton ids={[person]} />
             </div>
           )}
           <Sheet
@@ -260,22 +340,62 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
             actions={[{ label: busy ? "바꾸는 중…" : "바꾸기", onClick: () => void changeContact() }]}
             onClose={() => !busy && link("")}
           />
-        </>
-      )}
-      {!plays.length ? (
-        <p className={box}>조건에 맞는 기록이 없어요. 기간을 바꾸거나 회차에서 함께한 사람을 추가해 주세요.</p>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-2 rounded-2xl bg-navy p-4 text-white sm:grid-cols-4">
-            {metric.slice(0, person ? 3 : 4).map(([k, v]) => (
-              <div key={k} className="p-1">
-                <p className="text-caption">{k}</p>
-                <b className="text-lg text-lime">{v}</b>
-              </div>
-            ))}
-          </div>
-          {stats ? (
+          {filterRow}
+          {!plays.length ? (
+            <EmptyState title="조건에 맞는 기록이 없어요" description="필터를 바꿔 보세요" />
+          ) : (
             <>
+              <div className="flex gap-3 rounded-xl bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
+                {stat("함께한 작품", s.works + "개")}
+                {stat("플레이", s.count + "회")}
+                {stat("누적 시간", time(s.total))}
+              </div>
+              <p className="text-caption text-sub">
+                처음 {dateLine(s.first)}
+                {s.last && s.last !== s.first ? ` · 최근 ${playDateLabel(s.last)}` : ""}
+                {firstDay ? ` · 함께한 지 ${diffDays(firstDay, now) + 1}일` : ""}
+              </p>
+              <section>
+                <h3 className="pb-1.5 text-caption font-bold text-sub">함께한 작품</h3>
+                <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+                  {playedWorks.map(([id, n]) => {
+                    const last = plays.filter((p) => p.work_id === id).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))[0];
+                    const theirRole = last?.people?.find((x) => x.id === person)?.role;
+                    return (
+                      <li key={id} className="border-b border-line last:border-0">
+                        <Link href={"/records/w/" + id} className="flex min-h-14 items-center gap-3 px-3.5 py-2">
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-body font-semibold">{works.get(id)?.title}</span>
+                            <span className="block truncate text-caption text-sub">
+                              {[last ? playDateLabel(last) : null, n > 1 ? n + "회" : null, theirRole ? "상대 " + roles[theirRole] : null].filter(Boolean).join(" · ")}
+                            </span>
+                          </span>
+                          <Icon name="forward" size={18} className="text-faint" />
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+              {collections.length > 1 && <Bars title="컬렉션" rows={collections} percentage />}
+            </>
+          )}
+        </>
+      ) : stats ? (
+        <>
+          {filterRow}
+          {!plays.length ? (
+            <EmptyState title="조건에 맞는 기록이 없어요" description="필터를 바꾸거나 기록을 더 쌓아 보세요" />
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-navy p-4 text-white sm:grid-cols-4">
+                {metric.map(([k, v]) => (
+                  <div key={k} className="p-1">
+                    <p className="text-caption">{k}</p>
+                    <b className="text-lg text-lime">{v}</b>
+                  </div>
+                ))}
+              </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-sub">
                 <p>입력한 시간만 합산해요. 월별 그래프에는 월을 아는 기록만 표시해요.</p>
                 <Button
@@ -382,68 +502,44 @@ export default function Insights({ bundle, stats, initial }: { bundle: RecordsBu
                 />
               )}
             </>
-          ) : person ? (
-            <div className="grid gap-3 md:grid-cols-2">
-              <section className={box}>
-                <p>첫 기록 · {dateLine(s.first)}</p>
-                <p>최근 기록 · {dateLine(s.last)}</p>
-                {firstDay && <p>첫 일자 기록부터 {diffDays(firstDay, now) + 1}일</p>}
-              </section>
-              <Bars title="컬렉션" rows={collections} percentage />
-              <Bars
-                title="역할 조합 · 나 / 상대"
-                rows={counts(plays.map((p) => label(p.role) + " / " + label(p.people?.find((x) => x.id === person)?.role)))}
-              />
-              <section className={box}>
-                <input
-                  className={field}
-                  aria-label="함께한 작품 검색"
-                  placeholder="함께한 작품 검색"
-                  value={q}
-                  onChange={(e) => search(e.target.value)}
-                />
-                {plays
-                  .filter((p) => norm(title(p)).includes(norm(q)))
-                  .map((p) => (
-                    <Link className="block break-all border-b border-line py-3 font-bold" key={p.id} href={"/records/w/" + p.work_id}>
-                      {title(p)} · {playDateLabel(p)}
-                    </Link>
-                  ))}
-              </section>
-            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <label className="flex h-11 items-center gap-2 rounded-full bg-fill px-3.5 text-sub">
+            <Icon name="search" size={18} />
+            <input className="min-w-0 flex-1 bg-transparent text-body text-ink outline-none placeholder:text-faint" aria-label="이름 검색" placeholder="이름 검색" value={q} onChange={(e) => search(e.target.value)} />
+          </label>
+          {filterRow}
+          {!people.length ? (
+            <EmptyState title="아직 함께한 사람이 없어요" description="기록의 회차에서 함께한 친구나 지인을 넣으면 여기에 모여요" />
           ) : (
-            <>
-              <div className="flex gap-2">
-                <input
-                  className={field + " min-w-0"}
-                  aria-label="친구 검색"
-                  placeholder="이름 검색"
-                  value={q}
-                  onChange={(e) => search(e.target.value)}
-                />
-                <select className="rounded-lg bg-fill px-2 text-sm" aria-label="정렬" value={sort} onChange={(e) => by(e.target.value)}>
-                  {Object.entries({ count: "횟수순", works: "작품순", total: "시간순", last: "최근순", first: "처음 함께한 순" }).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
+            <section>
+              <h3 className="pb-1.5 text-caption font-bold text-sub">함께한 사람 {people.length}명 · 나만 볼 수 있어요</h3>
+              {!sorted.length ? (
+                <p className="py-6 text-center text-sm text-sub">“{q}”에 맞는 사람이 없어요</p>
+              ) : (
+                <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+                  {sorted.map((g) => (
+                    <li key={g.person.id} className="border-b border-line last:border-0">
+                      <button type="button" onClick={() => move(g.person.id)} className="flex min-h-16 w-full items-center gap-3 px-3.5 py-2 text-left">
+                        {face(g.person.id, 40)}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-body font-semibold">{names.get(g.person.id)}</span>
+                            {g.person.id.startsWith("local:") && <span className="shrink-0 rounded-xs bg-fill px-1.5 text-caption text-gray-text">지인</span>}
+                          </span>
+                          <span className="block truncate text-caption text-sub">
+                            {[g.count + "회", g.works + "개 작품", g.total ? durationLabel(g.total) : null, g.last ? "최근 " + playDateLabel(g.last) : null].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <Icon name="forward" size={18} className="text-faint" />
+                      </button>
+                    </li>
                   ))}
-                </select>
-              </div>
-              <p className="text-caption text-sub">내가 태그한 기록만 보여요. 이 목록은 나만 볼 수 있어요.</p>
-              {!sorted.length && <p>회차에 친구를 태그하면 여기서 함께한 기록을 볼 수 있어요.</p>}
-              <div className="grid gap-2 md:grid-cols-2">
-                {sorted.map((g) => (
-                  <button key={g.person.id} className={box + " text-left"} onClick={() => move(g.person.id)}>
-                    <b className="break-all">
-                      {names.get(g.person.id)} {g.person.id.startsWith("local:") && "· 지인 " + g.person.id.slice(-4)}
-                    </b>
-                    <p className="mt-1 text-sub">
-                      {g.works}개 작품 · {g.count}회 · {time(g.total)}
-                    </p>
-                  </button>
-                ))}
-              </div>
-            </>
+                </ul>
+              )}
+            </section>
           )}
         </>
       )}
