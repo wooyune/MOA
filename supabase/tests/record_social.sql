@@ -85,3 +85,50 @@ begin
  if (select count(*) from record_plays)<>1 then raise exception 'accepted copy deleted'; end if;
 end $$;
 rollback;
+
+-- 여러 명에게 보낸 요청: 한 명이 차단해도 보낸 사람은 요청을 보고 끝낼 수 있고,
+-- 공유는 남은 사람만 계속 받을 수 있으며, 비교는 요청 전체가 끝남
+begin;
+do $$
+declare
+ a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid();
+ col uuid; w uuid; p uuid; req uuid; cmp uuid; o jsonb;
+begin
+ insert into auth.users(id,email,aud,role)
+   select id,id::text||'@records.test','authenticated','authenticated' from unnest(array[a,b,c]) t(id);
+ update user_settings set records_enabled=true where user_id in (a,b,c);
+ insert into friendships(requester,addressee,status) values(a,b,'accepted'),(a,c,'accepted');
+ set local role authenticated;
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ insert into record_collections(name) values('머미') returning id into col;
+ insert into record_works(collection_id,title) values(col,'안개') returning id into w;
+ insert into record_plays(work_id,source_type,date) values(w,'manual',current_date-1) returning id into p;
+ req:=records_send('share',array[b,c],p,'안개',null,jsonb_build_array(current_date-1,'day',null,null));
+ cmp:=records_send('compare',array[b,c],null,'별','new',null);
+ -- b가 a를 차단
+ perform set_config('request.jwt.claims',json_build_object('sub',b,'role','authenticated')::text,true);
+ perform block_user(a);
+ -- 보낸 사람: 두 요청이 그대로 보이고, 빠진 사람 수가 나옴
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ if jsonb_array_length(records_requests()->'outgoing')<>2 then raise exception 'sender lost requests: %', records_requests(); end if;
+ select x into o from jsonb_array_elements(records_requests()->'outgoing') x where x->>'id'=req::text;
+ if (o->>'dropped')::int<>1 or (o->>'closed')::boolean or jsonb_array_length(o->'ids')<>1 then raise exception 'share state: %', o; end if;
+ select x into o from jsonb_array_elements(records_requests()->'outgoing') x where x->>'id'=cmp::text;
+ if not (o->>'closed')::boolean or o->>'experienced' is not null then raise exception 'compare should close: %', o; end if;
+ -- 남은 c: 공유는 받을 수 있고 비교는 안 보이며 응답도 안 됨
+ perform set_config('request.jwt.claims',json_build_object('sub',c,'role','authenticated')::text,true);
+ if jsonb_array_length(records_requests()->'incoming')<>1 then raise exception 'c incoming: %', records_requests(); end if;
+ begin
+   perform records_respond(cmp,'seen');
+   raise exception 'closed compare answered';
+ exception when no_data_found then null; end;
+ insert into record_collections(name) values('받은 기록') returning id into col;
+ perform records_respond(req,'accepted',col);
+ -- 보낸 사람은 공유 요청을 끝낼 수 있음
+ perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
+ perform records_respond(req,'close');
+ select x into o from jsonb_array_elements(records_requests()->'outgoing') x where x->>'id'=req::text;
+ if not (o->>'closed')::boolean or (o->>'accepted')::int<>1 then raise exception 'close: %', o; end if;
+ raise notice 'record_social multi ok';
+end $$;
+rollback;

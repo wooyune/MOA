@@ -370,10 +370,10 @@ function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: 
             {m.title} · {m.kind === "share" ? "기록 공유" : "작품 비교"}
           </b>
           <p className="text-caption text-sub">
-            {m.created.slice(0, 10)} · 친구 {m.ids.length}명
+            {m.created.slice(0, 10)} · 친구 {m.ids.length}명{m.dropped > 0 ? ` (${m.dropped}명 빠짐)` : ""}
           </p>
           {m.closed ? (
-            <p>종료됨</p>
+            <p>{m.kind === "compare" && m.dropped > 0 ? "친구 관계가 바뀐 사람이 있어 종료됐어요" : "종료됨"}</p>
           ) : (
             <>
               <p>

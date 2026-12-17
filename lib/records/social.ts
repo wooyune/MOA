@@ -7,7 +7,7 @@ type RequestInfo = { kind: "share" | "compare"; id: string; title: string; total
   "date" | "date_precision" | "start_min" | "end_min"
 >;
 export type Inbox = RequestInfo & { owner_id: string; answer: null | "new" | "seen" | "withdrawn" | "accepted" };
-export type Sent = RequestInfo & { ids: string[]; experienced: number | null; closed: boolean; accepted: number };
+export type Sent = RequestInfo & { ids: string[]; experienced: number | null; closed: boolean; accepted: number; /** 친구를 끊거나 차단해 빠진 사람 수 */ dropped: number };
 export type Requests = { incoming: Inbox[]; outgoing: Sent[] };
 export async function getGroups() {
   const { data, error } = await sb().from("record_groups").select("id,name,people").order("name");

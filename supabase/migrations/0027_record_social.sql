@@ -61,29 +61,49 @@ revoke all on all tables in schema record_private from public,anon,authenticated
 alter table record_private.batches enable row level security;
 alter table record_private.answers enable row level security;
 
--- 상대방의 기록을 조회하지 않는다. 응답 집계는 원래 인원이 모두 동의했을 때만 반환한다.
+-- 상대방의 기록을 조회하지 않는다. 비교 응답 집계는 원래 인원이 모두 동의했을 때만 반환한다.
+-- 친구를 끊거나 차단한 사람은 그 요청에서만 빠진다(active=false).
+--  · 보낸 사람은 남은 사람과 함께 요청을 계속 보고 종료할 수 있다.
+--  · 비교 요청은 집계가 원래 인원 기준이라, 한 명이라도 빠지면 요청 전체가 종료된다.
+create function record_private.members(p_me uuid)
+returns table(id uuid, member uuid, answer text, active boolean)
+language sql stable security definer set search_path='' as $$
+  select a.batch, a.member, a.answer,
+    (f.id is not null and not exists(select from public.blocks x where
+       (x.blocker=b.owner_id and x.blocked=a.member) or (x.blocker=a.member and x.blocked=b.owner_id)))
+  from record_private.batches b
+  join record_private.answers a on a.batch=b.id
+  left join public.friendships f on f.id=a.friendship and f.status='accepted'
+  where b.owner_id=p_me or exists(select from record_private.answers m where m.batch=b.id and m.member=p_me)
+$$;
+revoke all on function record_private.members(uuid) from public,anon,authenticated;
+
 create function public.records_requests() returns jsonb language sql stable security definer set search_path='' as $$
- with available as (
-   select b.*,a.member,a.answer
-   from record_private.batches b join record_private.answers a on a.batch=b.id
-   join public.friendships f on f.id=a.friendship and f.status='accepted'
-   where (b.owner_id=auth.uid() or a.member=auth.uid())
-   and not exists(select from public.blocks x where
-     (x.blocker=b.owner_id and x.blocked=a.member) or (x.blocker=a.member and x.blocked=b.owner_id))
-   and exists(select from public.user_settings u where u.user_id=auth.uid() and u.records_enabled)
+ with st as (
+   select * from record_private.members(auth.uid())
+   where exists(select from public.user_settings u where u.user_id=auth.uid() and u.records_enabled)
+ ), agg as (
+   select id, count(*) filter(where active) as n_active,
+     count(*) filter(where active and answer='accepted') as n_accepted,
+     count(*) filter(where active and answer in ('new','seen')) as n_answered,
+     count(*) filter(where active and answer='seen') as n_seen,
+     coalesce(array_agg(member) filter(where active),'{}') as ids
+   from st group by id
  ), outgoing as (
-   select id,kind,title,played as date,precision_key as date_precision,start_min,end_min,created,closed,
-     array_agg(member) as ids,recipients+1 as total,
-     count(*) filter(where answer='accepted') as accepted,
-     case when kind='compare' and not closed and count(*) filter(where answer in ('new','seen'))=recipients
-       then count(*) filter(where answer='seen')+(owner_answer='seen')::integer end as experienced
-   from available where owner_id=auth.uid()
-   group by id,kind,title,played,precision_key,start_min,end_min,created,closed,recipients,owner_answer
-   having count(*)=recipients
+   select b.id,b.kind,b.title,b.played as date,b.precision_key as date_precision,b.start_min,b.end_min,b.created,
+     (b.closed or (b.kind='compare' and g.n_active<b.recipients)) as closed,
+     g.ids, b.recipients+1 as total, g.n_accepted as accepted,
+     b.recipients-g.n_active as dropped,
+     case when b.kind='compare' and not b.closed and g.n_active=b.recipients and g.n_answered=b.recipients
+       then g.n_seen+(b.owner_answer='seen')::integer end as experienced
+   from record_private.batches b join agg g on g.id=b.id
+   where b.owner_id=auth.uid()
  ), incoming as (
-   select id,owner_id,kind,title,played as date,precision_key as date_precision,start_min,end_min,created,
-     answer,recipients+1 as total
-   from available where member=auth.uid() and not closed and answer is distinct from 'declined'
+   select b.id,b.owner_id,b.kind,b.title,b.played as date,b.precision_key as date_precision,b.start_min,b.end_min,b.created,
+     s.answer,b.recipients+1 as total
+   from st s join record_private.batches b on b.id=s.id join agg g on g.id=b.id
+   where s.member=auth.uid() and s.active and not b.closed and s.answer is distinct from 'declined'
+     and not (b.kind='compare' and g.n_active<b.recipients)
  )
  select jsonb_build_object(
    'outgoing',coalesce((select jsonb_agg(o order by created desc) from outgoing o),'[]'),
@@ -144,10 +164,11 @@ begin
    if b.kind='compare' then update record_private.answers set answer=null where batch=p_id; end if;
    return;
  end if;
- select a.answer into strict prev from record_private.answers a join public.friendships f on a.friendship=f.id
-   where a.batch=p_id and a.member=me and f.status='accepted'
-   and not exists(select from public.blocks where (blocker=me and blocked=b.owner_id) or (blocked=me and blocker=b.owner_id))
-   for update of a;
+ select m.answer into strict prev from record_private.members(me) m where m.id=p_id and m.member=me and m.active;
+ perform 1 from record_private.answers where batch=p_id and member=me for update;
+ -- 비교 요청에서 누가 빠졌으면 요청 전체가 끝난 것 (집계가 원래 인원 기준)
+ if b.kind='compare' and (select count(*) from record_private.members(me) m where m.id=p_id and m.active)<b.recipients
+ then raise exception 'request closed' using errcode='no_data_found'; end if;
  if prev in ('declined','accepted') then raise exception 'already handled'; end if;
  if p_action='declined' or (b.kind='compare' and p_action in ('new','seen','withdrawn')) then
    update record_private.answers set answer=p_action where batch=p_id and member=me;
