@@ -83,8 +83,8 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
     start: s.start,
     end: s.end,
     tone: "busy",
-    // 모임방에서는 회색(안 되는 시간) + 홈에서 고른 색 줄
-    className: s.event.kind === "meeting" ? undefined : `bg-fill text-gray-text ${eventColor(s.event.color).line}`,
+    // 홈과 같은 카테고리 색 블록 + 진한 색 줄 (기본은 회색)
+    className: s.event.kind === "meeting" ? undefined : `${eventColor(s.event.color).block} text-ink ${eventColor(s.event.color).line}`,
     title: s.event.kind === "meeting" ? (s.event.title ?? "다른 모임") : (s.event.title ?? "내 일정"),
     sub: s.event.kind === "meeting" ? "확정된 모임" : "내 일정 · 눌러서 고치기",
     onClick: s.event.kind === "meeting" ? undefined : () => setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence }),
