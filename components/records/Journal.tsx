@@ -79,7 +79,7 @@ function Edit({ work, collection, close }: { work: Work; collection?: Collection
     }
   }
   return (
-    <Sheet
+    <Sheet full
       open
       onClose={() => !busy && close()}
       title="표지와 감상"

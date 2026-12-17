@@ -72,7 +72,7 @@ export default function Recap({ year, items, close }: { year: string; items: [st
     });
   }
   return (
-    <Sheet
+    <Sheet full
       open
       title="올해 내가 피운 기록"
       onClose={close}
