@@ -1,13 +1,13 @@
 import { isVisible, type Person, type Play, type RecordsBundle } from "./types";
-import { orderPlays } from "./search";
-import { today, monthEnd } from "../time";
+import { orderPlays, playInPeriod } from "./search";
+import { today } from "../time";
 
 export function matchesPeriod(p: Play, year: string, from = "", to = "") {
   if (!year) return true;
   if (!p.date || p.date_precision === "unknown") return false;
   if (year !== "range") return p.date.startsWith(year);
-  const end = p.date_precision === "day" ? p.date : p.date_precision === "month" ? monthEnd(p.date) : p.date.slice(0, 4) + "-12-31";
-  return (!from || p.date >= from) && (!to || end <= to);
+  // 검색 기간 필터와 같은 규칙 (월·연도만 아는 회차는 그 달·그해 전체가 기간 안이어야 함)
+  return playInPeriod(p, from || null, to || null);
 }
 export function eligible(bundle: RecordsBundle, auto = true, now = today()) {
   return orderPlays(bundle.plays.filter((p) => isVisible(p) && (auto || p.status === "confirmed") && (!p.date || p.date <= now)));
