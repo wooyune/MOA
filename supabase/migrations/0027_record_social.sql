@@ -15,22 +15,17 @@ create policy own_groups on public.record_groups for all to authenticated
 create trigger group_members before insert or update of people on public.record_groups
  for each row execute function public.validate_play_people();
 
--- 그룹과 회차의 지인 연결을 한 트랜잭션에서 변경한다. 중복 발생 시 둘 다 보존한다.
+-- 그룹과 회차의 지인 연결을 한 트랜잭션에서 변경한다. 같은 목록에 대상이 이미 있으면 한 줄로 합친다(0026 _record_link_people).
 create or replace function public.records_link_contact(p_id text,p_target text,p_name text)
 returns integer language plpgsql security invoker set search_path = public, pg_temp as $$
 declare n integer;
 begin
  if p_id not like 'local:%' or p_target=p_id then raise exception 'invalid contact'; end if;
- -- 이미 같은 회차에 대상이 있는 경우 역할을 잃지 않도록 먼저 정리하도록 한다.
- update record_plays p set people=(
-   select jsonb_agg(case when x->>'id'=p_id then x||jsonb_build_object('id',p_target,'name',p_name) else x end order by pos)
-   from jsonb_array_elements(p.people) with ordinality t(x,pos)
- ) where p.user_id=auth.uid() and p.people @> jsonb_build_array(jsonb_build_object('id',p_id));
+ update record_plays p set people=public._record_link_people(p.people,p_id,p_target,p_name)
+ where p.user_id=auth.uid() and p.people @> jsonb_build_array(jsonb_build_object('id',p_id));
  get diagnostics n=row_count;
- update record_groups p set people=(
-   select jsonb_agg(case when x->>'id'=p_id then x||jsonb_build_object('id',p_target,'name',p_name) else x end order by pos)
-   from jsonb_array_elements(p.people) with ordinality t(x,pos)
- ) where p.user_id=auth.uid() and p.people @> jsonb_build_array(jsonb_build_object('id',p_id));
+ update record_groups g set people=public._record_link_people(g.people,p_id,p_target,p_name)
+ where g.user_id=auth.uid() and g.people @> jsonb_build_array(jsonb_build_object('id',p_id));
  return n;
 end $$;
 

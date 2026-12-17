@@ -13,6 +13,8 @@ import { durationLabel } from "@/lib/time";
 import { useToast } from "@/components/common/Toast";
 import Sheet from "@/components/common/Sheet";
 import Button from "@/components/common/Button";
+import Checkbox from "@/components/common/Checkbox";
+import Modal from "@/components/common/Modal";
 import { People, useFriends } from "./People";
 import { field } from "./Journal";
 import { timeLabel } from "./PlaySheet";
@@ -110,6 +112,7 @@ export default function Social({ bundle }: { bundle: RecordsBundle }) {
 }
 function Groups({ bundle, friends, groups, run }: Data) {
   const [draft, edit] = useState<Group | null>(null);
+  const [askDelete, setAskDelete] = useState<Group | null>(null);
   const plays = eligible(bundle);
   const recommended = teams(plays)
     .filter(
@@ -206,7 +209,7 @@ function Groups({ bundle, friends, groups, run }: Data) {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => confirm("고정 멤버만 삭제할까요? 기존 기록은 유지돼요.") && run(() => saveGroup(g, true), "그룹을 지웠어요")}
+                onClick={() => setAskDelete(g)}
               >
                 삭제
               </Button>
@@ -214,6 +217,13 @@ function Groups({ bundle, friends, groups, run }: Data) {
           </article>
         );
       })}
+      <Modal
+        open={!!askDelete}
+        title="고정 멤버를 삭제할까요?"
+        description="그룹만 지워지고 기존 기록은 그대로예요."
+        actions={[{ label: "삭제", danger: true, onClick: () => { const g = askDelete; setAskDelete(null); if (g) run(() => saveGroup(g, true), "그룹을 지웠어요"); } }]}
+        onClose={() => setAskDelete(null)}
+      />
     </>
   );
 }
@@ -313,14 +323,13 @@ function Send({ compare, bundle, friends, groups, run }: Data & { compare: boole
           {friends
             .filter((f) => fullName(f).toLowerCase().includes(q.trim().toLowerCase()))
             .map((f) => (
-              <label className="flex min-h-11 items-center gap-2" key={f.id}>
-                <input
-                  type="checkbox"
-                  checked={ids.includes(f.id)}
-                  onChange={(e) => pick(e.target.checked ? [...ids, f.id] : ids.filter((i) => i !== f.id))}
-                />
+              <Checkbox
+                key={f.id}
+                checked={ids.includes(f.id)}
+                onChange={(e) => pick(e.target.checked ? [...ids, f.id] : ids.filter((i) => i !== f.id))}
+              >
                 {fullName(f)}
-              </label>
+              </Checkbox>
             ))}
         </div>
       </div>
@@ -344,6 +353,7 @@ function Send({ compare, bundle, friends, groups, run }: Data & { compare: boole
 }
 function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: () => void }) {
   const [only, filter] = useState(false);
+  const [askClose, setAskClose] = useState<string | null>(null);
   const sent = mail.outgoing.filter((m) => !only || (!m.closed && m.kind === "compare" && m.experienced === 0));
   return (
     <>
@@ -359,9 +369,9 @@ function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: 
       ))}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <b>보낸 요청</b>
-        <label>
-          <input type="checkbox" checked={only} onChange={() => filter(!only)} /> 전원 미플레이만
-        </label>
+        <Checkbox checked={only} onChange={() => filter(!only)}>
+          전원 미플레이만
+        </Checkbox>
       </div>
       {!sent.length && <p className="text-sub">표시할 요청이 없어요.</p>}
       {sent.map((m) => (
@@ -390,9 +400,7 @@ function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: 
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() =>
-                    confirm("요청을 종료할까요? 수락한 기록은 유지돼요.") && props.run(() => respond(m.id, "close"), "요청을 종료했어요")
-                  }
+                  onClick={() => setAskClose(m.id)}
                 >
                   요청 종료
                 </Button>
@@ -401,6 +409,13 @@ function Mailbox({ mail, refresh, ...props }: Data & { mail: Requests; refresh: 
           )}
         </article>
       ))}
+      <Modal
+        open={!!askClose}
+        title="요청을 종료할까요?"
+        description="수락한 기록은 그대로 남아요."
+        actions={[{ label: "종료", danger: true, onClick: () => { const id = askClose; setAskClose(null); if (id) props.run(() => respond(id, "close"), "요청을 종료했어요"); } }]}
+        onClose={() => setAskClose(null)}
+      />
     </>
   );
 }
