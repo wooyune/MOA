@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import ExistingWork from "@/components/records/ExistingWork";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
@@ -10,7 +10,7 @@ import Sheet from "@/components/common/Sheet";
 import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import { createEvent, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
+import { createEvent, createEvents, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
 import { playsFromEvent } from "@/lib/records/api";
 import { resolveSource } from "@/lib/records/store";
 import { useSession } from "@/lib/session";
@@ -56,16 +56,16 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [blocksDay, setBlocksDay] = useState(!!ev?.blocks_day);
   const [start, setStart] = useState(ev?.all_day ? 19 * 60 : (ev?.start_min ?? (target.mode === "new" ? target.start : 0)));
   const [end, setEnd] = useState(ev?.all_day ? 20 * 60 : (ev?.end_min ?? (target.mode === "new" ? target.end : 30)));
-  // 기간만 정한 일정(매일 + 종료일)은 반복 "안 함" + 기간으로 보여 줌
-  const everyDayInRange = ev?.repeat_days?.length === 7 && !!ev.repeat_until;
-  const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length && !everyDayInRange ? ev.repeat_days : null);
+  const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
+  // 반복 "직접 설정": 달력에서 여러 날을 골라 날마다 한 번짜리 일정으로 저장 (새 일정만)
+  const [picks, setPicks] = useState<DateStr[] | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? prefill?.categoryId ?? null);
   const [manage, setManage] = useState(false);
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
-  // 반복 기간: 시작(= 일정 날짜) ~ 종료일. 어느 칸의 달력을 열었는지
-  const [showRange, setShowRange] = useState<"from" | "until" | null>(null);
+  const [showDate, setShowDate] = useState(false);
+  const [showUntil, setShowUntil] = useState(false);
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | "leave" | null>(null);
@@ -79,9 +79,8 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     end_min: timed ? end : 1440,
     all_day: !timed,
     blocks_day: !timed && blocksDay,
-    // 반복 "안 함"에 끝나는 날만 있으면 그 기간 매일
-    repeat_days: repeat && repeat.length ? repeat : until ? [0, 1, 2, 3, 4, 5, 6] : null,
-    repeat_until: (repeat && repeat.length) || until ? until : null,
+    repeat_days: repeat && repeat.length ? repeat : null,
+    repeat_until: repeat && repeat.length ? until : null,
     scope_room_id: scopeRoom ?? null,
     category_id: categoryId,
     memo: memo.trim() || null,
@@ -90,7 +89,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
 
   // 처음 값과 달라졌으면 바깥 누르기·Esc·닫기(✕)로 닫을 때 한 번 묻습니다
   const [initial] = useState(() => JSON.stringify(draft()));
-  const dirty = JSON.stringify(draft()) !== initial;
+  const dirty = JSON.stringify(draft()) !== initial || (!!picks && picks.join() !== date);
   const tryClose = () => {
     if (busy || ask || manage) return;
     if (dirty) setAsk("leave");
@@ -112,9 +111,10 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
 
   const save = (scope: "all" | "this" | "after" = "all") =>
     run(async () => {
-      if (target.mode === "new") await createEvent(draft(), recordWork);
+      if (target.mode === "new" && picks) await createEvents(draft(), picks, recordWork);
+      else if (target.mode === "new") await createEvent(draft(), recordWork);
       else await updateEvent(target.event, target.occurrence, draft(), scope);
-    }, "일정을 저장했어요");
+    }, picks && picks.length > 1 ? `일정 ${picks.length}개를 저장했어요` : "일정을 저장했어요");
 
   // 나의 기록을 켰으면: 지우는 일정에서 나온 기록이 있을 때 남길지·같이 지울지 먼저 물음
   const [recordAsk, setRecordAsk] = useState<{ scope: "all" | "this" | "after"; ids: string[] } | null>(null);
@@ -177,43 +177,29 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         <div className="flex flex-col gap-5 pt-1">
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold">날짜</span>
-            <div className="flex items-center gap-2">
-              {(["from", "until"] as const).map((k, i) => (
-                <Fragment key={k}>
-                  {i === 1 && <span className="text-sub">~</span>}
-                  <button
-                    type="button"
-                    aria-expanded={showRange === k}
-                    aria-label={k === "from" ? "시작 날짜" : "끝나는 날짜"}
-                    onClick={() => setShowRange(showRange === k ? null : k)}
-                    className={`flex h-[52px] min-w-0 flex-1 items-center justify-center rounded-lg bg-surface px-3 text-[15px] font-semibold ${
-                      showRange === k ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[inset_0_0_0_1.5px_var(--color-border)]"
-                    } ${k === "until" && !until ? "text-sub" : "text-ink"}`}
-                  >
-                    {k === "from" ? dateLabel(date) : until ? `${dateLabel(until)}까지` : repeat ? "계속 반복" : "하루만"}
-                  </button>
-                </Fragment>
-              ))}
-            </div>
-            {until && !repeat && <span className="text-caption text-sub">이 기간 동안 매일 들어가요</span>}
-            {showRange && (
+            {picks ? (
+              <div className="flex h-[52px] items-center rounded-lg bg-fill px-4 text-base text-sub">아래 반복 달력에서 고른 {picks.length}일</div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowDate((v) => !v)}
+                aria-expanded={showDate}
+                className="flex h-[52px] items-center justify-between rounded-lg bg-surface px-4 text-base shadow-[inset_0_0_0_1.5px_var(--color-border)]"
+              >
+                {dateLabel(date)}
+                <Icon name="down" size={18} className="text-sub" />
+              </button>
+            )}
+            {showDate && !picks && (
               <div className="rounded-xl bg-cream p-3">
                 <MiniCalendar
-                  value={showRange === "from" ? date : until}
-                  min={showRange === "until" ? date : undefined}
+                  value={date}
                   onChange={(d) => {
-                    if (showRange === "from") {
-                      setDate(d);
-                      if (until && until < d) setUntil(null); // 시작이 끝을 넘으면 끝을 비움
-                    } else setUntil(d === date && !repeat ? null : d);
-                    setShowRange(null);
+                    setDate(d);
+                    if (until && until < d) setUntil(null);
+                    setShowDate(false);
                   }}
                 />
-                {showRange === "until" && until && (
-                  <button type="button" onClick={() => { setUntil(null); setShowRange(null); }} className="mt-1 h-9 w-full text-[13px] font-semibold text-sub">
-                    {repeat ? "끝나는 날 없이 계속 반복" : "하루만"}
-                  </button>
-                )}
               </div>
             )}
           </div>
@@ -315,14 +301,18 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             <span className="text-[13px] font-semibold">반복</span>
             <div className="flex gap-1.5">
               {[
-                { label: "안 함", on: !repeat },
-                { label: "요일마다", on: !!repeat },
+                { label: "안 함", on: !repeat && !picks, pick: () => (setRepeat(null), setPicks(null)) },
+                { label: "요일마다", on: !!repeat, pick: () => (setRepeat(repeat ?? [weekday(date)]), setPicks(null)) },
+                // 직접 설정은 새 일정만 (고른 날마다 일정이 하나씩 생김)
+                ...(target.mode === "new"
+                  ? [{ label: "직접 설정", on: !!picks, pick: () => (setRepeat(null), setShowDate(false), setPicks(picks ?? [date])) }]
+                  : []),
               ].map((o) => (
                 <button
                   key={o.label}
                   type="button"
                   aria-pressed={o.on}
-                  onClick={() => setRepeat(o.label === "안 함" ? null : repeat ?? [weekday(date)])}
+                  onClick={o.pick}
                   className={`h-9 rounded-full px-3.5 text-[13px] font-semibold ${o.on ? "bg-navy text-white" : "bg-fill"}`}
                 >
                   {o.label}
@@ -347,7 +337,51 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
                     );
                   })}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowUntil((v) => !v)}
+                  className="flex h-11 items-center justify-between rounded-lg bg-surface px-4 text-sm shadow-[inset_0_0_0_1.5px_var(--color-border)]"
+                >
+                  <span className="text-sub">종료일</span>
+                  <span className="font-semibold">{until ? `${dateLabel(until)}까지` : "계속 반복"}</span>
+                </button>
+                {showUntil && (
+                  <div className="rounded-xl bg-cream p-3">
+                    <MiniCalendar
+                      value={until}
+                      min={date}
+                      onChange={(d) => {
+                        setUntil(d);
+                        setShowUntil(false);
+                      }}
+                    />
+                    {until && (
+                      <button type="button" onClick={() => { setUntil(null); setShowUntil(false); }} className="mt-1 h-9 w-full text-[13px] font-semibold text-sub">
+                        종료일 없이 계속 반복
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
+            )}
+            {picks && (
+              <div className="flex flex-col gap-1.5">
+                <div className="rounded-xl bg-cream p-3">
+                  <MiniCalendar
+                    values={picks}
+                    initialMonth={date}
+                    onToggle={(d) => {
+                      const next = picks.includes(d) ? picks.filter((x) => x !== d) : [...picks, d].sort();
+                      if (!next.length) return; // 하루는 남김
+                      setPicks(next);
+                      setDate(next[0]);
+                    }}
+                  />
+                </div>
+                <span className="text-caption text-sub">
+                  {picks.length}일 골랐어요 · 고른 날을 다시 누르면 빠져요 · 달 이름을 누르면 휠로 달을 바꿔요
+                </span>
+              </div>
             )}
           </div>
         </div>

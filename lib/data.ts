@@ -67,6 +67,27 @@ export async function createEvent(d: EventDraft, recordWork?: string | null) {
 }
 
 /**
+ * 반복 "직접 설정": 고른 날마다 한 번짜리 일정. 모두 첫 일정의 series_id를 같이 써서
+ * 나의 기록에서는 한 작품의 회차로 모임
+ */
+export async function createEvents(d: EventDraft, dates: DateStr[], recordWork?: string | null) {
+  const [first, ...rest] = [...dates].sort();
+  const me = await uid();
+  const { data, error } = await sb().from("events").insert({ ...d, date: first, repeat_days: null, repeat_until: null, user_id: me }).select("id, series_id").single();
+  if (error) throw error;
+  const series = data.series_id ?? data.id;
+  if (rest.length) {
+    const r = await sb().from("events").insert(rest.map((date) => ({ ...d, date, repeat_days: null, repeat_until: null, series_id: series, user_id: me })));
+    if (r.error) throw r.error;
+  }
+  if (recordWork)
+    await sb()
+      .from("record_work_series")
+      .upsert({ user_id: me, series_id: series, work_id: recordWork })
+      .then(() => {}, () => {});
+}
+
+/**
  * 일정 고치기. 반복 일정은 scope로 "이 날만"(this) / "이후 전부"(after)
  * - 이 날만: 원래 일정에서 그날을 빼고 하루짜리 일정을 새로 만듦
  * - 이후 전부: 원래 일정을 전날까지로 끊고, 그날부터 새 일정
