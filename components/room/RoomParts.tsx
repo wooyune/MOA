@@ -6,6 +6,7 @@ import type { RoomData } from "./useRoomData";
 
 export type PaneProps = {
   data: RoomData;
+  guestSave?: (map: import("@/lib/schedule").SlotMap) => Promise<void>;
   calc: RoomCalc;
   me: string;
   isHost: boolean;

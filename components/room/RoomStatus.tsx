@@ -1,5 +1,6 @@
 "use client";
 
+import Alternatives from "./Alternatives";
 import { useState } from "react";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
@@ -17,7 +18,7 @@ import { SlotMap } from "@/lib/schedule";
 
 /** 모임방 상세(확정 전): 제출한 시간으로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
 export default function RoomStatus(props: PaneProps & { onEdit: () => void; onInvite?: () => void }) {
-  const { data, calc, me, isHost, reload, onEdit, onInvite } = props;
+  const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave } = props;
   const { room } = data;
   const t = today();
   const [month, setMonth] = useState(monthStart(room.range_start > t ? room.range_start : t <= room.range_end ? t : room.range_start));
@@ -54,12 +55,12 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
     before.bits.set(map.bits);
     map.set(c.date, c.start, c.start + room.playtime_min, 0);
     try {
-      await saveMyAvail(room.id, me, map);
-      await reload();
+      if (guestSave) await guestSave(map);
+      else { await saveMyAvail(room.id, me, map); await reload(); }
       toast(`${shortDate(c.date)} ${hhmm(c.start)}은 안 되는 걸로 바꿨어요`, {
         label: "되돌리기",
         onClick: async () => {
-          await saveMyAvail(room.id, me, before).catch(() => toast("되돌리지 못했어요. 다시 시도해주세요."));
+          await (guestSave ? guestSave(before) : saveMyAvail(room.id, me, before)).catch(() => toast("되돌리지 못했어요. 다시 시도해주세요."));
           await reload();
         },
       });
@@ -74,7 +75,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
 
   const candidates = (
     <section aria-label="추천 후보" className="flex flex-col gap-2">
-      <div className="flex items-end justify-between gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-2">
         <h2 className="text-subtitle font-bold">{allIn ? "추천 후보" : `임시 후보 · 지금 ${calc.n}명 기준`}</h2>
         <span className="shrink-0 text-caption font-normal text-sub">선호 {prefLabel(room)}</span>
       </div>
@@ -85,6 +86,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
             : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."
           : "응답한 사람의 시간만 반영했어요. 모두 제출하면 방장이 확정할 수 있어요."}
       </p>
+      {allIn && !calc.candidates.some(c=>c.status==="all") && <Alternatives {...props} onDay={setDay}/>}
       {calc.candidates.length === 0 ? (
         <p className="rounded-xl bg-fill p-4 text-caption font-normal leading-normal text-gray-text">
           선호 시간대({prefLabel(room)})에 {allIn ? "모두" : "지금 응답한 사람이 모두"} 되는 시간이 없어요. 아래 캘린더에서 날짜를 눌러 보거나 내 시간을 고쳐 보세요.
@@ -100,11 +102,11 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
                 className={`flex items-center gap-2 rounded-xl bg-surface py-2 pl-4 pr-2 ${allIn && c.status === "all" ? "shadow-[inset_0_0_0_1.5px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}
               >
                 <button type="button" onClick={() => pick(c)} className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left">
-                  <span className="flex flex-wrap items-center gap-1.5 text-body font-bold">
-                    {shortDate(c.date)} {hhmm(c.start)} ~ {endLabel(c.start + room.playtime_min, { short: true })}
+                  <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold min-[370px]:text-body">
+                    <span>{shortDate(c.date)}</span><span className="whitespace-nowrap">{hhmm(c.start)} ~ {endLabel(c.start + room.playtime_min, { short: true })}</span>
                     {allIn && (c.status === "all" ? <span className="shrink-0 rounded-full bg-navy px-2 py-0.5 text-[11px] font-extrabold text-white">전원 가능</span> : <MinusBadge />)}
                   </span>
-                  <span className="text-caption font-normal text-sub">
+                  <span className="break-all text-caption font-normal text-sub">
                     {c.ok.length}/{calc.total}명 가능
                     {calc.unseen.length > 0 && ` · ${calc.unseen.length}명 미응답`}
                     {waitingJoin > 0 && ` · 빈자리 ${waitingJoin}명`}
@@ -193,7 +195,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
       <Modal
         open={!!confirm}
         title={confirm ? `${dateLabel(confirm.date)} ${hhmm(confirm.start)} ~ ${endLabel(confirm.start + room.playtime_min, { short: true })}로 확정할까요?` : ""}
-        description={`멤버 ${members.length}명의 캘린더에 일정이 들어가고 모임 확정 알림이 가요.`}
+        description={`회원 ${members.filter(m => !m.guest).length}명의 캘린더에 저장하고 알림을 보내요.${members.some(m=>m.guest) ? " 게스트는 링크에서 확인해요." : ""}`}
         actions={[{ label: "확정", onClick: doConfirm }]}
         onClose={() => setConfirm(null)}
       />

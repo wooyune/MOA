@@ -4,6 +4,7 @@ import { addDays, diffDays, hhmm, range, today, nowMin, type DateStr } from "./t
 export type Profile = { id: string; nickname: string | null; tag: string | null; avatar_url: string | null; kakao_nickname?: string | null };
 
 export type RoomRow = {
+  allow_guests?: boolean;
   id: string;
   name: string;
   game: string;
@@ -27,6 +28,7 @@ export type RoomRow = {
 };
 
 export type MemberRow = {
+  guest?: boolean;
   room_id: string;
   user_id: string;
   joined_at: string;
