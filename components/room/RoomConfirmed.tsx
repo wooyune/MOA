@@ -11,6 +11,7 @@ import { errorText } from "@/lib/data";
 import { memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
+import RepeatRoom from "./RepeatRoom";
 import MeetingCategory from "@/components/records/MeetingCategory";
 import { BottomBar, type PaneProps } from "./RoomParts";
 
@@ -64,7 +65,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
         {!ended && (
           <div className="mt-3 flex flex-col gap-1 border-t border-white/20 pt-3 text-caption font-normal text-white/85">
             <p className="flex items-center gap-1.5">
-              <Icon name="check" size={14} className="text-lime" /> 모두의 캘린더에 들어갔어요
+              <Icon name="check" size={14} className="text-lime" /> 회원의 캘린더에 들어갔어요
             </p>
             <p className="flex items-center gap-1.5">
               <Icon name="bell" size={14} className="text-lime" /> 시작 30분 전에 알려드려요
@@ -73,6 +74,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
         )}
       </section>
 
+      <RepeatRoom room={room} me={me}/>
       <MeetingCategory roomId={room.id} me={me} />
 
       {isHost &&

@@ -35,12 +35,13 @@ const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "remind
 
 /** 알림 종류별 아이콘 묶음 (모임 = 남색, 친구 = 연하늘, 방 소식 = 회색) */
 function kindOf(type: string): Kind {
-  if (type === "friend_request") return "friend";
+  if (type === "friend_request" || type === "record_request") return "friend";
   if (["member_left", "became_host", "deadline_member", "deadline_host", "confirm_canceled"].includes(type)) return "room";
   return "meeting";
 }
 
 function iconOf(type: string): IconName {
+  if (type === "record_request") return "record";
   if (type === "friend_request") return "friends";
   if (type === "confirmed" || type === "all_submitted" || type === "change_kept") return "check";
   if (type === "reminder" || type === "submit_reminder") return "bell";
@@ -54,6 +55,8 @@ function text(n: Noti): ReactNode {
   const actor = <b>{n.data.actor_name ?? "누군가"}</b>;
   const d = n.data as { date?: DateStr; start?: number; end?: number; candidates?: number; reason?: string; pending?: string[] };
   switch (n.type) {
+    case "record_request":
+      return <>{actor}님이 {n.data.kind==="compare" ? "작품 경험 비교를 요청했어요" : "플레이 기록을 보냈어요"}</>;
     case "room_invite":
       return <>{actor}님이 {room} 모임에 초대했어요</>;
     case "confirmed":
@@ -77,14 +80,14 @@ function text(n: Noti): ReactNode {
     case "confirm_canceled":
       return <>{room} 모임 확정이 취소됐어요. 다시 시간을 맞춰요</>;
     case "submit_reminder":
-      return <>{room} 모임에 아직 시작 가능 시간을 등록하지 않았어요</>;
+      return <>{room} 모임에 아직 가능 시간을 제출하지 않았어요</>;
     case "deadline_member":
       return <>{room} 모임 협의 기간(2주)이 끝났어요. 방을 열어 후보를 확인해 주세요</>;
     case "deadline_host":
       return (
         <>
           {room} 모임을 만든 지 2주가 지났어요. 모임을 유지할까요?
-          {d.pending?.length ? <span className="block text-sub">등록 전 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
+          {d.pending?.length ? <span className="block text-sub">미응답 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
         </>
       );
     case "member_left":
@@ -161,6 +164,7 @@ export default function NotificationsView() {
 
   const open = async (n: Noti) => {
     await markRead(n);
+    if (n.type === "record_request") return router.push("/records?inbox=1");
     if (n.type === "friend_request") return router.push("/friends");
     if (gone(n)) return toast("없어진 모임이에요");
     if (n.room_id) router.push(`/rooms/${n.room_id}`);
@@ -183,6 +187,8 @@ export default function NotificationsView() {
     const d = n.data as { friendship_id?: number; request_id?: number; is_host?: boolean };
     const room = n.room_id!;
     switch (n.type) {
+      case "record_request":
+        return <Button size="sm" onClick={()=>open(n)}>요청함 열기</Button>;
       case "friend_request":
         return (
           <>

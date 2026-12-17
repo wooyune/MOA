@@ -49,7 +49,7 @@ export default function RoutineStep() {
         <Button size="lg" variant="outline" block disabled={busy} onClick={() => finish(false)}>
           나중에 할게요
         </Button>
-        <p className="text-center text-caption font-normal text-sub">루틴이 없으면 모임방에서 내 일정 말고는 모두 &apos;시작 가능&apos;으로 채워져요. 루틴은 내 정보에서 언제든 정할 수 있어요.</p>
+        <p className="text-center text-caption font-normal text-sub">지금 건너뛰면 모임방마다 가능 시간을 선택해요. 루틴은 내 정보에서 언제든 정할 수 있어요.</p>
       </div>
     </div>
   );

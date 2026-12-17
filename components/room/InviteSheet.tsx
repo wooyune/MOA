@@ -14,6 +14,7 @@ import { rpc } from "@/lib/supabase/client";
 import Sheet from "@/components/common/Sheet";
 
 type Props = {
+  guestAllowed: boolean;
   roomId: string;
   roomName: string;
   inviteCode: string;
@@ -26,12 +27,23 @@ type Props = {
 };
 
 /** R-02 친구 불러오기 시트 (모바일 바텀시트, PC 가운데 팝업 440) */
-export default function InviteSheet({ roomId, roomName, inviteCode, me, memberIds, justCreated, onClose, onAdded }: Props) {
+export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode, me, memberIds, justCreated, onClose, onAdded }: Props) {
   const toast = useToast();
   const [friends, setFriends] = useState<Friendship[] | null>(null);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [changing, change] = useState(false);
+  const [allowed, allow] = useState(guestAllowed);
+  const toggleGuests = async () => {
+    change(true);
+    try {
+      await rpc("manage_guests", {p_room:roomId,p_allow:!allowed});
+      allow(!allowed);
+      onAdded();
+    } catch { toast("게스트 설정을 바꾸지 못했어요."); }
+    finally { change(false); }
+  };
   const url = typeof window === "undefined" ? "" : inviteUrl(inviteCode);
 
   useEffect(() => {
@@ -130,6 +142,10 @@ export default function InviteSheet({ roomId, roomName, inviteCode, me, memberId
           ))}
         </ul>
       )}
+      <div className="mt-4 rounded-xl bg-fill px-3 py-2">
+        <Checkbox disabled={changing} checked={allowed} onChange={toggleGuests}>링크로 게스트 참여 허용</Checkbox>
+        <p className="mt-1 text-caption text-sub">{allowed ? "링크가 있으면 가입 없이 참여하고 멤버 이름과 가능 시간을 볼 수 있어요. 꺼도 기존 게스트는 유지돼요." : "새 게스트는 참여할 수 없어요. 기존 게스트는 재접속할 수 있어요."}</p>
+      </div>
       <p className="pb-1.5 pt-4 text-[13px] font-semibold">친구가 아닌 사람은 링크로</p>
       <div className="flex gap-2">
         <input readOnly value={url} aria-label="초대 링크" onFocus={(e) => e.target.select()} className="h-11 min-w-0 flex-1 rounded-lg bg-surface px-3 text-sm text-sub shadow-[inset_0_0_0_1.5px_var(--color-border)]" />

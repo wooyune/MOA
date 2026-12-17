@@ -13,7 +13,7 @@ import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import MiniCalendar from "@/components/calendar/MiniCalendar";
 import { errorText } from "@/lib/data";
-import { rpc } from "@/lib/supabase/client";
+import { rpc, sb } from "@/lib/supabase/client";
 import { PREF_OPTIONS } from "@/lib/room";
 import { addDays, addMonths, dateLabel, diffDays, durationLabel, monthEnd, today, type DateStr } from "@/lib/time";
 
@@ -39,7 +39,24 @@ export default function CreateRoom() {
   const maxEnd = monthEnd(addMonths(t, 12));
   const [name, setName] = useState("");
   const [game, setGame] = useState("");
-  const me = useSession().user?.id;
+  const { user, settings } = useSession();
+  const me = user?.id;
+  const [titles, setTitles] = useState<string[]>([]);
+  useEffect(() => {
+    if (!me || !settings?.records_enabled) return;
+    let live = true;
+    void sb().from("record_works").select("title").eq("user_id", me).order("created_at", { ascending: false }).limit(200)
+      .then(({ data }) => {
+        if (live && data) setTitles([...new Set(data.map((row) => row.title as string).filter((v) => v.length <= 20))]);
+      });
+    return () => { live = false; };
+  }, [me, settings?.records_enabled]);
+  const [play, setPlay] = useState<number | null>(null);
+  const [start, setStart] = useState<DateStr>(t);
+  const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
+  const [min, setMin] = useState<number | null>(null);
+  const [cap, setCapRaw] = useState<number | null>(null);
+  const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const [invites, setInvites] = useState<string[]>([]);
   useEffect(() => {
     const token = new URLSearchParams(location.search).get("draft");
@@ -49,16 +66,14 @@ export default function CreateRoom() {
     const timer = setTimeout(() => {
       setGame(item.game.slice(0,20));
       setInvites(item.ids);
+      if (item.start && item.end && item.start>=today()) {setStart(item.start);setEnd(item.end);}
+      if (item.play) setPlay(item.play);
+      if (item.capacity) setCapRaw(item.capacity);
+      if (item.pref) setPref(item.pref);
       draft(me, token, true);
     }, 0);
     return () => clearTimeout(timer);
   }, [me]);
-  const [play, setPlay] = useState<number | null>(null);
-  const [start, setStart] = useState<DateStr>(t);
-  const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
-  const [min, setMin] = useState<number | null>(null);
-  const [cap, setCapRaw] = useState<number | null>(null);
-  const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const setCap = (v: number) => {
     setCapRaw(v);
     if (min !== null && min >= v) setMin(null); // 최소 인원은 총원보다 적어야
@@ -66,12 +81,12 @@ export default function CreateRoom() {
   const [rangeOpen, setRangeOpen] = useState(false);
   const [minOpen, setMinOpen] = useState(false);
   const [leave, setLeave] = useState(false);
-  const [touched, setTouched] = useState({ name: false, game: false });
+  const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const dirty = !!(name || game || play);
   const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
-  const ready = name.trim().length > 0 && game.trim().length > 0 && !!play && !!cap;
+  const ready = game.trim().length > 0 && !!play && !!cap;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -80,7 +95,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end });
+      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end });
       if (me && invites.length) stage(me, id, invites);
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
@@ -92,27 +107,28 @@ export default function CreateRoom() {
 
   const nameField = (
     <TextField
-      label="모임 이름"
-      placeholder="예: 토요일 롤 내전"
+      label="모임 이름 (선택)"
+      hint="비워 두면 작품명이나 게임명을 사용해요."
+      placeholder={game.trim() || "예: 금요일 머미팟"}
       value={name}
       maxLength={20}
       showCount
-      autoFocus
       onChange={(e) => setName(e.target.value)}
-      onBlur={() => setTouched((s) => ({ ...s, name: true }))}
-      error={touched.name && !name.trim() ? "모임 이름을 넣어 주세요" : undefined}
     />
   );
   const gameField = (
     <TextField
-      label="게임"
-      placeholder="예: 리그 오브 레전드, TR"
+      label="작품명 또는 게임명"
+      placeholder="예: 안개 속 저택"
+      hint={settings?.records_enabled ? "기록에 모을 때 작품명으로 쓰여요." : undefined}
+      autoFocus
+      list={settings?.records_enabled && titles.length ? "my-work-titles" : undefined}
       value={game}
       maxLength={20}
       showCount
       onChange={(e) => setGame(e.target.value)}
-      onBlur={() => setTouched((s) => ({ ...s, game: true }))}
-      error={touched.game && !game.trim() ? "게임 이름을 넣어 주세요" : undefined}
+      onBlur={() => setTouched(true)}
+      error={touched && !game.trim() ? "작품명 또는 게임명을 넣어 주세요" : undefined}
     />
   );
   const capField = (
@@ -145,7 +161,7 @@ export default function CreateRoom() {
           </button>
         </div>
       </div>
-      <p className="text-caption font-normal text-sub">그 전에는 임시 후보가 보이고, 이만큼 모두 들어와 내 캘린더로 등록하면 방장이 확정할 수 있어요. 다 차면 더 들어올 수 없어요.</p>
+      <p className="text-caption font-normal text-sub">총원 모두가 가능 시간을 제출하면 방장이 확정할 수 있어요. 그전까지는 응답한 사람만 반영한 임시 후보가 보여요.</p>
     </div>
   );
   const playField = (
@@ -183,7 +199,7 @@ export default function CreateRoom() {
   const prefField = (
     <div className="flex flex-col gap-1.5">
       <span className="text-[13px] font-semibold">선호 시작 시간대</span>
-      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-4 gap-1.5">
+      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4">
         {PREF_OPTIONS.map((o) => (
           <button
             key={o.key}
@@ -231,8 +247,8 @@ export default function CreateRoom() {
           <Icon name="home" size={16} />
         </span>
         <div>
-          <p className="text-sm font-bold">따로 등록하지 않아도 돼요</p>
-          <p className="text-caption font-normal leading-normal text-sub">들어오는 순간 각자의 루틴과 내 일정으로 계산돼서 바로 추천 후보가 나와요. 안 되는 후보만 [안 돼요]를 누르면 돼요.</p>
+          <p className="text-sm font-bold">가능 시간을 모아 후보를 찾아요</p>
+          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? "방을 만들면 내 루틴으로 가능 시간을 제출해요." : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -250,15 +266,16 @@ export default function CreateRoom() {
       <div className="mx-auto flex w-full max-w-[880px] flex-1 flex-col px-4 pb-4 md:px-6 md:pt-8">
         <div className="flex flex-1 flex-col md:flex-none md:rounded-card md:bg-surface md:p-6 md:shadow-[0_0_0_1px_var(--color-line)]">
           <h1 className="hidden pb-5 text-title1 md:block">모임 만들기</h1>
-          <div className="grid flex-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
-            <div className="flex flex-col gap-5">
-              {nameField}
+          <div className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
+            <div className="flex min-w-0 flex-col gap-5">
               {gameField}
+              {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
+              {nameField}
               {capField}
               {playField}
               {prefField}
             </div>
-            <div className="flex flex-col gap-5">
+            <div className="flex min-w-0 flex-col gap-5">
               {rangeField}
               {minField}
               {notice}

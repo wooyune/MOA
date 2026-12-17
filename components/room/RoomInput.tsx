@@ -25,7 +25,7 @@ import { myAvailMap, saveMyAvail } from "./useRoomData";
  * 달력 = 되는 날(남색 줄) / 안 되는 날(회색), [되는 시간 고치기]로 여러 날 한 번에. 그날 칸 = 시작 가능(남색) + 내 일정(회색).
  * 고치는 곳은 "되는 시간 정하기" 시트 하나(시간 · 이 날 안 돼요 · 루틴대로). 이 방에만 적용돼요.
  */
-export default function RoomInput({ data, me, reload, onDone }: PaneProps & { onDone: () => void }) {
+export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneProps & { onDone: () => void }) {
   const toast = useToast();
   const pc = useIsPC();
   const { settings } = useSession();
@@ -67,6 +67,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
 
   const commit = async (m: SlotMap, kind: "free" | "start" = "free") => {
     try {
+      if (guestSave) return await guestSave(m);
       await saveMyAvail(room.id, me, m, kind);
       await reload();
     } catch {
@@ -116,7 +117,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
     toast(msg, {
       label: "되돌리기",
       onClick: async () => {
-        await saveMyAvail(room.id, me, beforeOk, "start").catch(() => {});
+        if (!guestSave) await saveMyAvail(room.id, me, beforeOk, "start").catch(() => {});
         await commit(before).catch(() => {});
       },
     });
@@ -253,7 +254,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
         <Timetable
           resetKey={selected}
           blocks={isOff ? [] : [...availBlocks(selected, true), ...segs.map(evBlock)]}
-          routine={routineSegments(settings?.routine, selected)}
+          routine={guestSave ? [] : routineSegments(settings?.routine, selected)}
           dayOff={isOff}
           onEmptyClick={() => setTimeFor([selected])}
           emptyHint="이 날은 시작할 수 있는 시간이 없어요. 눌러서 되는 시간을 정해요"
@@ -268,7 +269,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
           dates={timeFor}
           playtime={play}
           initial={timeFor.length === 1 ? myMap.segmentsOn(timeFor[0])[0] : undefined}
-          hasRoutine={!!settings?.routine}
+          hasRoutine={!guestSave && !!settings?.routine?.length}
           onClose={() => setTimeFor(null)}
           onSave={async (s, e) => {
             const n = timeFor.length;
@@ -290,7 +291,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
         />
       )}
 
-      <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={reload} />
+      {!guestSave && <EventEditor target={editor} onClose={() => setEditor(null)} onSaved={reload} />}
     </div>
   );
 }

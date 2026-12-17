@@ -46,6 +46,8 @@ begin
  exception when insufficient_privilege then null; end;
  perform set_config('request.jwt.claims',json_build_object('sub',b,'role','authenticated')::text,true);
  if exists(select from record_groups) or exists(select from record_plays) then raise exception 'premature copy'; end if;
+ assert (select count(*)=2 from notifications where type='record_request' and actor_id=a);
+ assert not exists(select from notifications where type='record_request' and (data - 'actor_name') not in ('{"kind":"compare"}'::jsonb,'{"kind":"share"}'::jsonb));
  j:=records_requests()->'incoming';
  if jsonb_array_length(j)<>2 or j::text like '%SECRET%' or j::text like '%rating%' or j::text like '%owner_answer%'
  then raise exception 'private data'; end if;

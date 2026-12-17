@@ -109,7 +109,8 @@ export default function RoomView({ id }: { id: string }) {
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
   const phase = editing && !room.confirmed_date ? "input" : roomPhase(room);
-  const others = room.room_members.filter((m) => m.user_id !== me);
+  const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
+  const guestKick = room.room_members.some(m => m.user_id === kick?.id && m.guest);
 
   const run = async (fn: () => Promise<unknown>, done?: string, after?: () => void) => {
     try {
@@ -132,7 +133,7 @@ export default function RoomView({ id }: { id: string }) {
         ]
       : [{ label: "나가기", onSelect: () => setAsk("leave") }];
 
-  const sub = `${room.game} · ${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+  const sub = `${room.name === room.game ? "" : room.game + " · "}${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
 
   const top = (
     <TopBar
@@ -177,6 +178,7 @@ export default function RoomView({ id }: { id: string }) {
       {invite && (
         <InviteSheet
           roomId={room.id}
+          guestAllowed={!!room.allow_guests}
           roomName={room.name}
           inviteCode={room.invite_code}
           me={me}
@@ -259,7 +261,7 @@ export default function RoomView({ id }: { id: string }) {
       <Modal
         open={!!kick}
         title={`${kick?.name ?? ""}님을 내보낼까요?`}
-        description="내보낸 사람은 초대 링크로도 다시 들어올 수 없어요."
+        description={guestKick ? "게스트 응답과 재접속 코드를 지우고 새 게스트 참여를 닫아요." : "이 계정은 초대 링크로 다시 참여할 수 없어요."}
         actions={[
           {
             label: "내보내기",
@@ -267,7 +269,7 @@ export default function RoomView({ id }: { id: string }) {
             onClick: () => {
               const k = kick!;
               setKick(null);
-              void run(() => rpc("kick_member", { p_room: room.id, p_user: k.id }), `${k.name}님을 내보냈어요`, reload);
+              void run(() => guestKick ? rpc("manage_guests",{p_room:room.id,p_allow:false,p_remove:k.id}) : rpc("kick_member", { p_room: room.id, p_user: k.id }), `${k.name}님을 내보냈어요`, reload);
             },
           },
         ]}
@@ -316,7 +318,7 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
   );
 }
 
-/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 내 캘린더로 등록함, 흰 바탕 + "등록 전", 방장 왕관, 남은 자리는 점선 */
+/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 가능 시간 제출, 흰 바탕 + "미응답", 방장 왕관, 남은 자리는 점선 */
 /** 방장에게는 다른 사람 옆 x(내보내기). 이름을 누르면 멤버 창 */
 function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me: string; onMember: (id: string) => void; onKick?: (id: string, name: string) => void }) {
   const members = [...room.room_members].sort(
@@ -331,14 +333,14 @@ function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me
             key={m.user_id}
             className={`flex shrink-0 items-center rounded-full ${m.submitted_at ? "bg-sky-light" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-line)]"}`}
           >
-            <button type="button" onClick={() => onMember(m.user_id)} className={`flex items-center gap-1.5 py-1 pl-1 ${onKick && m.user_id !== me ? "pr-1" : "pr-3"}`}>
+            <button type="button" disabled={!!m.guest} onClick={() => onMember(m.user_id)} className={`flex items-center gap-1.5 py-1 pl-1 ${onKick && m.user_id !== me ? "pr-1" : "pr-3"}`}>
             <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
             <span className="text-caption font-bold text-ink">
               {memberName(m.profiles)}
-              {m.user_id === me ? " (나)" : ""}
+              {m.guest ? " · 게스트" : m.user_id === me ? " (나)" : ""}
             </span>
             {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-            {!m.submitted_at && <span className="text-[11px] font-semibold text-faint">등록 전</span>}
+            {!m.submitted_at && <span className="text-[11px] font-semibold text-faint">미응답</span>}
             </button>
             {onKick && m.user_id !== me && (
               <button

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type {Guest} from "@/lib/roomGuests";
 import { fetchDayOffs, fetchMyEvents } from "@/lib/data";
 import { prefillRows, SlotMap, type EventRow } from "@/lib/schedule";
 import { roomDays, type AvailRow, type BusyRow } from "@/lib/room";
@@ -36,7 +37,7 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
         return;
       }
       const mine = room.room_members.find((m) => m.user_id === me);
-      // 예전 방식(등록은 했는데 채워지지 않은 줄)만 루틴으로 채움. 등록 전인 사람은 [내 캘린더로 등록]에서 서버가 채움
+      // 예전 방식(등록은 했는데 채워지지 않은 줄)만 루틴으로 채움. 등록 전인 사람은 [내 가능 시간 제출]에서 서버가 채움
       if (mine && !mine.prefilled && mine.submitted_at && !room.confirmed_date && !prefilling.current) {
         prefilling.current = true;
         const from = room.range_start > today() ? room.range_start : today();
@@ -48,17 +49,21 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
         await sb().from("room_members").update({ prefilled: true }).eq("room_id", id).eq("user_id", me);
         mine.prefilled = true;
       }
-      const [a, b, ev, offs, cr] = await Promise.all([
+      const [a, b, ev, offs, cr, guests] = await Promise.all([
         sb().from("availability").select("id,user_id,date,start_min,end_min,kind").eq("room_id", id),
         rpc<BusyRow[]>("room_busy", { p_room: id }),
         fetchMyEvents(id),
         fetchDayOffs(),
         sb().from("change_requests").select("id,user_id,reason,status,created_at").eq("room_id", id).eq("status", "pending"),
+        sb().from("room_guests").select("id,slots").eq("room_id", id),
       ]);
+      if (guests.error) throw guests.error;
+      const guestSlots = (guests.data ?? []).flatMap((g: Pick<Guest, "id" | "slots">) =>
+        (g.slots ?? []).map(s => ({...s, user_id:g.id})));
       if (a.error) throw a.error;
       setData({
         room,
-        avail: (a.data ?? []) as AvailRow[],
+        avail: [...(a.data ?? []), ...guestSlots] as AvailRow[],
         busy: b ?? [],
         myEvents: ev.filter((e) => e.meeting_room_id !== id),
         myDayOffs: offs,
@@ -104,6 +109,7 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
       .on("postgres_changes", { event: "*", schema: "public", table: "rooms", filter: `id=eq.${id}` }, soon)
       .on("postgres_changes", { event: "*", schema: "public", table: "room_members", filter: `room_id=eq.${id}` }, soon)
       .on("postgres_changes", { event: "*", schema: "public", table: "availability", filter: `room_id=eq.${id}` }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "room_guests", filter: `room_id=eq.${id}` }, soon)
       .subscribe();
     window.addEventListener("focus", soon);
     return () => {

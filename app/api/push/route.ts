@@ -18,6 +18,7 @@ const KEY_OF: Record<string, string> = {
   became_host: "room_news",
   deadline_member: "room_news",
   deadline_host: "room_news",
+  record_request: "record_request",
   friend_request: "friend_request",
 };
 
@@ -28,12 +29,13 @@ const LABEL: Record<string, string> = {
   all_submitted: "후보가 나왔어요",
   change_request: "변경 요청",
   change_kept: "변경 요청 결과",
-  submit_reminder: "시간 등록 요청",
+  submit_reminder: "가능 시간 제출 요청",
   room_invite: "새 모임 초대",
   member_left: "멤버 나감",
   became_host: "방장이 됨",
   deadline_member: "협의 기간 끝",
   deadline_host: "2주 지남",
+  record_request: "기록 요청",
   friend_request: "친구 요청",
 };
 
@@ -55,7 +57,7 @@ function body(n: Noti): string {
     case "change_kept":
       return "방장이 일정을 유지하기로 했어요.";
     case "submit_reminder":
-      return "아직 시작 가능 시간을 등록하지 않았어요.";
+      return "아직 가능 시간을 제출하지 않았어요.";
     case "room_invite":
       return `${actor}님이 모임에 초대했어요.`;
     case "member_left":
@@ -66,6 +68,8 @@ function body(n: Noti): string {
       return "협의 기간이 끝났어요. 방을 열어 후보를 확인해 주세요.";
     case "deadline_host":
       return "만든 지 2주가 지났어요. 모임을 유지할까요?";
+    case "record_request":
+      return "새 요청이 도착했어요. 요청함에서 확인해 주세요.";
     case "friend_request":
       return `${actor}님이 친구 요청을 보냈어요.`;
     default:
@@ -99,7 +103,7 @@ export async function POST(req: Request) {
   const payload = JSON.stringify({
     title: room ? `${room} · ${LABEL[n.type] ?? "알림"}` : `MOA · ${LABEL[n.type] ?? "알림"}`,
     body: body(n),
-    url: n.type === "friend_request" ? "/friends" : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
+    url: n.type === "record_request" ? "/records?inbox=1" : n.type === "friend_request" ? "/friends" : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
     tag: `moa-${n.id}`,
   });
 

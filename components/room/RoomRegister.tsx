@@ -1,35 +1,52 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import { useToast } from "@/components/common/Toast";
+import RoutineEditor, { useRoutineState } from "@/components/signup/RoutineEditor";
 import { errorText } from "@/lib/data";
-import { durationLabel, hhmm, endLabel } from "@/lib/time";
+import { prefLabel } from "@/lib/room";
+import { prefillRows, routineSummary } from "@/lib/schedule";
+import { durationLabel, today } from "@/lib/time";
 import { useSession } from "@/lib/session";
 import { rpc } from "@/lib/supabase/client";
 import { BottomBar, type PaneProps } from "./RoomParts";
 
-/**
- * 등록 전(R-03 앞): 링크·초대로 들어오면 "참여만" 상태.
- * [내 캘린더로 등록]을 눌러야 루틴과 내 일정이 이 방 계산에 들어가요. 그 전에는 내 캘린더를 방에 내보내지 않아요.
- */
 export default function RoomRegister({ data, calc, reload }: PaneProps) {
   const { room } = data;
-  const { settings } = useSession();
+  const { settings, patchSettings } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [remember, setRemember] = useState(false);
   const hasRoutine = !!settings?.routine?.length;
+  const choice = useRoutineState(null);
+  const from = room.range_start > today() ? room.range_start : today();
+  const slots = choice.empty ? [] : prefillRows(choice.rules, from, room.range_end, room.playtime_min);
+  const ready = hasRoutine || slots.length > 0;
 
   const register = async () => {
+    if (busy || !ready) return;
     setBusy(true);
     try {
-      await rpc("register_room", { p_room: room.id });
+      if (hasRoutine) {
+        await rpc("register_room", { p_room: room.id });
+      } else {
+        await rpc("submit_room_times", { p_room: room.id, p_slots: slots });
+      }
+      let message = "가능 시간을 제출했어요";
+      if (!hasRoutine && remember) {
+        try {
+          await patchSettings({ routine: choice.rules });
+          message = "가능 시간을 제출하고 기본 루틴으로 저장했어요";
+        } catch {
+          message = "이 방에 제출했지만 기본 루틴 저장에 실패했어요. 내 정보에서 다시 설정해 주세요.";
+        }
+      }
       await reload();
-      toast("내 캘린더로 등록했어요");
+      toast(message);
     } catch (e) {
-      toast(errorText(e, "등록하지 못했어요. 다시 시도해주세요."));
+      toast(errorText(e, "가능 시간을 제출하지 못했어요. 다시 시도해 주세요."));
       setBusy(false);
     }
   };
@@ -40,37 +57,28 @@ export default function RoomRegister({ data, calc, reload }: PaneProps) {
         <span className="flex size-11 items-center justify-center rounded-full bg-lime">
           <Icon name="room" size={24} className="text-navy" />
         </span>
-        <h2 className="text-title2">내 캘린더로 등록할까요?</h2>
-        <p className="text-body leading-normal text-sub">
-          등록하면 {hasRoutine ? "내 루틴" : "하루 종일"}에서 내 캘린더 일정을 뺀 시간으로 이 방의 후보를 계산해요. 일정 제목은 보이지 않고 다른 멤버에게는 회색 &quot;불가능&quot;으로만 보여요.
+        <h2 className="text-title2">{hasRoutine ? "내 루틴으로 가능 시간을 제출할까요?" : "언제 게임을 시작할 수 있나요?"}</h2>
+        <p className="text-sm text-sub">{room.game} · 플레이 {durationLabel(room.playtime_min)} · 선호 시작 {prefLabel(room)}</p>
+        <p className="text-sm leading-normal text-sub">
+          {hasRoutine ? "내 루틴에서" : "이번 방에서 선택한 시간 중"} 기존 일정과 겹치는 시간은 자동으로 제외해요. 다른 멤버에게는 일정 제목이 보이지 않아요.
         </p>
-        <ul className="flex flex-col gap-1.5 rounded-xl bg-fill/60 px-4 py-3 text-caption font-normal text-sub">
-          <li>
-            <b className="font-semibold text-ink">{room.game}</b> · 플레이 {durationLabel(room.playtime_min)}
-            {room.pref_start != null && room.pref_end != null && (
-              <>
-                {" "}
-                · 선호 시작 {hhmm(room.pref_start)} ~ {endLabel(room.pref_end, { short: true })}
-              </>
-            )}
-          </li>
-          <li>
-            지금 {calc.n}명 등록 · {calc.unseen.length}명 등록 전
-          </li>
-        </ul>
-        {!hasRoutine && (
-          <p className="text-caption font-normal text-sub">
-            루틴이 없어서 하루 종일 되는 것으로 계산돼요.{" "}
-            <Link href="/me?routine=1" className="font-semibold text-navy underline underline-offset-2">
-              루틴 먼저 정하기
-            </Link>
-          </p>
+        {hasRoutine ? (
+          <p className="rounded-xl bg-sky-light p-3 text-sm font-semibold">{routineSummary(settings?.routine)} 시작</p>
+        ) : (
+          <fieldset disabled={busy} className="min-w-0 space-y-3">
+            <RoutineEditor state={choice} />
+            {!choice.empty && !ready && <p role="alert" className="text-sm text-danger-text">남은 모임 기간에 해당 요일이 없어요. 다른 요일을 선택해 주세요.</p>}
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="size-5 accent-navy" />
+              앞으로도 이 시간을 기본 루틴으로 사용하기
+            </label>
+          </fieldset>
         )}
+        <p className="text-caption text-sub">응답 {calc.n}/{calc.total}명 · 참여 {room.room_members.length}/{calc.total}명</p>
       </section>
-
       <BottomBar>
-        <Button size="lg" block loading={busy} onClick={register} className="md:max-w-[320px]">
-          내 캘린더로 등록
+        <Button size="lg" block disabled={!ready} loading={busy} onClick={register} className="md:max-w-[320px]">
+          내 가능 시간 제출
         </Button>
       </BottomBar>
     </div>
