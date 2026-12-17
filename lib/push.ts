@@ -43,22 +43,57 @@ export async function askPush(): Promise<NotificationPermission> {
   return p;
 }
 
-/** 내 정보 [테스트 알림 보내기]: 이 기기 구독을 맞춘 뒤 나에게 테스트 알림을 보내고, 결과를 문구로 돌려줘요 */
+/** 정해진 시간 안에 안 끝나면 오류를 냄. 폰 브라우저에 따라 권한·구독이 대답 없이 멈추는 일이 있어요 */
+class StepTimeout extends Error {}
+function within<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new StepTimeout()), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
+/** 내 정보 [테스트 알림 보내기]: 이 기기 구독을 맞춘 뒤 나에게 테스트 알림을 보내고, 결과를 문구로 돌려줘요.
+ *  단계마다 시간 제한이 있어서 어디서 멈췄는지 문구로 알려 줘요(로딩이 끝없이 돌지 않게). */
 export async function sendTestPush(): Promise<string> {
   if (!PUBLIC_KEY) return "푸시가 아직 설정되지 않았어요.";
   if (typeof Notification === "undefined" || !("serviceWorker" in navigator)) return "이 브라우저는 알림을 받을 수 없어요. 앱으로 설치해서 열어 주세요.";
-  const p = Notification.permission === "default" ? await askPush() : Notification.permission;
+  let p: NotificationPermission;
+  try {
+    p = Notification.permission === "default" ? await within(askPush(), 30_000) : Notification.permission;
+  } catch {
+    return "알림 권한 창에 대답이 없어요. 폰 설정에서 MOA(또는 브라우저) 알림을 켜고 다시 눌러 주세요.";
+  }
   if (p !== "granted") return "알림 권한이 꺼져 있어요. 폰 설정에서 MOA(또는 브라우저) 알림을 켜 주세요.";
-  await syncPush();
-  const { data } = await sb().auth.getSession();
-  const token = data.session?.access_token;
+  try {
+    await within(syncPush(), 15_000);
+  } catch (e) {
+    return e instanceof StepTimeout
+      ? "이 기기를 알림 받을 곳으로 등록하지 못했어요(시간 초과). 앱을 완전히 껐다 켜고 다시 눌러 주세요."
+      : "이 기기를 알림 받을 곳으로 등록하지 못했어요. 앱을 껐다 켜고 다시 눌러 주세요.";
+  }
+  let token: string | undefined;
+  try {
+    const { data } = await within(sb().auth.getSession(), 10_000);
+    token = data.session?.access_token;
+  } catch {
+    return "로그인 정보를 확인하지 못했어요. 다시 로그인해 주세요.";
+  }
   if (!token) return "다시 로그인해 주세요.";
-  const res = await fetch("/api/push/test", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  let res: Response;
+  try {
+    res = await within(fetch("/api/push/test", { method: "POST", headers: { authorization: `Bearer ${token}` } }), 20_000);
+  } catch {
+    return "서버가 대답하지 않아요. 잠시 뒤 다시 눌러 주세요.";
+  }
   const r = (await res.json().catch(() => ({}))) as { ok?: boolean; reason?: string; sent?: number; devices?: number; errors?: { status?: number }[] };
   if (r.reason === "not configured") return "서버에 푸시 키가 없어요. 관리자에게 알려 주세요.";
+  if (r.reason === "auth") return "로그인이 만료됐어요. 다시 로그인해 주세요.";
   if (!r.ok) return "보내지 못했어요. 다시 시도해주세요.";
   if (!r.devices) return "이 기기가 등록되지 않았어요. 앱을 껐다 켜고 다시 눌러 주세요.";
   if (r.sent) return "테스트 알림을 보냈어요. 안 오면 폰 설정에서 알림이 켜져 있는지 확인해 주세요.";
   const code = r.errors?.[0]?.status;
-  return code === 403 ? "예전 등록이라 지웠어요. 앱을 껐다 켜고 다시 눌러 주세요." : `보내지 못했어요(${code ?? "알 수 없음"}). 관리자에게 알려 주세요.`;
+  return code === 403 || code === 404 || code === 410 ? "예전 등록이라 지웠어요. 앱을 껐다 켜고 다시 눌러 주세요." : `보내지 못했어요(${code ?? "알 수 없음"}). 관리자에게 알려 주세요.`;
 }
