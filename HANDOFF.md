@@ -35,7 +35,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `next/font/google`은 쓰지 않고 시스템 폰트 스택(Pretendard 우선)을 씁니다.
 - 새 API를 쓸 땐 `node_modules/next/dist/docs/`의 문서를 먼저 확인합니다.
 
-## 5. 현재 코드 상태 (작업 브랜치 `claude/gifted-fermat-k6tnw6`)
+## 5. 현재 코드 상태 (`main`)
 
 모든 화면(A-01 ~ N-01)이 Supabase에 연결돼 있고, `npm run build` · `npm run lint` · `tsc`가 통과합니다. 테스트 계정 3개로 브라우저에서 처음부터 끝까지 확인했습니다.
 
@@ -86,11 +86,17 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `public/sw.js`(알림 띄우기·누르면 이동), `lib/push.ts`(권한 → 구독 저장), `app/api/push/route.ts`(DB `dispatch_push`가 부름, 끈 종류는 안 보냄).
 - 켜려면: `npx web-push generate-vapid-keys`로 키를 만들고 Vercel 환경 변수에 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `PUSH_SECRET`(아무 긴 문자열)을 넣은 뒤, DB에 `insert into app_config values ('push_url','https://배포주소/api/push'), ('push_secret','같은 문자열');`. 키가 없으면 푸시 없이 알림창만 씀.
 
+**배포 상태 (2026-12-17 확인)**
+- Vercel 프로젝트 `innu4/moa`가 GitHub와 연결돼 있어 `main`에 합치면 자동 배포됨. 운영 주소 https://moa-nine-mu.vercel.app (`main` 072daf1 배포 성공).
+- 배포본은 서울 Supabase(`swehymokttayaptwyuwd`)를 씀. `/api/keepalive` → `{"ok":true,"auth":200,"db":200}`. `/login`·`/manifest.webmanifest`·`/sw.js`·`/robots.txt` 200.
+- 웹 푸시: Vercel 키가 들어가 있고 DB `app_config`에 `push_url`(위 주소 `/api/push`)·`push_secret`이 있음. `net._http_response`에 `/api/push` 200 응답이 쌓임.
+- 카카오 로그인은 쓰지 않으므로(코드에 `signInWithOAuth` 없음) Kakao provider·`/auth/callback` Redirect URL 설정은 필요 없음.
+- 유출 비밀번호 검사는 Supabase 유료 플랜 기능이고, 가입이 `phone_signup` RPC라 어차피 거치지 않음.
+
 **남은 일**
-1. Vercel 배포: 환경 변수(위 푸시 키, 필요하면 `NEXT_PUBLIC_SUPABASE_URL`/`ANON_KEY`).
-2. Supabase Auth: Kakao provider 켜기, Redirect URL에 `https://배포주소/auth/callback` 추가. 카카오 개발자 콘솔에 Supabase 콜백 주소 등록.
-3. 실제 폰에서 바텀시트 손잡이·앱 설치·푸시 확인. 앱스토어 앱 대신 PWA: `app/manifest.ts`, `public/icons/`(임시 로고 마크로 만든 192·512·maskable·apple 180), `lib/install.ts`(beforeinstallprompt 받아 두기, 루트 `InstallCapture`가 sw.js 등록), 내 정보 맨 아래 [앱 다운로드](안드로이드·크롬은 설치 창, 아이폰은 "공유 → 홈 화면에 추가" 시트). 로고가 바뀌면 아이콘 PNG를 다시 만듦.
-4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
+1. 실제 폰에서 바텀시트 손잡이·앱 설치(PWA)·푸시(내 정보 [테스트 알림 보내기]) 확인. 로고가 바뀌면 `public/icons/` PNG를 다시 만듦.
+2. (선택) Vercel 환경 변수 `CRON_SECRET`: 지금은 비어 있어 `/api/keepalive`를 누구나 부를 수 있음(읽기 전용이라 큰 문제는 없음).
+3. (선택) GitHub Actions 백업 비밀값 `SUPABASE_DB_URL`·`BACKUP_PASSPHRASE`(아래 "운영").
 
 **운영 (무료 플랜 대비)**
 - 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
@@ -159,7 +165,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 - 화면 ID 하나 = 작업 단위 하나. 브랜치 이름 예: `feat/H-01-home`
 - 커밋 메시지는 한국어로 짧게
-- 진행 상황: 모든 화면 개발과 Supabase 연결이 끝났습니다. 다음은 Vercel 배포·점검(5장 "남은 일")
+- 진행 상황: 모든 화면 개발·Supabase 연결·Vercel 배포가 끝났습니다. 남은 건 실제 폰 점검(5장 "남은 일")
 - 추천 개발 순서: C-01 공통 컴포넌트(Button, Modal, Toast, BottomSheet) → Timetable/MonthCalendar → H-01/H-02 → R-01~R-05 → A-01~A-04(Supabase 연결과 함께) → F-01 → M-01 → N-01
 
 ## 9. 실행
