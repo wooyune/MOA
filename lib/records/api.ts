@@ -102,6 +102,7 @@ export async function pruneAutoRecords(catKeys: string[], defaultKey: string): P
     .select("id")
     .in("id", workIds)
     .eq("title_edited", false)
+    .eq("collection_edited", false)
     .is("rating", null)
     .is("one_liner", null)
     .is("review", null)

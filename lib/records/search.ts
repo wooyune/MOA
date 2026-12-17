@@ -41,6 +41,15 @@ export type WorkView = {
   minutes: number;
 };
 
+function summarize(plays: Play[]) {
+  return {
+    plays,
+    latest: plays.findLast((p) => p.date) ?? plays.at(-1),
+    auto: plays.some((p) => p.status === "auto"),
+    minutes: plays.reduce((sum, p) => sum + (p.start_min != null && p.end_min != null ? p.end_min - p.start_min : 0), 0),
+  };
+}
+
 export function buildViews(b: RecordsBundle): WorkView[] {
   const byWork = new Map<string, Play[]>();
   for (const p of b.plays) {
@@ -54,15 +63,11 @@ export function buildViews(b: RecordsBundle): WorkView[] {
     const all = orderPlays(byWork.get(w.id) ?? []);
     const plays = all.filter(isVisible);
     if (!plays.length) continue;
-    const dated = plays.filter((p) => p.date);
     out.push({
       work: w,
       collection: cols.get(w.collection_id),
-      plays,
       all,
-      latest: dated[dated.length - 1] ?? plays[plays.length - 1],
-      auto: plays.some((p) => p.status === "auto"),
-      minutes: plays.reduce((s, p) => s + (p.start_min != null && p.end_min != null ? p.end_min - p.start_min : 0), 0),
+      ...summarize(plays),
     });
   }
   return out;
@@ -107,12 +112,12 @@ export function searchViews(views: WorkView[], q: string, f: RecordFilter, sort:
     if (nq) {
       const inTitle = norm(v.work.title).includes(nq) || norm(v.collection?.name ?? "").includes(nq);
       if (!inTitle) {
-        const src = v.all.find((p) => p.src_title && norm(p.src_title).includes(nq));
+        const src = plays.find((p) => p.src_title && norm(p.src_title).includes(nq));
         if (!src) continue;
         via = src.src_title ?? undefined;
       }
     }
-    hits.push({ view: plays === v.plays ? v : { ...v, plays, latest: plays.filter((p) => p.date).at(-1) ?? plays.at(-1) }, via });
+    hits.push({ view: plays === v.plays ? v : { ...v, ...summarize(plays) }, via });
   }
   const latestKey = (h: Hit) => (h.view.latest?.date ?? "") + String(h.view.latest?.start_min ?? 0).padStart(4, "0");
   const cmp: Record<RecordSort, (a: Hit, b: Hit) => number> = {

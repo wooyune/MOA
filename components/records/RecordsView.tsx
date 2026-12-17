@@ -48,7 +48,7 @@ export default function RecordsView() {
         <h1 className="pt-2 text-title1 md:pt-6">나의 기록</h1>
         <EmptyState
           title="나만의 기록을 모아보세요"
-          description="캘린더에 등록한 일정으로 작품과 함께한 친구를 모아볼 수 있어요"
+          description="카테고리를 연결하면 끝난 일정이 작품별로 모여요"
           action={<Button onClick={() => setOnboard(true)}>{settings?.records_paused_at ? "기록 다시 켜기" : "기록 시작하기"}</Button>}
         />
         {onboard && <RecordsOnboarding onClose={() => setOnboard(false)} />}
@@ -98,7 +98,7 @@ function Records() {
   const nFilter = filterCount(filter);
   const open = (id: string) => (pc ? setSelected(id) : router.push(`/records/w/${id}`));
 
-  const statusLabel = prefs.status === "done" ? `플레이 완료 ${views.length}개` : prefs.status === "upcoming" ? "예정" : "진행 중";
+  const statusLabel = prefs.status === "done" ? `플레이 완료 ${hits.length}개` : prefs.status === "upcoming" ? "예정" : "진행 중";
 
   const header = (
     <div className="flex items-center gap-1 pt-1 md:pt-5">

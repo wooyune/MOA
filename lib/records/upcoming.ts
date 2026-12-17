@@ -21,11 +21,12 @@ export type UpcomingItem = {
 const at = (d: DateStr, min: number) => parseDate(d).getTime() + min * 60000;
 
 /** 연결된 카테고리의 앞으로 days일 안 일정 + 확정 모임 (끝나지 않은 것, 날짜순) */
-export async function fetchUpcoming(b: RecordsBundle, days = 90): Promise<UpcomingItem[]> {
+export async function fetchUpcoming(b: RecordsBundle, userId: string, days = 90): Promise<UpcomingItem[]> {
   const [events, rm] = await Promise.all([
     fetchMyEvents(),
-    sb().from("room_members").select("room_id,category_id").not("category_id", "is", null),
+    sb().from("room_members").select("room_id,category_id").eq("user_id", userId).not("category_id", "is", null),
   ]);
+  if (rm.error) throw rm.error;
   return upcomingFrom(b, events, (rm.data ?? []) as { room_id: string; category_id: string }[], days);
 }
 

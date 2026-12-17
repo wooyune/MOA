@@ -5,7 +5,8 @@ import Icon from "@/components/common/Icon";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import { FlowerDot, useCategories, useDefaultCategoryName } from "@/components/calendar/CategorySheet";
-import { fetchLinks, setMeetingCategory } from "@/lib/records/api";
+import { setMeetingCategory } from "@/lib/records/api";
+import { loadRecords } from "@/lib/records/store";
 import { useSession } from "@/lib/session";
 import { sb } from "@/lib/supabase/client";
 import RecordsOnboarding from "./RecordsOnboarding";
@@ -20,6 +21,7 @@ export default function MeetingCategory({ roomId, me }: { roomId: string; me: st
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
   const [cat, setCat] = useState<string | null | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [onboard, setOnboard] = useState<string | null>(null);
 
@@ -37,24 +39,36 @@ export default function MeetingCategory({ roomId, me }: { roomId: string; me: st
 
   const pick = async (id: string | null) => {
     setOpen(false);
+    if (saving) return;
+    setSaving(true);
     const prev = cat;
     setCat(id);
     try {
       await setMeetingCategory(roomId, id);
-      if (!id) return toast("카테고리를 뺐어요");
-      if (!settings?.records_enabled) return setOnboard(id);
-      const { links } = await fetchLinks();
-      toast(links.some((l) => l.category_id === id) ? "모임이 끝나면 나의 기록에 모여요" : "카테고리를 정했어요");
     } catch {
       setCat(prev);
-      toast("저장하지 못했어요. 다시 시도해주세요.");
+      setSaving(false);
+      return toast("저장하지 못했어요. 다시 시도해주세요.");
+    }
+    // 저장 후 수집만 실패해도 이미 저장된 카테고리를 되돌리지 않는다.
+    try {
+      if (settings?.records_enabled) {
+        await loadRecords({ force: true });
+      } else if (id) {
+        return setOnboard(id);
+      }
+      toast(id ? "내 카테고리를 정했어요" : "카테고리를 뺐어요");
+    } catch {
+      toast("카테고리는 저장했어요. 기록을 다시 열어 주세요.");
+    } finally {
+      setSaving(false);
     }
   };
 
   if (cat === undefined) return null;
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] items-center gap-2 rounded-xl bg-surface px-4 text-left shadow-[0_0_0_1px_var(--color-line)]">
+      <button type="button" disabled={saving} onClick={() => setOpen(true)} className="flex min-h-[52px] items-center gap-2 rounded-xl bg-surface px-4 text-left shadow-[0_0_0_1px_var(--color-line)]">
         <span className="min-w-0 flex-1">
           <span className="block text-body font-semibold">내 카테고리</span>
           <span className="block text-caption text-sub">나만 보여요 · 기록에 모을 때 써요</span>

@@ -41,7 +41,7 @@ export function WorkRows({ items, onOpen }: { items: { view: WorkView; via?: str
   return (
     <div className="flex flex-col gap-4">
       {groups.map((g) => (
-        <section key={g.key + g.label} aria-label={g.label}>
+        <section key={g.items[0].view.work.id} aria-label={g.label}>
           <h3 className="pb-1.5 text-caption font-bold text-sub">{g.label}</h3>
           <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
             {g.items.map(({ view: v, via }) => (

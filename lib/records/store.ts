@@ -10,7 +10,9 @@ import type { DatePrecision, Play, RecordsBundle, SyncResult, Work } from "./typ
 
 type State = { bundle: RecordsBundle | null; status: "idle" | "loading" | "ok" | "error" };
 
-let state: State = { bundle: null, status: "idle" };
+const initialState: State = { bundle: null, status: "idle" };
+let state = initialState;
+let generation = 0;
 let loading: Promise<SyncResult | null> | null = null;
 const subs = new Set<() => void>();
 
@@ -29,26 +31,33 @@ export function subscribeRecords(f: () => void) {
   };
 }
 const snapshot = () => state;
-const serverSnapshot = (): State => ({ bundle: null, status: "idle" });
+const serverSnapshot = () => initialState;
 
 /**
  * 수집(records_sync) 뒤에 통째로 다시 받음. 수집은 1분 안이면 서버가 건너뜀(force로 무시).
  * 새로 들어오거나 정리된 수를 돌려줌 (토스트용)
  */
 export function loadRecords({ force = false, sync = true } = {}): Promise<SyncResult | null> {
-  if (loading) return loading;
+  const current = generation;
+  if (loading) {
+    if (!force) return loading;
+    // 변경 전에 시작한 조회가 끝난 뒤 최신 DB 상태로 다시 수집한다.
+    return loading.catch(() => null).then(() => current === generation ? loadRecords({ force, sync }) : null);
+  }
   if (!state.bundle) set({ status: "loading" });
   loading = (async () => {
     try {
       const res = sync ? await syncRecords(force) : null;
+      if (current !== generation) return null;
       const bundle = await fetchBundle();
+      if (current !== generation) return null;
       set({ bundle, status: "ok" });
       return res;
     } catch (e) {
-      if (!state.bundle) set({ status: "error" });
+      if (current === generation && !state.bundle) set({ status: "error" });
       throw e;
     } finally {
-      loading = null;
+      if (current === generation) loading = null;
     }
   })();
   return loading;
@@ -65,7 +74,9 @@ export function useRecords() {
 
 /** 로그아웃·전체 삭제 때 비움 */
 export function clearRecords() {
-  set({ bundle: null, status: "idle" });
+  generation++;
+  loading = null;
+  set(initialState);
 }
 
 const saveError = () => new Error("저장하지 못했어요. 다시 시도해주세요.");
