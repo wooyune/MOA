@@ -1,5 +1,5 @@
 # Supabase 무료 플랜 대비
-# 1) 매일: Supabase API를 한 번 불러서 "7일 동안 안 씀 → 멈춤"을 막음
+# 1) 매일: Supabase API를 한 번 불러서 "7일 동안 안 씀 → 멈춤"을 막음 (예비. 주 장치는 Vercel Cron → app/api/keepalive)
 # 2) 매주 일요일 새벽(한국 시간 월요일 03:43): DB를 내보내 암호화한 뒤 Actions 아티팩트로 90일 보관
 #    저장소가 공개라서 반드시 암호화해서 올림. 비밀 값 두 개가 없으면 백업은 건너뜀:
 #    - SUPABASE_DB_URL: Supabase 대시보드 > Connect > Session pooler 연결 문자열 (비밀번호 포함)
@@ -21,8 +21,8 @@ jobs:
     steps:
       - name: Supabase API 한 번 부르기
         env:
-          URL: https://jdgoewuqjhichxdyukgy.supabase.co
-          KEY: sb_publishable_OgpHbmmI716HWL_s6t4ypA_342ENSKZ # 사이트에 이미 공개된 키
+          URL: https://swehymokttayaptwyuwd.supabase.co
+          KEY: sb_publishable_Wdw65jxzZJ9t195ewWaVAg__L4lr_b7 # 사이트에 이미 공개된 키
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/auth/v1/health" -H "apikey: $KEY")
           echo "auth health: $code"

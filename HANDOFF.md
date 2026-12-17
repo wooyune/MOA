@@ -40,6 +40,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 모든 화면(A-01 ~ N-01)이 Supabase에 연결돼 있고, `npm run build` · `npm run lint` · `tsc`가 통과합니다. 테스트 계정 3개로 브라우저에서 처음부터 끝까지 확인했습니다.
 
 **Supabase**
+- 프로젝트: **`MOA-seoul`(`swehymokttayaptwyuwd`, 서울 ap-northeast-2)**. 2026-12-17에 아일랜드(`jdgoewuqjhichxdyukgy`, eu-west-1)에서 옮김(한국에서 요청마다 0.25초쯤 느려서). 사용자·비밀번호·일정·알림·친구·프로필 사진까지 그대로 옮겼고, 옮긴 뒤 행 수와 내용 해시가 같은 것을 확인함. 옛 프로젝트는 확인이 끝나면 대시보드에서 지움.
+- 옮길 때 실DB에만 있고 파일에는 없던 것을 `0003b`·`0016b`·`0019b`·`0023_sync_live.sql`로 옮김. 이제 `0001`부터 차례로 적용하면 실DB와 같은 구조가 됨(새 Supabase 프로젝트는 anon에 표 권한을 다 열어 두므로 `0023`이 좁힘).
+- `0023`에서 웹 푸시 서버(service_role)에 `notifications`·`user_settings`·`push_subscriptions` 읽기 권한을 줌. 예전 DB에는 이 권한이 없어서 자동 푸시가 늘 `sent: 0`으로 끝났음.
 - `supabase/migrations/0001~0004` 실DB에 적용됨. 다른 사람에게 영향 주는 동작은 전부 SECURITY DEFINER RPC(`0002_functions.sql`)이고 알림도 그 안에서 넣음. pg_cron `run_jobs()` 5분마다(30분 전 리마인더, 2주 협의 기간, 지난 모임 이동, 30일 지난 알림 지우기).
 - 클라이언트: `lib/supabase/{env,client,server}.ts`(`sb()`, `rpc()`), `proxy.ts`(비로그인 → /login?next=), `app/auth/callback`.
 
@@ -73,10 +76,12 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 4. (완료) 프로필 사진 업로드: Storage 공개 버킷 `avatars`(`0005_avatars.sql`, 내 폴더 `{id}/`만 올리기·지우기, 512KB). `lib/avatar.ts`가 256px JPEG로 줄여 올리고 예전 사진은 지움. [기본 이미지]·탈퇴 때도 지움.
 
 **운영 (무료 플랜 대비)**
-- `.github/workflows/db-keepalive-backup.yml`: 매일 Supabase API를 한 번 불러 7일 무사용 정지를 막고, 매주 월 03:43(KST) DB(`public`, `auth`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
+- 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
+- `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
 - 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업만 건너뜀. Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
 - 복원: 아티팩트를 받아 `gpg -d moa-YYYYMMDD.dump.gpg > moa.dump` → `pg_restore --no-owner -d "<DB 연결 문자열>" moa.dump`.
-- 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔. 그때는 Actions 탭에서 다시 켬.
+- 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔(깨우기는 Vercel Cron이 하니 백업만 멈춤). GitHub가 메일로 알려 주면 Actions 탭에서 다시 켬.
+- `supabase/migrations/0022_cron_log_cleanup.sql`: pg_cron `moa-cron-log-cleanup`이 매일 7일 지난 `cron.job_run_details`를 지움(5분마다 도는 `moa-jobs` 기록이 쌓이지 않게).
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).
 - `supabase/migrations/0017_default_category_name.sql`: `user_settings.default_category_name`(카테고리 없는 일정 "기본"의 이름, null이면 "기본"). 화면은 `useDefaultCategoryName()`.
 - `supabase/migrations/0019_register_step.sql`: 들어오기와 등록 분리. `join_by_code`·`invite_friends`는 채우지 않음, `register_room`이 `_prefill_member` + 알림, `room_busy`는 등록한 사람(과 나) 것만, `_room_filled`·`run_jobs`는 `submitted_at` 기준. 화면 `room/RoomRegister.tsx`.
