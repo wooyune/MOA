@@ -96,6 +96,8 @@ export default function LoginView() {
         }
         if (r !== "ok") throw new Error(r);
       }
+      // 앱의 로그인 상태를 먼저 채우고 이동해야 SessionGate가 로그인 전으로 보고 /login으로 되돌리지 않음
+      await session.refresh();
       router.replace(next ?? "/");
     } catch {
       toast(mode === "login" ? "닉네임이나 비밀번호가 맞지 않아요" : mode === "reset" ? "바꾸지 못했어요. 다시 시도해 주세요" : "가입하지 못했어요. 다시 시도해 주세요");

@@ -1,6 +1,6 @@
 "use client";
 
-import { sb } from "@/lib/supabase/client";
+import { myId, sb } from "@/lib/supabase/client";
 import { addDays, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 
 /** 할 일 반복: 매일 / 평일 / 매주(date의 요일) */
@@ -84,11 +84,7 @@ export class TodoBook {
   }
 }
 
-async function uid() {
-  const { data } = await sb().auth.getUser();
-  if (!data.user) throw new Error("로그인이 필요해요");
-  return data.user.id;
-}
+const uid = myId;
 
 export async function fetchTodos(today: DateStr): Promise<{ todos: Todo[]; checks: TodoCheck[] }> {
   const me = await uid();

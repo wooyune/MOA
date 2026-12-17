@@ -17,8 +17,8 @@ const sameKey = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.eve
 export async function syncPush() {
   if (!PUBLIC_KEY || typeof window === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
   if (Notification.permission !== "granted") return;
-  const { data } = await sb().auth.getUser();
-  if (!data.user) return;
+  const { data } = await sb().auth.getSession();
+  if (!data.session) return;
   const reg = await navigator.serviceWorker.register("/sw.js");
   const key = urlBase64ToUint8Array(PUBLIC_KEY);
   let sub = await reg.pushManager.getSubscription();
@@ -32,7 +32,7 @@ export async function syncPush() {
   sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const json = sub.toJSON() as { endpoint: string; keys?: { p256dh: string; auth: string } };
   if (!json.keys) return;
-  await sb().from("push_subscriptions").upsert({ endpoint: json.endpoint, user_id: data.user.id, p256dh: json.keys.p256dh, auth: json.keys.auth });
+  await sb().from("push_subscriptions").upsert({ endpoint: json.endpoint, user_id: data.session.user.id, p256dh: json.keys.p256dh, auth: json.keys.auth });
 }
 
 /** 권한을 묻고 허락하면 구독까지 */

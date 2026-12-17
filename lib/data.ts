@@ -1,16 +1,12 @@
 "use client";
 
-import { rpc, sb } from "@/lib/supabase/client";
+import { myId, rpc, sb } from "@/lib/supabase/client";
 import type { EventRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
 const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day,series_id";
 
-async function uid() {
-  const { data } = await sb().auth.getUser();
-  if (!data.user) throw new Error("로그인이 필요해요");
-  return data.user.id;
-}
+const uid = myId;
 
 /** 내 일정. roomId를 주면 그 방에서만 쓰는 일정도 같이 */
 export async function fetchMyEvents(roomId?: string): Promise<EventRow[]> {
