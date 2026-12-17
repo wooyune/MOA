@@ -16,6 +16,7 @@ import { collectFrom, moveCollectionWorks, previewRecords, pruneAutoRecords, unl
 import { loadRecords, reorderCollections, useRecords } from "@/lib/records/store";
 import { COLLECT_RANGES, DEFAULT_KEY, type Collection, type CollectRange } from "@/lib/records/types";
 import { sb } from "@/lib/supabase/client";
+import { removeCovers } from "@/lib/records/cover";
 import { COLLECTION_ICONS } from "./DefaultCover";
 import { syncMessage } from "./RecordsOnboarding";
 import { RadioList } from "./parts";
@@ -61,8 +62,10 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
 
   const remove = async (c: Collection, moveTo: string | null) => {
     try {
+      const covers = moveTo ? [] : (bundle?.works ?? []).filter((w) => w.collection_id === c.id).map((w) => w.cover_path);
       const { error } = await sb().rpc("records_delete_collection", { p_collection: c.id, p_move_to: moveTo });
       if (error) throw error;
+      void removeCovers(covers).catch(() => {});
       await loadRecords({ sync: false });
       toast("컬렉션을 삭제했어요");
     } catch {

@@ -33,3 +33,37 @@ begin
   if exists(select from record_plays where id=p) then raise exception 'leak'; end if;
 end $$;
 rollback;
+
+-- 합친 작품이 반복 일정의 다음 회차도 받음 (캠페인을 다른 작품에 합친 뒤 2회차가 다시 갈라지지 않게)
+begin;
+do $$
+declare
+  me uuid := gen_random_uuid(); cat uuid := gen_random_uuid(); ev uuid := gen_random_uuid();
+  d0 date := current_date - 20; target uuid; auto_w uuid; n int;
+begin
+  insert into auth.users(id, email, aud, role) values (me, me || '@records.test', 'authenticated', 'authenticated');
+  set local role authenticated;
+  perform set_config('request.jwt.claims', json_build_object('sub', me, 'role', 'authenticated')::text, true);
+  insert into categories(id, name, color) values (cat, 'TRPG', 'purple');
+  -- 매주 반복이지만 아직 1회차만 끝남(2회차는 repeat_until을 늘려 나중에 끝나게)
+  insert into events(id, user_id, title, date, start_min, end_min, repeat_days, repeat_until, category_id)
+    values (ev, me, '캠페인 자동 이름', d0, 600, 700, array[extract(dow from d0)::int], d0, cat);
+  perform records_enable(jsonb_build_array(jsonb_build_object('category_id', cat, 'name', 'TRPG')), null);
+  perform records_sync(true);
+  select work_id into auto_w from record_plays where source_key like 'e:' || ev || ':%';
+  insert into record_works(collection_id, title) select collection_id, '내 캠페인' from record_works where id = auto_w returning id into target;
+  perform records_regroup(auto_w, target);
+  update events set repeat_until = d0 + 7 where id = ev;
+  perform records_sync(true);
+  select count(*) into n from record_plays where work_id = target;
+  if n <> 2 then raise exception 'merged series split again: % plays in target', n; end if;
+  if (select count(*) from record_works) <> 1 then raise exception 'extra work created'; end if;
+  -- 표지는 내 폴더 경로만
+  begin
+    update record_works set cover_path = 'data:image/jpeg;base64,AAAA' where id = target;
+    raise exception 'data url allowed';
+  exception when check_violation then null; end;
+  update record_works set cover_path = me || '/' || target || '-1765000000000.jpg' where id = target;
+  raise notice 'record_details merge ok';
+end $$;
+rollback;
