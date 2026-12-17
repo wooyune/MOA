@@ -10,21 +10,33 @@ const WORK_COLS = "id,collection_id,title,title_edited,source_series,source_room
 // 아직 0025가 없는 환경에서도 기존 회차를 읽을 수 있게 한다.
 const PLAY_COLS = "*";
 
-/** 컬렉션·연결·작품·회차를 한 번에 (한 사람 수백~수천 줄이라 통째로 받아 화면에서 계산) */
+// PostgREST 응답 상한으로 인해 작품 수와 참여 횟수가 조용히 잘리지 않도록 한다.
+async function pages<T extends { id: string }>(table: string, cols: string): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    let query = sb().from(table).select(cols).order("id").limit(200);
+    if (rows.length) query = query.gt("id", rows[rows.length - 1].id);
+    const { data, error } = await query;
+    if (error) throw error;
+    rows.push(...(data as unknown as T[]));
+    if (data.length < 200) return rows;
+  }
+}
+
 export async function fetchBundle(): Promise<RecordsBundle> {
   const [c, l, w, p] = await Promise.all([
     sb().from("record_collections").select(COLLECTION_COLS).order("position").order("created_at"),
     sb().from("record_collection_links").select("category_id,collection_id,collect_from"),
-    sb().from("record_works").select(WORK_COLS),
-    sb().from("record_plays").select(PLAY_COLS).limit(10000),
+    pages<Work>("record_works", WORK_COLS),
+    pages<Play>("record_plays", PLAY_COLS),
   ]);
-  const err = c.error ?? l.error ?? w.error ?? p.error;
+  const err = c.error ?? l.error;
   if (err) throw err;
   return {
     collections: (c.data ?? []) as Collection[],
     links: (l.data ?? []) as CollectionLink[],
-    works: (w.data ?? []) as Work[],
-    plays: (p.data ?? []) as Play[],
+    works: w,
+    plays: p,
   };
 }
 

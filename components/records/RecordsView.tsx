@@ -16,6 +16,7 @@ import { EMPTY_FILTER, SORTS, buildViews, filterCount, searchViews, type RecordF
 import { clearRecords, loadRecords, useRecords } from "@/lib/records/store";
 import { useIsPC } from "@/lib/useMedia";
 import { useSession } from "@/lib/session";
+import Insights from "./Insights";
 import CollectionSheet from "./CollectionSheet";
 import ExcludedList from "./ExcludedList";
 import FilterSheet from "./FilterSheet";
@@ -100,6 +101,33 @@ function Records() {
   const open = (id: string) => (pc ? setSelected(id) : router.push(`/records/w/${id}`));
 
   const statusLabel = prefs.status === "done" ? `플레이 완료 ${hits.length}개` : prefs.status === "upcoming" ? "예정" : "진행 중";
+
+  const [tab, setTab] = useState("컬렉션");
+  const [friend, setFriend] = useState("");
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("friend");
+    if (!id) return;
+    const timer = setTimeout(() => { setTab("함께한 친구"); setFriend(id); }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+  const tabs = (
+    <nav className="flex border-b border-line" aria-label="기록 보기">
+      {["컬렉션", "함께한 친구", "통계"].map(name => (
+        <button key={name} aria-pressed={name === tab}
+          className={"h-11 flex-1 text-sm font-semibold " + (tab === name ? "border-b-2 border-navy text-navy" : "text-sub")}
+          onClick={() => { setFriend(""); setSelected(null); setTab(name); }}>
+          {name}
+        </button>
+      ))}
+    </nav>
+  );
+  if (bundle && tab !== "컬렉션") return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 md:px-6">
+      <h1 className="pt-2 text-title1 md:pt-6">나의 기록</h1>
+      {tabs}
+      <Insights key={tab} bundle={bundle} stats={tab==="통계"} initial={friend}/>
+    </div>
+  );
 
   const header = (
     <div className="flex items-center gap-1 pt-1 md:pt-5">
@@ -187,6 +215,7 @@ function Records() {
     <div className="mx-auto flex w-full max-w-6xl flex-1 gap-6 px-4 pb-8 md:px-6">
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         {header}
+        {bundle && tabs}
         {searching && pc && (
           <div className="flex items-center gap-2">
             <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-lg bg-surface px-3 shadow-[inset_0_0_0_1.5px_var(--color-border)] focus-within:shadow-[inset_0_0_0_2px_var(--color-navy)]">

@@ -1,0 +1,103 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Sheet from "@/components/common/Sheet";
+import Button from "@/components/common/Button";
+import { useToast } from "@/components/common/Toast";
+export default function Recap({ year, items, close }: { year: string; items: [string, string][]; close: () => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    toast = useToast();
+  const [show, set] = useState(items.map((_, i) => i < 4));
+  useEffect(() => {
+    const ctx = canvas.current!.getContext("2d")!;
+    ctx.fillStyle = "#172746";
+    ctx.fillRect(0, 0, 900, 1350);
+    const write = (s: string, x: number, y: number, size: number, color = "#fcfaf0") => {
+      ctx.fillStyle = color;
+      ctx.font = "bold " + size + "px sans-serif";
+      ctx.fillText(s, x, y, 770);
+    };
+    write("MOA     /     " + year, 65, 104, 36, "#d2f690");
+    write("올해 내가 피운 기록", 65, 207, 70);
+    const flower = (x: number, y: number, r: number, c: string) => {
+      ctx.save();
+      ctx.translate(x, y);
+      for (let i = 0; i < 7; i++) {
+        ctx.rotate((Math.PI * 2) / 7);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.ellipse(0, r, r * 0.66, r, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#172746";
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    flower(426, 487, 112, "#d2f690");
+    flower(705, 380, 42, "#a9b8ff");
+    flower(161, 620, 48, "#fbad99");
+    items
+      .filter((_, i) => show[i])
+      .forEach(([label, value], i) => {
+        const y = 817 + 85 * i;
+        write(label, 65, y, 32, "#bfcbdf");
+        ctx.textAlign = "right";
+        write(value.slice(0, 18), 835, y, 38);
+        ctx.textAlign = "left";
+      });
+  }, [items, show, year]);
+  const [canShare, enable] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => enable(Boolean(navigator.canShare?.({ files: [new File([""], "moa.png", { type: "image/png" })] }))), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  function exportCard(share: boolean) {
+    canvas.current?.toBlob(async (blob) => {
+      if (!blob) return toast("이미지를 만들지 못했어요");
+      const file = new File([blob], "MOA-" + year + ".png", { type: "image/png" });
+      if (share) {
+        try {
+          await navigator.share({ files: [file] });
+        } catch (err) {
+          if ((err as Error).name !== "AbortError") toast("이미지를 저장한 뒤 공유해 주세요.");
+        }
+        return;
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    });
+  }
+  return (
+    <Sheet
+      open
+      title="올해 내가 피운 기록"
+      onClose={close}
+      footer={
+        <div className="flex gap-2">
+          <Button block onClick={() => exportCard(false)}>
+            이미지 저장
+          </Button>
+          {canShare && (
+            <Button variant="soft" onClick={() => exportCard(true)}>
+              공유
+            </Button>
+          )}
+        </div>
+      }
+    >
+      <canvas ref={canvas} width={900} height={1350} className="mx-auto w-full max-w-72 rounded-2xl" aria-label="결산 미리보기" />
+      <p className="my-3 text-caption text-sub">카드에 담을 항목을 골라 주세요. 이름과 사진, 후기는 들어가지 않아요.</p>
+      <div className="grid grid-cols-2 text-sm">
+        {items.map(([label], i) => (
+          <label className="py-2" key={label}>
+            <input type="checkbox" checked={show[i]} onChange={() => set(show.map((v, j) => (j === i ? !v : v)))} /> {label}
+          </label>
+        ))}
+      </div>
+    </Sheet>
+  );
+}

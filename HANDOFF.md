@@ -71,7 +71,8 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 모바일 검색은 전체 화면(history 한 칸, 뒤로 가기로 닫힘), PC는 목록 위 입력칸.
 - 점검: `supabase/tests/records_0024.sql`(임시 사용자 2명, 끝에 rollback, 0024b 포함).
 - 2단계 `0025_record_details.sql`(실DB 적용됨, 2026-12-17): 회차 `people`(친구 id 또는 `local:<uuid>` 지인, 트리거가 친구 관계 확인)·`campaign`, 별점·한줄평·후기·스포일러(`components/records/Journal.tsx`), 작품 묶기·분리 `records_regroup`. 합치면 반복 일정 연결이 `record_work_series`로 옮겨져 다음 회차도 합친 작품으로 들어옴. 표지는 비공개 버킷 `covers`(`{uid}/{work}-{시각}.jpg`, 600×800 JPEG 300KB, `lib/records/cover.ts`가 서명 주소를 한 번에 받음). 작품·컬렉션·전체 삭제·탈퇴 때 파일도 지움. 점검 `supabase/tests/record_details.sql`. 임시 계정으로 표지·별점·지인·합치기 확인 뒤 삭제.
-- 3단계(함께한 친구·통계), 4단계(고정 멤버·보내기·비교)는 PR #45·#46.
+- 3단계 `0026_record_contacts.sql`(실DB 적용됨, 2026-12-17): 기록 탭 [컬렉션 | 함께한 친구 | 통계](`components/records/Insights.tsx`), 친구 상세(친구 화면에서 `/records?friend=`), 지인을 친구·다른 지인에 연결 `records_link_contact`(같은 회차에 이미 있으면 한 줄로 합침), 연말 결산 PNG(`Recap.tsx`), 함께한 친구로 모임 만들기(`lib/records/roomDraft.ts`). 통계 기간은 검색과 같은 `playInPeriod`. 점검 `record_contacts.sql`, `lib/records/insights.test.ts`(jiti). 임시 계정 2개로 친구 상세·통계·결산 저장 확인 뒤 삭제.
+- 4단계(고정 멤버·보내기·비교)는 PR #46.
 
 **알아 둘 것**
 - 모임방 가능한 시간: 처음 들어오면 `useRoomData`가 루틴(없으면 하루 종일)으로 `availability`를 채우고 `room_members.prefilled=true`. 고칠 때는 내 줄을 칸 지도(SlotMap)로 바꿔 통째로 다시 씀(`saveMyAvail`). 계산(`computeRoom`)은 "가능한 시간 − 내 일정"이라 일정이 겹쳐 있어도 됨.

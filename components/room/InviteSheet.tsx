@@ -7,6 +7,7 @@ import Checkbox from "@/components/common/Checkbox";
 import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
 import { errorText } from "@/lib/data";
+import { draft } from "@/lib/records/roomDraft";
 import { fetchFriendships, type Friendship } from "@/lib/friends";
 import { inviteUrl } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
@@ -35,10 +36,15 @@ export default function InviteSheet({ roomId, roomName, inviteCode, me, memberId
 
   useEffect(() => {
     fetchFriendships(me).then(
-      (list) => setFriends(list.filter((f) => f.status === "accepted")),
+      (list) => {
+        const friends = list.filter((f) => f.status === "accepted");
+        setFriends(friends);
+        const item = justCreated && draft(me, roomId, true);
+        if (item) setPicked(friends.map(f => f.other.id).filter(id => item.ids.includes(id) && id !== me));
+      },
       () => setFriends([]),
     );
-  }, [me]);
+  }, [me, justCreated, roomId]);
 
   const shown = useMemo(() => (friends ?? []).filter((f) => !memberIds.includes(f.other.id) && (f.other.nickname ?? "").includes(q.trim())), [friends, memberIds, q]);
 
