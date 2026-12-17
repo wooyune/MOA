@@ -56,13 +56,14 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [blocksDay, setBlocksDay] = useState(!!ev?.blocks_day);
   const [start, setStart] = useState(ev?.all_day ? 19 * 60 : (ev?.start_min ?? (target.mode === "new" ? target.start : 0)));
   const [end, setEnd] = useState(ev?.all_day ? 20 * 60 : (ev?.end_min ?? (target.mode === "new" ? target.end : 30)));
-  const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
+  // 기간만 정한 일정(매일 + 종료일)은 반복 "안 함" + 기간으로 보여 줌
+  const everyDayInRange = ev?.repeat_days?.length === 7 && !!ev.repeat_until;
+  const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length && !everyDayInRange ? ev.repeat_days : null);
   const [categoryId, setCategoryId] = useState<string | null>(ev?.category_id ?? prefill?.categoryId ?? null);
   const [manage, setManage] = useState(false);
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
-  const [showDate, setShowDate] = useState(false);
   // 반복 기간: 시작(= 일정 날짜) ~ 종료일. 어느 칸의 달력을 열었는지
   const [showRange, setShowRange] = useState<"from" | "until" | null>(null);
   const [titleErr, setTitleErr] = useState(false);
@@ -78,8 +79,9 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     end_min: timed ? end : 1440,
     all_day: !timed,
     blocks_day: !timed && blocksDay,
-    repeat_days: repeat && repeat.length ? repeat : null,
-    repeat_until: repeat && repeat.length ? until : null,
+    // 반복 "안 함"에 끝나는 날만 있으면 그 기간 매일
+    repeat_days: repeat && repeat.length ? repeat : until ? [0, 1, 2, 3, 4, 5, 6] : null,
+    repeat_until: (repeat && repeat.length) || until ? until : null,
     scope_room_id: scopeRoom ?? null,
     category_id: categoryId,
     memo: memo.trim() || null,
@@ -175,25 +177,43 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         <div className="flex flex-col gap-5 pt-1">
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold">날짜</span>
-            <button
-              type="button"
-              onClick={() => setShowDate((v) => !v)}
-              aria-expanded={showDate}
-              className="flex h-[52px] items-center justify-between rounded-lg bg-surface px-4 text-base shadow-[inset_0_0_0_1.5px_var(--color-border)]"
-            >
-              {dateLabel(date)}
-              <Icon name="down" size={18} className="text-sub" />
-            </button>
-            {showDate && (
+            <div className="flex items-center gap-2">
+              {(["from", "until"] as const).map((k, i) => (
+                <Fragment key={k}>
+                  {i === 1 && <span className="text-sub">~</span>}
+                  <button
+                    type="button"
+                    aria-expanded={showRange === k}
+                    aria-label={k === "from" ? "시작 날짜" : "끝나는 날짜"}
+                    onClick={() => setShowRange(showRange === k ? null : k)}
+                    className={`flex h-[52px] min-w-0 flex-1 items-center justify-center rounded-lg bg-surface px-3 text-[15px] font-semibold ${
+                      showRange === k ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[inset_0_0_0_1.5px_var(--color-border)]"
+                    } ${k === "until" && !until ? "text-sub" : "text-ink"}`}
+                  >
+                    {k === "from" ? dateLabel(date) : until ? `${dateLabel(until)}까지` : repeat ? "계속 반복" : "하루만"}
+                  </button>
+                </Fragment>
+              ))}
+            </div>
+            {until && !repeat && <span className="text-caption text-sub">이 기간 동안 매일 들어가요</span>}
+            {showRange && (
               <div className="rounded-xl bg-cream p-3">
                 <MiniCalendar
-                  value={date}
+                  value={showRange === "from" ? date : until}
+                  min={showRange === "until" ? date : undefined}
                   onChange={(d) => {
-                    setDate(d);
-                    if (until && until < d) setUntil(null);
-                    setShowDate(false);
+                    if (showRange === "from") {
+                      setDate(d);
+                      if (until && until < d) setUntil(null); // 시작이 끝을 넘으면 끝을 비움
+                    } else setUntil(d === date && !repeat ? null : d);
+                    setShowRange(null);
                   }}
                 />
+                {showRange === "until" && until && (
+                  <button type="button" onClick={() => { setUntil(null); setShowRange(null); }} className="mt-1 h-9 w-full text-[13px] font-semibold text-sub">
+                    {repeat ? "끝나는 날 없이 계속 반복" : "하루만"}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -327,45 +347,6 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
                     );
                   })}
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-caption text-sub">기간</span>
-                  <div className="flex items-center gap-2">
-                    {(["from", "until"] as const).map((k, i) => (
-                      <Fragment key={k}>
-                        {i === 1 && <span className="text-sub">~</span>}
-                        <button
-                          type="button"
-                          aria-expanded={showRange === k}
-                          aria-label={k === "from" ? "반복 시작일" : "반복 종료일"}
-                          onClick={() => setShowRange(showRange === k ? null : k)}
-                          className={`flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg bg-surface px-3 text-sm font-semibold ${showRange === k ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[inset_0_0_0_1.5px_var(--color-border)]"}`}
-                        >
-                          {k === "from" ? dateLabel(date) : until ? `${dateLabel(until)}까지` : "계속 반복"}
-                        </button>
-                      </Fragment>
-                    ))}
-                  </div>
-                </div>
-                {showRange && (
-                  <div className="rounded-xl bg-cream p-3">
-                    <MiniCalendar
-                      value={showRange === "from" ? date : until}
-                      min={showRange === "until" ? date : undefined}
-                      onChange={(d) => {
-                        if (showRange === "from") {
-                          setDate(d);
-                          if (until && until < d) setUntil(null); // 시작이 종료일을 넘으면 종료일을 비움
-                        } else setUntil(d);
-                        setShowRange(null);
-                      }}
-                    />
-                    {showRange === "until" && until && (
-                      <button type="button" onClick={() => { setUntil(null); setShowRange(null); }} className="mt-1 h-9 w-full text-[13px] font-semibold text-sub">
-                        종료일 없이 계속 반복
-                      </button>
-                    )}
-                  </div>
-                )}
               </>
             )}
           </div>
