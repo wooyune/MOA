@@ -11,6 +11,7 @@ import Modal from "@/components/common/Modal";
 import MoreMenu, { type MenuItem } from "@/components/common/MoreMenu";
 import Sheet from "@/components/common/Sheet";
 import Skeleton from "@/components/common/Skeleton";
+import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { errorText } from "@/lib/data";
@@ -38,7 +39,7 @@ export default function RoomView({ id }: { id: string }) {
   const { data, state, reload } = useRoomData(id, me, settings?.routine);
   const [editing, setEditing] = useState(false);
   const [invite, setInvite] = useState<"created" | "menu" | null>(null);
-  const [ask, setAsk] = useState<"leave" | "delete" | "transfer" | null>(null);
+  const [ask, setAsk] = useState<"leave" | "delete" | "transfer" | "edit" | null>(null);
   const [kick, setKick] = useState<{ id: string; name: string } | null>(null);
   const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
@@ -126,6 +127,7 @@ export default function RoomView({ id }: { id: string }) {
     ? []
     : isHost
       ? [
+          { label: "모임방 편집", onSelect: () => setAsk("edit") },
           { label: "친구 불러오기 · 초대 링크", onSelect: () => setInvite("menu") },
           ...(others.length ? [{ label: "방장 넘기기", onSelect: () => setAsk("transfer") }] : []),
           { label: "나가기", onSelect: () => setAsk("leave") },
@@ -275,6 +277,18 @@ export default function RoomView({ id }: { id: string }) {
         ]}
         onClose={() => setKick(null)}
       />
+      {ask === "edit" && (
+        <EditRoomSheet
+          room={room}
+          onClose={() => setAsk(null)}
+          onSave={(name, capacity) =>
+            run(() => rpc("update_room", { p_room: room.id, p_name: name, p_capacity: capacity }), "모임방을 고쳤어요", () => {
+              setAsk(null);
+              reload();
+            })
+          }
+        />
+      )}
       {ask === "transfer" && (
         <TransferSheet
           members={others.map((m) => ({ id: m.user_id, name: memberName(m.profiles) }))}
@@ -286,6 +300,63 @@ export default function RoomView({ id }: { id: string }) {
         />
       )}
     </div>
+  );
+}
+
+/** 방장 ⋯ > 모임방 편집: 이름과 총원. 총원은 지금 들어온 사람 수보다 줄일 수 없음 */
+function EditRoomSheet({ room, onClose, onSave }: { room: RoomWithMembers; onClose: () => void; onSave: (name: string, capacity: number) => Promise<void> }) {
+  const joined = room.room_members.length;
+  const [name, setName] = useState(room.name);
+  const [cap, setCap] = useState(Math.max(room.capacity ?? joined, joined, 2));
+  const [busy, setBusy] = useState(false);
+  const floor = Math.max(2, joined);
+  const changed = name.trim() !== room.name || cap !== room.capacity;
+  const minNote = room.min_members && room.min_members >= cap ? `최소 인원(${room.min_members}명)은 "전원"으로 바뀌어요.` : null;
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="모임방 편집"
+      footer={
+        <Button
+          block
+          loading={busy}
+          disabled={!changed}
+          onClick={async () => {
+            setBusy(true);
+            await onSave(name.trim(), cap);
+            setBusy(false);
+          }}
+        >
+          저장
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-5 pt-1">
+        <TextField label="모임 이름" hint="비워 두면 작품명이나 게임명을 사용해요." placeholder={room.game} value={name} maxLength={20} showCount onChange={(e) => setName(e.target.value)} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-semibold">모임 총원 (나 포함)</span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-caption text-sub">지금 {joined}명 들어와 있어요</span>
+            <div className="flex h-11 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+              <button type="button" aria-label="한 명 줄이기" disabled={cap <= floor} onClick={() => setCap(cap - 1)} className="flex size-11 items-center justify-center text-ink disabled:text-faint">
+                −
+              </button>
+              <span className="min-w-[56px] text-center text-body font-bold" aria-live="polite">
+                {cap}명
+              </span>
+              <button type="button" aria-label="한 명 늘리기" disabled={cap >= 20} onClick={() => setCap(cap + 1)} className="flex size-11 items-center justify-center text-ink disabled:text-faint">
+                +
+              </button>
+            </div>
+          </div>
+          <p className="text-caption font-normal text-sub">
+            {cap <= joined ? "총원이 다 찼어요. 모두 가능 시간을 내면 후보가 나와요." : `${cap - joined}자리가 남아요.`}
+            {minNote ? ` ${minNote}` : ""}
+          </p>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 
