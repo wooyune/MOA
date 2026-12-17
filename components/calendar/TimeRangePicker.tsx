@@ -45,7 +45,7 @@ function TimeBox({ label, value, nextDay, active, onClick }: { label: string; va
         {label}
         {nextDay && <span className="rounded-xs bg-lime px-1.5 text-[11px] font-bold text-navy">다음 날</span>}
       </span>
-      <span className="text-subtitle font-bold text-ink">{hhmm(value % DAY)}</span>
+      <span className="text-subtitle font-bold text-ink">{value === DAY ? "24:00" : hhmm(value % DAY)}</span>
     </button>
   );
 }
@@ -77,7 +77,7 @@ export default function TimeRangePicker({ start, end, onChange, quick, followDur
       <div className="flex items-center gap-2">
         <TimeBox label={labels[0]} value={start} active={open === "start"} onClick={() => setOpen(open === "start" ? null : "start")} />
         <span className="text-sub">~</span>
-        <TimeBox label={labels[1]} value={end} nextDay={end >= DAY} active={open === "end"} onClick={() => setOpen(open === "end" ? null : "end")} />
+        <TimeBox label={labels[1]} value={end} nextDay={end > DAY} active={open === "end"} onClick={() => setOpen(open === "end" ? null : "end")} />
       </div>
 
       {open && (
