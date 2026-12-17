@@ -72,6 +72,17 @@ export function useRecords() {
   return s;
 }
 
+/** 기록 탭 밖(일정 편집 등)에서 기록을 바꿨을 때: 이미 받아 둔 게 있으면 다시 받음 */
+export function recordsChanged() {
+  if (state.bundle) void loadRecords({ sync: false, force: true }).catch(() => {});
+}
+
+/** 원본이 없어진 회차: 남기기(직접 넣은 기록으로 바꿈) 또는 지우기 */
+export async function resolveSource(ids: string[], keep: boolean) {
+  await rpc("records_resolve_source", { p_ids: ids, p_keep: keep });
+  await loadRecords({ sync: false, force: true });
+}
+
 /** 로그아웃·전체 삭제 때 비움 */
 export function clearRecords() {
   generation++;

@@ -141,3 +141,17 @@ export async function unlinkCollection(c: Pick<Collection, "id" | "link_default"
     if (e) throw e;
   }
 }
+
+/**
+ * 지우려는 일정에서 나온 회차 id (일정을 지우기 전에 "기록을 남길까요?"를 묻는 데 씀)
+ * - this: 그날 회차만 / after: 그날부터 / all: 그 일정에서 나온 회차 전부
+ */
+export async function playsFromEvent(ev: { id: string; series_id?: string | null }, occurrence: DateStr, scope: "all" | "this" | "after") {
+  const series = ev.series_id ?? ev.id;
+  let q = sb().from("record_plays").select("id").eq("source_type", "event").in("status", ["auto", "confirmed"]);
+  q = scope === "this" ? q.eq("source_key", `e:${series}:${occurrence}`) : q.eq("source_event_id", ev.id);
+  if (scope === "after") q = q.gte("date", occurrence);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []).map((p) => p.id as string);
+}
