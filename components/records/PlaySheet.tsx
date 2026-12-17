@@ -82,7 +82,7 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
   };
 
   return (
-    <Sheet
+    <Sheet full
       open
       z="z-[60]"
       onClose={onClose}
