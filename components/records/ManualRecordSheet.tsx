@@ -11,6 +11,8 @@ import TimeRangePicker from "@/components/calendar/TimeRangePicker";
 import { buildViews, playDateLabel, similar, type WorkView } from "@/lib/records/search";
 import { addManualPlay, addManualWork, loadRecords, useRecords } from "@/lib/records/store";
 import { sb } from "@/lib/supabase/client";
+import { SessionNotes, type Notes } from "./People";
+import { field } from "./Journal";
 import DatePrecisionPicker, { type PreciseDate } from "./DatePrecisionPicker";
 
 /**
@@ -32,7 +34,14 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
   const [busy, setBusy] = useState(false);
   const [dup, setDup] = useState<WorkView | null>(null);
 
+  const [rating, rate] = useState<number | null>(null);
+  const [notes, edit] = useState<Notes>({
+    role: null, people: [], character: null, seq_override: null, campaign: null, memo: null, review: null,
+  });
   const play = () => ({
+    ...notes,
+    people: notes.people?.length ? notes.people : undefined,
+    campaign: notes.campaign || undefined,
     date: when.date,
     date_precision: when.date_precision,
     start_min: when.date_precision === "day" && time ? time.start : null,
@@ -69,7 +78,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
       const same = buildViews(bundle).find((v) => v.work.collection_id === coll && similar(v.work.title, t));
       if (same) return setDup(same);
     }
-    return run(async () => addManualWork(t, await ensureCollection(), play()), "기록을 추가했어요");
+    return run(async () => addManualWork(t, await ensureCollection(), play(), rating), "기록을 추가했어요");
   };
 
   return (
@@ -143,6 +152,17 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
                 시간 넣기 (선택)
               </Button>
             ))}
+          <details>
+            <summary className="cursor-pointer py-2 text-sm font-bold text-navy">역할 · 함께한 사람 · 감상 (선택)</summary>
+            <SessionNotes value={notes} set={edit}/>
+            {!work && <label className="mt-3 block text-sm">새 작품 별점
+              <select aria-label="새 작품 별점" className={field} value={rating??0} onChange={e=>rate(Number(e.target.value)||null)}>
+                <option value={0}>평가 안 함</option>
+                {Array.from({length:10},(_,i)=>5-i/2).map(n=><option key={n} value={n}>★ {n.toFixed(1)}</option>)}
+              </select>
+              <span className="text-caption text-sub">기존 작품에 회차만 추가할 때는 원래 별점을 유지해요.</span>
+            </label>}
+          </details>
         </div>
       </Sheet>
 
