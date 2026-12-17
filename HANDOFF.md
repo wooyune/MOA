@@ -65,7 +65,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 수집은 `records_sync()`(security invoker, 1분 throttle). 기록 탭을 열 때·켜기·연결을 바꿀 때 부름. 사라진 회차는 입력이 없으면 지우고, 입력이 있으면 `source_gone`. 연결을 끊은 카테고리·`collect_from` 이전·쉬는 기간(`records_gaps`)은 건드리지 않음.
 - 지운 작품의 원본 키는 `record_skips`에 남아 다시 수집되지 않음(계획 문서에 없던 표). 기록 전체 삭제는 컬렉션·연결까지 지우고 메뉴를 숨김.
 - 컬렉션 관리: 줄마다 ⋯(고치기 · 연결 해제 · 기록 옮기기 · 삭제). 연결을 끊을 때 "후기·별점 없는 자동 기록 지우기"를 고를 수 있음(`lib/records/api.ts` `pruneAutoRecords`, 손댄 회차·작품은 남김).
-- `0024b_records_collection_edited.sql`: 직접 옮긴 작품(`record_works.collection_edited`)은 수집이 연결 컬렉션으로 되돌리지 않음. **앱이 옮길 때 이 칸을 쓰므로 배포 전에 실DB에 적용해야 함.**
+- `0024b_records_collection_edited.sql`: 직접 옮긴 작품(`record_works.collection_edited`)은 수집이 연결 컬렉션으로 되돌리지 않음. 실DB 적용됨(2026-12-17).
 - 모바일 검색은 전체 화면(history 한 칸, 뒤로 가기로 닫힘), PC는 목록 위 입력칸.
 - 점검: `supabase/tests/records_0024.sql`(임시 사용자 2명, 끝에 rollback, 0024b 포함).
 - 2단계(사람·표지·별점·후기·합치기), 3단계(함께한 친구·통계), 4단계(고정 멤버·보내기·비교)는 아직.
