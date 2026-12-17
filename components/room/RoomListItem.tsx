@@ -1,11 +1,11 @@
 import Link from "next/link";
 import AvatarStack from "@/components/common/AvatarStack";
 import Badge from "@/components/common/Badge";
-import { memberName, roomComplete, roomTotal } from "@/lib/room";
+import { isRegistered, memberName, roomComplete, roomTotal } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { dateLabel, dday, durationLabel, hhmm } from "@/lib/time";
 
-/** R-01 방 한 줄: 상태 줄 + 방 이름 + 게임·플레이타임 + 참여 막대(협의 중) / 멤버 아바타(확정) */
+/** R-01 방 한 줄: 상태 줄 + 방 이름 + 게임·플레이타임 + 응답 막대(협의 중) / 멤버 아바타(확정) */
 export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: string }) {
   const members = room.room_members;
   const mine = members.find((m) => m.user_id === me);
@@ -13,8 +13,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
   const isHost = room.host_id === me;
   /** 내가 아직 등록하지 않은 방 */
   const todo = !confirmed && !!mine && !mine.submitted_at;
-  /** 방장에게만: 아직 등록하지 않은 멤버 수 */
-  const unseen = !confirmed && isHost ? members.filter((m) => !m.submitted_at).length : 0;
+  const submitted = members.filter(isRegistered).length;
   const keep = !confirmed && room.kept && (isHost || todo);
   const total = roomTotal(room, members.length);
   const allIn = !confirmed && roomComplete(room, members);
@@ -41,8 +40,8 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
             <span className="font-bold text-sub">협의 중</span>
             <span className="ml-auto flex gap-1">
               {keep && <Badge tone="keep">2주 유지</Badge>}
-              {todo && <Badge tone="todo">등록 필요</Badge>}
-              {unseen > 0 && <Badge tone="talking">등록 전 {unseen}명</Badge>}
+              {todo && <Badge tone="todo">시간 입력 필요</Badge>}
+              {!todo && members.length > submitted && <Badge tone="talking">{members.length - submitted}명 응답 대기</Badge>}
               {allIn && <Badge tone="talking">후보 보기</Badge>}
             </span>
           </>
@@ -52,16 +51,16 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-sub">
-            {room.game} · {durationLabel(room.playtime_min)}
+            {room.name !== room.game && room.game + " · "}{durationLabel(room.playtime_min)}
             {confirmed && ` · ${members.length}명`}
           </p>
           {!confirmed && (
             <div className="mt-1.5 flex items-center gap-2">
               <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill">
-                <span className="block h-full rounded-full bg-sky" style={{ width: `${(members.length / Math.max(1, total)) * 100}%` }} />
+                <span className="block h-full rounded-full bg-sky" style={{ width: `${(submitted / Math.max(1, total)) * 100}%` }} />
               </span>
               <span className="text-caption text-sub">
-                {members.length}/{total}명 참여{members.length < total ? ` · ${total - members.length}자리 남음` : ""}
+                응답 {submitted}/{total}명 · 참여 {members.length}/{total}명
               </span>
             </div>
           )}

@@ -15,7 +15,7 @@ import { BottomBar, MinusBadge, type PaneProps } from "./RoomParts";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 import { SlotMap } from "@/lib/schedule";
 
-/** 모임방 상세(확정 전): 들어오면 바로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
+/** 모임방 상세(확정 전): 제출한 시간으로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
 export default function RoomStatus(props: PaneProps & { onEdit: () => void; onInvite?: () => void }) {
   const { data, calc, me, isHost, reload, onEdit, onInvite } = props;
   const { room } = data;
@@ -83,11 +83,11 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
           ? isHost
             ? "후보를 누르면 그 시간으로 확정해요. 안 되는 후보는 [안 돼요]를 눌러 주세요."
             : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."
-          : "루틴과 내 일정으로 계산했어요. 모두 들어와 등록하면 다시 계산되고 방장이 확정할 수 있어요."}
+          : "응답한 사람의 시간만 반영했어요. 모두 제출하면 방장이 확정할 수 있어요."}
       </p>
       {calc.candidates.length === 0 ? (
         <p className="rounded-xl bg-fill p-4 text-caption font-normal leading-normal text-gray-text">
-          선호 시간대({prefLabel(room)})에 {allIn ? "모두" : "지금 들어온 사람이 모두"} 되는 시간이 없어요. 아래 캘린더에서 날짜를 눌러 보거나 내 시간을 고쳐 보세요.
+          선호 시간대({prefLabel(room)})에 {allIn ? "모두" : "지금 응답한 사람이 모두"} 되는 시간이 없어요. 아래 캘린더에서 날짜를 눌러 보거나 내 시간을 고쳐 보세요.
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -97,16 +97,18 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
             return (
               <li
                 key={key}
-                className={`flex items-center gap-2 rounded-xl bg-surface py-2 pl-4 pr-2 ${c.status === "all" ? "shadow-[inset_0_0_0_1.5px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}
+                className={`flex items-center gap-2 rounded-xl bg-surface py-2 pl-4 pr-2 ${allIn && c.status === "all" ? "shadow-[inset_0_0_0_1.5px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}
               >
                 <button type="button" onClick={() => pick(c)} className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left">
-                  <span className="flex items-center gap-1.5 text-body font-bold">
+                  <span className="flex flex-wrap items-center gap-1.5 text-body font-bold">
                     {shortDate(c.date)} {hhmm(c.start)} ~ {endLabel(c.start + room.playtime_min, { short: true })}
-                    {c.status === "all" ? <span className="rounded-full bg-navy px-2 py-0.5 text-[11px] font-extrabold text-white">전원</span> : <MinusBadge />}
+                    {allIn && (c.status === "all" ? <span className="shrink-0 rounded-full bg-navy px-2 py-0.5 text-[11px] font-extrabold text-white">전원 가능</span> : <MinusBadge />)}
                   </span>
                   <span className="text-caption font-normal text-sub">
-                    {c.missing.length ? `못 오는 사람: ${c.missing.join(", ")}` : `되는 사람 ${c.ok.length}/${calc.n}명`}
-                    {calc.unseen.length > 0 && ` · 등록 전 ${calc.unseen.length}명`}
+                    {c.ok.length}/{calc.total}명 가능
+                    {calc.unseen.length > 0 && ` · ${calc.unseen.length}명 미응답`}
+                    {waitingJoin > 0 && ` · 빈자리 ${waitingJoin}명`}
+                    {c.missing.length > 0 && <span className="block">못 오는 사람 · {c.missing.join(", ")}</span>}
                   </span>
                 </button>
                 {mineOk ? (
@@ -131,13 +133,13 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
           <p className="flex-1 text-sm">
             {!allIn ? (
               <>
-                <b>{waitingJoin > 0 ? `${waitingJoin}명 더 들어와 등록하면 확정할 수 있어요` : `${calc.unseen.length}명이 더 등록하면 확정할 수 있어요`}</b>
-                <span className="block text-caption font-normal text-sub">총원 {calc.total}명 중 {members.length}명 참여 · {calc.n}명 등록</span>
+                <b>{waitingJoin > 0 ? `아직 ${waitingJoin}자리가 비어 있어요` : `${calc.unseen.length}명의 응답을 기다리고 있어요`}</b>
+                <span className="block text-caption font-normal text-sub">응답 {calc.n}/{calc.total}명 · 참여 {members.length}/{calc.total}명</span>
               </>
             ) : null}
             {calc.unseen.length > 0 && (
               <span className={`block text-caption font-normal text-sub ${allIn ? "" : "pt-1"}`}>
-                <b className="font-semibold text-ink">등록 전 {calc.unseen.length}명</b> · {calc.unseen.join(", ")} (아직 내 캘린더로 등록하지 않아서 계산에 안 들어가요)
+                <b className="font-semibold text-ink">미응답 {calc.unseen.length}명</b> · {calc.unseen.join(", ")}
               </span>
             )}
           </p>
@@ -168,10 +170,10 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
             look={(d) => {
               const s = calc.stats.get(d);
               if (!s || d < t) return { disabled: true, className: "text-faint" };
-              return dayLook(s);
+              return dayLook(s, calc.total, allIn);
             }}
           />
-          <Legend />
+          <Legend complete={allIn} />
           {allGray && (
             <p className="mt-3 rounded-xl bg-fill p-3 text-caption font-normal leading-normal text-gray-text">
               선호 시간대에 플레이타임({durationLabel(room.playtime_min)})만큼 겹치는 시간이 아직 없어요. 내 시간을 늘리거나 최소 인원을 줄여 보세요.
@@ -182,7 +184,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
 
       <BottomBar>
         <Button size="lg" variant="soft" block onClick={onEdit} className="md:max-w-[320px]">
-          <Icon name="pen" size={16} /> 자세히 보기 · 내 시간 고치기
+          <Icon name="pen" size={16} /> 자세히 보기 · 가능 시간 수정
         </Button>
       </BottomBar>
 
@@ -199,7 +201,15 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
   );
 }
 
-export function dayLook(s: DayStat) {
+function dayLook(s: DayStat, total: number, complete: boolean) {
+  if (!complete) {
+    const count = `${s.best}/${total}`;
+    return {
+      className: s.best ? "bg-sky-light text-ink" : "bg-fill text-gray-text",
+      marks: s.best ? <span className="text-[10px] font-bold">{count}</span> : undefined,
+      label: `임시 · ${count}명 가능`,
+    };
+  }
   switch (s.status) {
     case "all":
       return { className: "bg-navy text-white", label: "전원 가능" };
@@ -212,7 +222,8 @@ export function dayLook(s: DayStat) {
   }
 }
 
-function Legend() {
+function Legend({ complete }: { complete: boolean }) {
+  if (!complete) return <p className="pt-2 text-caption text-sub">임시 집계 · 가능한 인원 / 모임 총원</p>;
   const items: [string, string][] = [
     ["bg-navy", "전원 가능"],
     ["bg-sky", "1명만 안 됨"],
@@ -246,14 +257,14 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
   const ok = okAt(shownStart);
   const okNames = ok.map((u) => calc.names.get(u)!);
   const noNames = calc.submitted.filter((u) => !ok.includes(u)).map((u) => calc.names.get(u)!);
-  const badge = s.status === "all" ? "전원 가능" : s.status === "minus1" ? `-1 · ${s.best}/${s.n}명` : `${s.best}/${s.n}명`;
+  const badge = calc.complete && s.status === "all" ? "전원 가능" : `${calc.complete ? "" : "임시 · "}${s.best}/${calc.total}명 가능`;
 
   return (
     <Sheet
       open
       onClose={onClose}
       title={picking ? `${dateLabel(date)} 확정` : dateLabel(date)}
-      aside={<span className={`rounded-full px-2 py-1 text-caption font-extrabold ${s.status === "all" ? "bg-navy text-white" : s.status === "minus1" ? "bg-sky" : "bg-fill text-gray-text"}`}>{badge}</span>}
+      aside={<span className={`rounded-full px-2 py-1 text-caption font-extrabold ${calc.complete && s.status === "all" ? "bg-navy text-white" : "bg-fill text-gray-text"}`}>{badge}</span>}
       footer={
         isHost && calc.complete ? (
           picking ? (
@@ -337,7 +348,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
             </p>
             {calc.unseen.length > 0 && (
               <p>
-                <b>등록 전</b> <span className="text-sub">{calc.unseen.join(", ")} ({calc.unseen.length}명, 계산에 안 들어감)</span>
+                <b>미응답</b> <span className="text-sub">{calc.unseen.join(", ")} ({calc.unseen.length}명, 계산에 안 들어감)</span>
               </p>
             )}
           </section>
