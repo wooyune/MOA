@@ -1,5 +1,6 @@
 // 검색·필터·정렬 (클라이언트에서 함. 계획 문서 L-03, 10.6)
 import { isVisible, type Collection, type Play, type RecordsBundle, type Work } from "./types";
+import { monthEnd, type DateStr } from "../time";
 
 /** 띄어쓰기·특수문자·대소문자 무시 (DB title_norm과 같은 규칙) */
 export function norm(s: string) {
@@ -99,10 +100,22 @@ export const filterCount = (f: RecordFilter) => (f.from || f.to ? 1 : 0) + (f.in
 
 export type Hit = { view: WorkView; /** 원본 제목에서 찾았으면 그 제목 */ via?: string };
 
+/**
+ * 회차가 기간 [from, to](날짜, 양 끝 포함, 빈 값은 열림) 안에 드는지. 검색과 통계가 같이 씀.
+ * 월·연도만 아는 회차는 그 달·그해 전체가 기간 안에 들어야 함 (2026년만 아는 기록은 "2026년 1월"에 안 나옴)
+ */
+export function playInPeriod(p: Pick<Play, "date" | "date_precision">, from: string | null, to: string | null) {
+  if (!from && !to) return true;
+  if (!p.date || p.date_precision === "unknown") return false;
+  const end = p.date_precision === "day" ? p.date : p.date_precision === "month" ? monthEnd(p.date as DateStr) : p.date.slice(0, 4) + "-12-31";
+  return (!from || p.date >= from) && (!to || end <= to);
+}
+
 export function searchViews(views: WorkView[], q: string, f: RecordFilter, sort: RecordSort): Hit[] {
   const nq = norm(q);
-  const to = f.to ? f.to.slice(0, 7) : null;
-  const from = f.from ? f.from.slice(0, 7) : null;
+  // 필터는 달 단위: from은 그달 1일, to는 그달 말일
+  const from = f.from ? f.from.slice(0, 7) + "-01" : null;
+  const to = f.to ? monthEnd((f.to.slice(0, 7) + "-01") as DateStr) : null;
   const hits: Hit[] = [];
   for (const v of views) {
     if (f.collection !== "all" && v.work.collection_id !== f.collection) continue;
@@ -112,7 +125,7 @@ export function searchViews(views: WorkView[], q: string, f: RecordFilter, sort:
     if(f.person) plays=plays.filter(p=>p.people?.some(x=>norm(x.name).includes(norm(f.person!))));
     if(f.reviewed && !v.work.review && !v.work.one_liner) plays=plays.filter(p=>p.review);
     if (!f.includeAuto) plays = plays.filter((p) => p.status === "confirmed");
-    if (from || to) plays = plays.filter((p) => p.date && (!from || p.date.slice(0, 7) >= from) && (!to || p.date.slice(0, 7) <= to));
+    if (from || to) plays = plays.filter((p) => playInPeriod(p, from, to));
     if (!plays.length) continue;
     let via: string | undefined;
     if (nq) {
