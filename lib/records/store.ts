@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { rpc, sb } from "@/lib/supabase/client";
 import type { DateStr } from "@/lib/time";
 import { fetchBundle, syncRecords } from "./api";
+import { removeCovers } from "./cover";
 import type { DatePrecision, Play, RecordsBundle, SyncResult, Work } from "./types";
 
 type State = { bundle: RecordsBundle | null; status: "idle" | "loading" | "ok" | "error" };
@@ -79,7 +80,15 @@ export function recordsChanged() {
 
 /** 원본이 없어진 회차: 남기기(직접 넣은 기록으로 바꿈) 또는 지우기 */
 export async function resolveSource(ids: string[], keep: boolean) {
+  // 지우면 회차가 하나도 안 남는 작품은 DB가 같이 지움 → 그 표지 파일도 지움
+  const plays = state.bundle?.plays ?? [];
+  const covers = keep
+    ? []
+    : (state.bundle?.works ?? [])
+        .filter((w) => w.cover_path && plays.some((p) => p.work_id === w.id) && plays.every((p) => p.work_id !== w.id || ids.includes(p.id)))
+        .map((w) => w.cover_path);
   await rpc("records_resolve_source", { p_ids: ids, p_keep: keep });
+  void removeCovers(covers).catch(() => {});
   await loadRecords({ sync: false, force: true });
 }
 
@@ -123,9 +132,11 @@ export function confirmWork(workId: string) {
 
 /** 작품 삭제 (자동 기록의 원본은 다시 수집되지 않음) */
 export async function deleteWork(workId: string) {
+  const cover = state.bundle?.works.find((w) => w.id === workId)?.cover_path;
   patchBundle((b) => ({ ...b, works: b.works.filter((w) => w.id !== workId), plays: b.plays.filter((p) => p.work_id !== workId) }));
   try {
     await rpc("records_delete_work", { p_work: workId });
+    void removeCovers([cover]).catch(() => {});
   } catch {
     await loadRecords({ sync: false }).catch(() => {});
     throw new Error("삭제하지 못했어요. 다시 시도해주세요.");

@@ -19,8 +19,9 @@ import { buildViews, orderPlays, playDateLabel, similar } from "@/lib/records/se
 import { confirmWork, deleteWork, resolveSource, updateWork, useRecords } from "@/lib/records/store";
 import { isVisible, type Play } from "@/lib/records/types";
 import { durationLabel } from "@/lib/time";
+import {Cover,Journal,Regroup} from "./Journal";
+import {roles} from "@/lib/records/types";
 import { errorText } from "@/lib/data";
-import DefaultCover from "./DefaultCover";
 import ManualRecordSheet from "./ManualRecordSheet";
 import PlaySheet, { STATUS_LABEL, timeLabel } from "./PlaySheet";
 
@@ -33,7 +34,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
   const toast = useToast();
   const { bundle, status } = useRecords();
   const [playOpen, setPlayOpen] = useState<{ play: Play; seq: number | null } | null>(null);
-  const [sheet, setSheet] = useState<"rename" | "move" | "add" | "dup" | null>(null);
+  const [sheet, setSheet] = useState<"rename" | "move" | "add" | "dup" | "regroup" | null>(null);
   const [askDelete, setAskDelete] = useState(false);
   const [name, setName] = useState("");
 
@@ -105,6 +106,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
               },
             },
             ...((bundle?.collections.length ?? 0) > 1 ? [{ label: "컬렉션 옮기기", onSelect: () => setSheet("move") }] : []),
+            ...(all[0]?.people ? [{label:"작품 묶기 · 분리",onSelect:()=>setSheet("regroup")}] : []),
             { label: "작품 삭제", danger: true, onSelect: () => setAskDelete(true) },
           ]}
         />,
@@ -112,7 +114,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
       <div className={`flex flex-col gap-5 px-4 pb-10 ${panel ? "pt-4" : "pt-2 md:mx-auto md:w-full md:max-w-2xl md:pt-6"}`}>
         <section className="flex gap-4">
           <div className="w-2/5 shrink-0">
-            <DefaultCover color={collection?.color} icon={collection?.icon} />
+            <Cover work={work} collection={collection}/>
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-1 pt-1">
             <h1 className="break-all text-title2">{work.title}</h1>
@@ -145,6 +147,8 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
           </div>
         </section>
 
+        <Journal key={work.id} work={work} collection={collection}/>
+        {sheet==="regroup" && <Regroup work={work} plays={visible} close={()=>setSheet(null)} done={close}/>}
         {work.dup_hint && (
           <section className="flex items-center gap-3 rounded-xl bg-sky-light px-4 py-3">
             <p className="min-w-0 flex-1 text-[13px] font-semibold">같은 작품일까요? 이름이 비슷한 기록이 있어요</p>
@@ -199,7 +203,8 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
         )}
 
         <section aria-label="플레이 회차">
-          <h2 className="pb-2 text-body font-bold">플레이 회차 {visible.length}</h2>
+          <h2 className="pb-1 text-body font-bold">플레이 회차 {visible.length}</h2>
+          <p className="pb-2 text-caption text-sub">회차를 눌러 역할과 함께한 사람을 기록해요.</p>
           <ul className="overflow-hidden rounded-xl bg-surface shadow-[0_0_0_1px_var(--color-line)]">
             {[...visible].reverse().map((p) => (
               <PlayRow key={p.id} play={p} seq={seqOf(p)} onOpen={() => setPlayOpen({ play: p, seq: seqOf(p) })} />
@@ -305,7 +310,7 @@ export default function WorkDetail({ id, panel, onClose }: { id: string; panel?:
           ))}
           {!similarWorks.length && <li className="py-6 text-center text-body text-sub">지금은 비슷한 기록이 없어요</li>}
         </ul>
-        <p className="py-3 text-caption leading-normal text-sub">이름만 보고 합치지 않아요. 같은 작품이면 회차를 옮기는 기능은 다음 업데이트에서 열려요.</p>
+        <p className="py-3 text-caption leading-normal text-sub">이름만 보고 합치지 않아요.</p>{all[0]?.people&&<Button block className="mb-2" onClick={()=>setSheet("regroup")}>작품 묶기 · 분리</Button>}
         <Button
           block
           variant="ghost"
@@ -356,6 +361,7 @@ function PlayRow({ play, seq, onOpen }: { play: Play; seq: number | null; onOpen
           </span>
           <span className="block truncate text-caption text-sub">
             {[
+              play.campaign,play.role&&roles[play.role],play.people?.length?play.people[0].name+(play.people.length>1?" 외 "+(play.people.length-1)+"명":""):null,
               play.status === "auto" ? "확인 전" : play.status === "confirmed" ? null : STATUS_LABEL[play.status],
               play.source_type === "manual" ? "직접 추가" : play.source_type === "meeting" ? "확정 모임" : null,
               play.source_gone ? (play.source_type === "meeting" ? "모임방이 없어졌어요" : "원본 일정이 지워졌어요") : null,

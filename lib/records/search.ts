@@ -74,12 +74,13 @@ export function buildViews(b: RecordsBundle): WorkView[] {
   return out;
 }
 
-export type RecordSort = "recent" | "oldest" | "title" | "count" | "time";
+export type RecordSort = "recent" | "oldest" | "title" | "count" | "time" | "rating";
 export const SORTS: { key: RecordSort; label: string }[] = [
   { key: "recent", label: "최신순" },
   { key: "oldest", label: "오래된순" },
   { key: "title", label: "가나다순" },
   { key: "count", label: "횟수" },
+  { key: "rating", label:"별점순" },
   { key: "time", label: "누적 시간" },
 ];
 
@@ -90,11 +91,12 @@ export type RecordFilter = {
   to: string | null;
   /** 확인 안 한 자동 기록도 보여 줌 (기본 켬) */
   includeAuto: boolean;
+  role?:string; person?:string; stars?:number; reviewed?:boolean;
 };
 export const EMPTY_FILTER: RecordFilter = { collection: "all", from: null, to: null, includeAuto: true };
 
 /** 켜진 고급 필터 수 (컬렉션 칩은 빼고) */
-export const filterCount = (f: RecordFilter) => (f.from || f.to ? 1 : 0) + (f.includeAuto ? 0 : 1);
+export const filterCount = (f: RecordFilter) => (f.from || f.to ? 1 : 0) + (f.includeAuto ? 0 : 1)+[f.role,f.person,f.stars,f.reviewed].filter(Boolean).length;
 
 export type Hit = { view: WorkView; /** 원본 제목에서 찾았으면 그 제목 */ via?: string };
 
@@ -117,14 +119,18 @@ export function searchViews(views: WorkView[], q: string, f: RecordFilter, sort:
   const hits: Hit[] = [];
   for (const v of views) {
     if (f.collection !== "all" && v.work.collection_id !== f.collection) continue;
+    if(f.stars && (v.work.rating??0)<f.stars) continue;
     let plays = v.plays;
+    if(f.role) plays=plays.filter(p=>p.role===f.role);
+    if(f.person) plays=plays.filter(p=>p.people?.some(x=>norm(x.name).includes(norm(f.person!))));
+    if(f.reviewed && !v.work.review && !v.work.one_liner) plays=plays.filter(p=>p.review);
     if (!f.includeAuto) plays = plays.filter((p) => p.status === "confirmed");
     if (from || to) plays = plays.filter((p) => playInPeriod(p, from, to));
     if (!plays.length) continue;
     let via: string | undefined;
     if (nq) {
       const inTitle = norm(v.work.title).includes(nq) || norm(v.collection?.name ?? "").includes(nq);
-      if (!inTitle) {
+      if (!inTitle && !plays.some(p=>norm(p.character??"").includes(nq)||norm(p.campaign??"").includes(nq)||p.people?.some(x=>norm(x.name).includes(nq)))) {
         const src = plays.find((p) => p.src_title && norm(p.src_title).includes(nq));
         if (!src) continue;
         via = src.src_title ?? undefined;
@@ -142,6 +148,7 @@ export function searchViews(views: WorkView[], q: string, f: RecordFilter, sort:
     },
     title: (a, b) => a.view.work.title.localeCompare(b.view.work.title, "ko"),
     count: (a, b) => b.view.plays.length - a.view.plays.length,
+    rating: (a,b)=>(b.view.work.rating??0)-(a.view.work.rating??0),
     time: (a, b) => b.view.minutes - a.view.minutes,
   };
   return hits.sort((a, b) => cmp[sort](a, b) || latestKey(b).localeCompare(latestKey(a)));

@@ -7,7 +7,7 @@ import Sheet from "@/components/common/Sheet";
 import Switch from "@/components/common/Switch";
 import MonthPicker from "@/components/calendar/MonthPicker";
 import { EMPTY_FILTER, type RecordFilter } from "@/lib/records/search";
-import type { Collection } from "@/lib/records/types";
+import {roles,type Collection } from "@/lib/records/types";
 import { monthLabel, monthStart, today } from "@/lib/time";
 
 /** L-03 고급 필터: 기간(연월) · 컬렉션 · 자동 기록 포함. 역할·사람·별점·후기는 2단계 */
@@ -70,6 +70,10 @@ export default function FilterSheet({ value, collections, onApply, onClose }: { 
               </div>
             </div>
           )}
+          <label>내 역할<select className="mt-1 block w-full rounded-lg bg-fill p-3" value={f.role??""} onChange={e=>setF({...f,role:e.target.value})}><option value="">전체</option>{Object.entries(roles).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+          <label>함께한 사람<input className="mt-1 block w-full rounded-lg bg-fill p-3" value={f.person??""} onChange={e=>setF({...f,person:e.target.value})} placeholder="이름 또는 닉네임"/></label>
+          <label>별점<select className="mt-1 block w-full rounded-lg bg-fill p-3" value={f.stars??0} onChange={e=>setF({...f,stars:Number(e.target.value)})}><option value="0">전체</option>{[1,2,3,4,5].map(n=><option key={n} value={n}>{n}점 이상</option>)}</select></label>
+          <Switch label="후기를 쓴 기록만" checked={!!f.reviewed} onChange={reviewed=>setF({...f,reviewed})}/>
           <Switch label="자동 기록 포함" description="끄면 [참여했어요]로 확인한 기록과 직접 넣은 기록만 보여요" checked={f.includeAuto} onChange={(includeAuto) => setF({ ...f, includeAuto })} />
         </div>
       </Sheet>

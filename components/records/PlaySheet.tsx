@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import {SessionNotes} from "./People";
 import Button from "@/components/common/Button";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
@@ -22,9 +23,10 @@ export const STATUS_LABEL: Record<PlayStatus, string> = {
 export const timeLabel = (p: Pick<Play, "start_min" | "end_min">) =>
   p.start_min == null || p.end_min == null ? null : `${hhmm(p.start_min)}~${endLabel(p.end_min, { short: true })}`;
 
-/** L-06 회차 (1단계): 상태 · 시간 고치기 · 이 회차만 제외. 역할·참여자·후기는 2단계 */
+/** L-06 회차 (1단계): 상태 · 시간 고치기 · 이 회차만 제외. 역할·참여자·후기 */
 export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: number | null; onClose: () => void }) {
   const toast = useToast();
+  const [notes,setNotes]=useState(play);
   const manual = play.source_type === "manual" || play.source_type === "shared";
   const [status, setStatus] = useState<PlayStatus>(play.status);
   const [time, setTime] = useState<{ start: number; end: number } | null>(play.start_min != null && play.end_min != null ? { start: play.start_min, end: play.end_min } : null);
@@ -37,6 +39,12 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
   const save = async () => {
     setBusy(true);
     const patch: Partial<Play> = {};
+    const {role,character,memo,review,seq_override,people,campaign}=notes;
+    const fields={role,character,memo,review,seq_override,people,campaign};
+    if(Object.entries(fields).some(([k,v])=>v!==play[k as keyof Play])){
+      Object.assign(patch,fields);
+      if(status==="auto") patch.status="confirmed";
+    }
     if (status !== play.status) patch.status = status;
     const day = manual ? when.date_precision === "day" : true;
     if (manual && dateChanged) Object.assign(patch, { date: when.date, date_precision: when.date_precision });
@@ -92,6 +100,7 @@ export default function PlaySheet({ play, seq, onClose }: { play: Play; seq: num
     >
       <div className="flex flex-col gap-4 pb-1">
         {play.src_title && <p className="text-caption text-sub">원본 일정: {play.src_title}</p>}
+        <SessionNotes value={notes} set={setNotes}/>
         <RadioList
           label="이 회차"
           options={[
