@@ -57,7 +57,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 | N-01 | `components/notifications/NotificationsView.tsx` | 완료 |
 | F-01 | `components/friends/FriendsView.tsx`, `FriendCalendar.tsx`, `FriendDetail.tsx` | 완료 |
 | M-01 | `components/me/MeView.tsx` | 완료 (탈퇴는 실제로 누르지 않음) |
-| L-00~L-06 (나의 기록 1단계) | `components/records/*`, `lib/records/*`, `app/(main)/records/*` | 실DB `0024` 적용 뒤 확인 필요 |
+| L-00~L-06 (나의 기록 1단계) | `components/records/*`, `lib/records/*`, `app/(main)/records/*` | 완료 (실DB `0024` 적용, 임시 계정으로 켜기 → 카테고리 고르기 → 미리보기 → 목록·작품 상세·PC 확인 뒤 계정 삭제) |
 
 **나의 기록 (1단계, `0024_records.sql`)**
 - 계획 문서 "MOA 나의 기록 디자인·개발 계획"의 1단계. 켠 사람만(`user_settings.records_enabled`) 하단 탭에 "기록". 연결한 카테고리(또는 "기본", 확정 모임은 `room_members.category_id`)의 **끝난** 일정만 `record_plays`에 한 줄. 예정·진행 중은 저장하지 않고 `lib/records/upcoming.ts`가 계산.

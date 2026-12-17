@@ -183,7 +183,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
         {row("본인확인 질문 (비밀번호 찾기)", myQ === undefined ? "" : myQ ?? "등록해 주세요", () => setSheet("recovery"))}
       </section>
 
-      <section aria-label="나의 기록" className="rounded-card bg-surface px-4 [&>div]:border-0">
+      <section aria-label="나의 기록" className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)] [&>div]:border-0">
         <Switch
           label="기록 모아보기"
           description="끝난 일정으로 작품과 함께한 기록을 모아요. 켜면 하단에 [기록] 탭이 생겨요"
