@@ -40,6 +40,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 모든 화면(A-01 ~ N-01)이 Supabase에 연결돼 있고, `npm run build` · `npm run lint` · `tsc`가 통과합니다. 테스트 계정 3개로 브라우저에서 처음부터 끝까지 확인했습니다.
 
 **Supabase**
+- 프로젝트: **`MOA-seoul`(`swehymokttayaptwyuwd`, 서울 ap-northeast-2)**. 2026-12-17에 아일랜드(`jdgoewuqjhichxdyukgy`, eu-west-1)에서 옮김(한국에서 요청마다 0.25초쯤 느려서). 사용자·비밀번호·일정·알림·친구·프로필 사진까지 그대로 옮겼고, 옮긴 뒤 행 수와 내용 해시가 같은 것을 확인함. 옛 프로젝트는 확인이 끝나면 대시보드에서 지움.
+- 옮길 때 실DB에만 있고 파일에는 없던 것을 `0003b`·`0016b`·`0019b`·`0023_sync_live.sql`로 옮김. 이제 `0001`부터 차례로 적용하면 실DB와 같은 구조가 됨(새 Supabase 프로젝트는 anon에 표 권한을 다 열어 두므로 `0023`이 좁힘).
+- `0023`에서 웹 푸시 서버(service_role)에 `notifications`·`user_settings`·`push_subscriptions` 읽기 권한을 줌. 예전 DB에는 이 권한이 없어서 자동 푸시가 늘 `sent: 0`으로 끝났음.
 - `supabase/migrations/0001~0004` 실DB에 적용됨. 다른 사람에게 영향 주는 동작은 전부 SECURITY DEFINER RPC(`0002_functions.sql`)이고 알림도 그 안에서 넣음. pg_cron `run_jobs()` 5분마다(30분 전 리마인더, 2주 협의 기간, 지난 모임 이동, 30일 지난 알림 지우기).
 - 클라이언트: `lib/supabase/{env,client,server}.ts`(`sb()`, `rpc()`), `proxy.ts`(비로그인 → /login?next=), `app/auth/callback`.
 

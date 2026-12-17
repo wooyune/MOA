@@ -21,8 +21,8 @@ jobs:
     steps:
       - name: Supabase API 한 번 부르기
         env:
-          URL: https://jdgoewuqjhichxdyukgy.supabase.co
-          KEY: sb_publishable_OgpHbmmI716HWL_s6t4ypA_342ENSKZ # 사이트에 이미 공개된 키
+          URL: https://swehymokttayaptwyuwd.supabase.co
+          KEY: sb_publishable_Wdw65jxzZJ9t195ewWaVAg__L4lr_b7 # 사이트에 이미 공개된 키
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' "$URL/auth/v1/health" -H "apikey: $KEY")
           echo "auth health: $code"
