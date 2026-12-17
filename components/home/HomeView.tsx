@@ -390,6 +390,8 @@ export default function HomeView() {
       {untimedStrip}
       <Timetable
         resetKey={selected}
+        focusEvents={pc}
+        untimedCount={untimed.length}
         blocks={isOff ? [] : segs.map(toBlock)}
         routine={routineSegments(settings?.routine, selected)}
         dayOff={isOff}

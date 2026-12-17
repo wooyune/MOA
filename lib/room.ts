@@ -76,7 +76,7 @@ export function memberName(p: Profile | null | undefined) {
   return p?.nickname ?? p?.kakao_nickname ?? "알 수 없음";
 }
 
-/** 들어오면 바로 계산되므로 확정 전에는 늘 후보 화면 */
+/** 미응답 여부는 RoomView에서 따로 확인 */
 export function roomPhase(room: RoomRow): "status" | "confirmed" {
   return room.confirmed_date ? "confirmed" : "status";
 }
@@ -125,7 +125,7 @@ export type RoomCalc = ReturnType<typeof computeRoom>;
 /** 총원: 정해 둔 값, 없으면(예전 방) 지금 멤버 수 */
 export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) => room.capacity ?? memberCount;
 
-/** 등록함: 본인이 [내 캘린더로 등록]을 눌렀음 (방장은 만들 때 등록됨) */
+/** 루틴이 있는 방장은 생성할 때 제출되고, 나머지는 방에서 직접 제출 */
 export const isRegistered = (m: Pick<MemberRow, "submitted_at">) => !!m.submitted_at;
 
 /** 총원이 다 들어와 모두 등록함: 이때부터 방장이 확정할 수 있음 */
@@ -194,7 +194,7 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   }
   candidates.sort((a, b) => (a.status === b.status ? a.date.localeCompare(b.date) : a.status === "all" ? -1 : 1));
 
-  /** 아직 [내 캘린더로 등록]을 누르지 않은 사람 */
+  /** 아직 가능 시간을 제출하지 않은 사람 */
   const unseen = members.filter((m) => !isRegistered(m)).map((m) => memberName(m.profiles));
 
   return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen };

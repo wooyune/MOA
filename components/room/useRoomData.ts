@@ -36,7 +36,7 @@ export function useRoomData(id: string, me: string, routine: Routine | null | un
         return;
       }
       const mine = room.room_members.find((m) => m.user_id === me);
-      // 예전 방식(등록은 했는데 채워지지 않은 줄)만 루틴으로 채움. 등록 전인 사람은 [내 캘린더로 등록]에서 서버가 채움
+      // 예전 방식(등록은 했는데 채워지지 않은 줄)만 루틴으로 채움. 등록 전인 사람은 [내 가능 시간 제출]에서 서버가 채움
       if (mine && !mine.prefilled && mine.submitted_at && !room.confirmed_date && !prefilling.current) {
         prefilling.current = true;
         const from = room.range_start > today() ? room.range_start : today();

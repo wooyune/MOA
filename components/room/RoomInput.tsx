@@ -268,7 +268,7 @@ export default function RoomInput({ data, me, reload, onDone }: PaneProps & { on
           dates={timeFor}
           playtime={play}
           initial={timeFor.length === 1 ? myMap.segmentsOn(timeFor[0])[0] : undefined}
-          hasRoutine={!!settings?.routine}
+          hasRoutine={!!settings?.routine?.length}
           onClose={() => setTimeFor(null)}
           onSave={async (s, e) => {
             const n = timeFor.length;

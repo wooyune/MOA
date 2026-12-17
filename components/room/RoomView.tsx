@@ -132,7 +132,7 @@ export default function RoomView({ id }: { id: string }) {
         ]
       : [{ label: "나가기", onSelect: () => setAsk("leave") }];
 
-  const sub = `${room.game} · ${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+  const sub = `${room.name === room.game ? "" : room.game + " · "}${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
 
   const top = (
     <TopBar
@@ -316,7 +316,7 @@ function TransferSheet({ members, onClose, onPick }: { members: { id: string; na
   );
 }
 
-/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 내 캘린더로 등록함, 흰 바탕 + "등록 전", 방장 왕관, 남은 자리는 점선 */
+/** 모임방 위 멤버 줄: 누가 들어왔는지 이름으로. 하늘 = 가능 시간 제출, 흰 바탕 + "미응답", 방장 왕관, 남은 자리는 점선 */
 /** 방장에게는 다른 사람 옆 x(내보내기). 이름을 누르면 멤버 창 */
 function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me: string; onMember: (id: string) => void; onKick?: (id: string, name: string) => void }) {
   const members = [...room.room_members].sort(
@@ -338,7 +338,7 @@ function MemberStrip({ room, me, onMember, onKick }: { room: RoomWithMembers; me
               {m.user_id === me ? " (나)" : ""}
             </span>
             {m.user_id === room.host_id && <Icon name="crown" size={13} className="text-navy" label="방장" />}
-            {!m.submitted_at && <span className="text-[11px] font-semibold text-faint">등록 전</span>}
+            {!m.submitted_at && <span className="text-[11px] font-semibold text-faint">미응답</span>}
             </button>
             {onKick && m.user_id !== me && (
               <button

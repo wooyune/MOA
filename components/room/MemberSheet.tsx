@@ -104,7 +104,7 @@ export default function MemberSheet({
           <p className="text-caption font-normal text-sub">
             {isMe ? "나 · " : ""}
             {uid === hostId ? "방장 · " : ""}
-            {member.submitted_at ? "내 캘린더로 등록했어요" : "등록 전 · 아직 계산에 안 들어가요"}
+            {member.submitted_at ? "가능 시간을 제출했어요" : "미응답 · 아직 후보 계산에 포함되지 않아요"}
           </p>
         </div>
         {!isMe && (

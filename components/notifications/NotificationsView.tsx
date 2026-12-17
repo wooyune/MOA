@@ -77,14 +77,14 @@ function text(n: Noti): ReactNode {
     case "confirm_canceled":
       return <>{room} 모임 확정이 취소됐어요. 다시 시간을 맞춰요</>;
     case "submit_reminder":
-      return <>{room} 모임에 아직 시작 가능 시간을 등록하지 않았어요</>;
+      return <>{room} 모임에 아직 가능 시간을 제출하지 않았어요</>;
     case "deadline_member":
       return <>{room} 모임 협의 기간(2주)이 끝났어요. 방을 열어 후보를 확인해 주세요</>;
     case "deadline_host":
       return (
         <>
           {room} 모임을 만든 지 2주가 지났어요. 모임을 유지할까요?
-          {d.pending?.length ? <span className="block text-sub">등록 전 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
+          {d.pending?.length ? <span className="block text-sub">미응답 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
         </>
       );
     case "member_left":

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { hhmm, rangeLabel } from "@/lib/time";
+import { hhmm, nowMin, rangeLabel, today } from "@/lib/time";
 
 /** short: 모임방에서 비어 있지만 플레이 시간이 모자라 시작할 수 없는 칸 (빗금) */
 export type BlockTone = "mine" | "meeting" | "avail" | "busy" | "friend" | "short";
@@ -35,11 +35,17 @@ type Props = {
   emptyHint?: ReactNode;
   /** 처음 스크롤 위치를 다시 맞출 때 바꾸는 값 (날짜) */
   resetKey?: string;
+  focusEvents?: boolean;
+  untimedCount?: number;
   readOnly?: boolean;
 };
 
 const ROW = 24; // 30분 한 칸 높이
 const LEFT = 46;
+// 제목 한 줄조차 보이지 않는 일정도 화면 밖으로 센다.
+const MIN_VISIBLE = 18;
+const hiddenAbove = (b: TBlock, top: number) => b.end / 30 * ROW <= top + MIN_VISIBLE;
+const hiddenBelow = (b: TBlock, bottom: number) => b.start / 30 * ROW >= bottom - MIN_VISIBLE;
 
 const TONE: Record<BlockTone, string> = {
   mine: "bg-fill text-ink shadow-[inset_3px_0_0_var(--color-gray-strong)]",
@@ -78,13 +84,15 @@ function lanes(blocks: TBlock[]) {
 
 /**
  * C-01 30분 단위 시간표.
- * - 처음 열면 12:00 위치. 위로 스크롤하면 00:00~12:00, 24:00 아래 다음날 00:00~02:00이 흐리게 보임
+ * - PC 홈은 진행 중이거나 첫 번째 일정으로, 그 외에는 12:00 위치로. 위로 스크롤하면 00:00~12:00, 24:00 아래 다음날 00:00~02:00이 흐리게 보임
  * - 칸 위에서 끌면 스크롤. 빈 칸을 누르면 그 시각으로 입력창
  * - 홈은 0.5초 길게 누른 뒤 끌면 여러 칸 고르기
  */
-export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly }: Props) {
+export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly, focusEvents = false, untimedCount = 0 }: Props) {
   const gridRef = useRef<HTMLDivElement>(null);
-  const noonRef = useRef<HTMLDivElement>(null);
+  const [above, setAbove] = useState(0);
+  const [below, setBelow] = useState(0);
+  const previousKey = useRef<string | null>(null);
   const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; x: number; y: number; anchor: number; active: boolean; moved: boolean }>({
     timer: null,
     x: 0,
@@ -96,12 +104,51 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
   // 길게 눌러 고르는 중인지 (그리기에 쓰는 값이라 state로도 둠)
   const [selecting, setSelecting] = useState(false);
 
-  // 12:00이 맨 위에 오게
+  // 날짜를 연 순간에만 위치를 맞춘다. 편집·실시간 갱신 중에는 사용자의 스크롤을 유지한다.
   useLayoutEffect(() => {
-    const el = noonRef.current;
-    const scroller = el?.closest<HTMLElement>("[data-scroll]");
-    if (el && scroller) scroller.scrollTop = el.offsetTop - 8;
-  }, [resetKey]);
+    const grid = gridRef.current;
+    const scroller = grid?.closest<HTMLElement>("[data-scroll]");
+    if (!scroller || !grid) return;
+    const key = JSON.stringify([resetKey, focusEvents]);
+    if (previousKey.current !== key) {
+      previousKey.current = key;
+      const now = nowMin();
+      const active = resetKey === today() && blocks.find((b) => b.start <= now && now < b.end);
+      const start = active ? active.start : Math.min(...blocks.map((b) => b.start));
+      if (focusEvents && blocks.length) {
+        const offset = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+        scroller.scrollTop = offset + start / 30 * ROW - 40;
+      } else {
+        scroller.scrollTop = focusEvents && untimedCount ? 0 : 24 * ROW - 8;
+      }
+    }
+    if (!focusEvents) return;
+    const update = () => {
+      const top = scroller.getBoundingClientRect().top - grid.getBoundingClientRect().top;
+      const bottom = top + scroller.clientHeight;
+      setAbove(blocks.filter((b) => hiddenAbove(b, top)).length + (top >= 0 ? untimedCount : 0));
+      setBelow(blocks.filter((b) => hiddenBelow(b, bottom)).length);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", update);
+    update();
+    return () => {
+      scroller.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [blocks, focusEvents, resetKey, untimedCount]);
+
+  const jump = (up: boolean) => {
+    const grid = gridRef.current;
+    const scroller = grid?.closest<HTMLElement>("[data-scroll]");
+    if (!grid || !scroller) return;
+    const top = scroller.getBoundingClientRect().top - grid.getBoundingClientRect().top;
+    const hidden = blocks.filter((b) => up ? hiddenAbove(b, top) : hiddenBelow(b, top + scroller.clientHeight));
+    const minutes = hidden.map((b) => b.start);
+    const target = up ? Math.max(...minutes) : Math.min(...minutes);
+    scroller.scrollTop = hidden.length ? scroller.scrollTop - top + target / 30 * ROW - 40 : 0;
+  };
 
   const slotAt = (clientY: number) => {
     const r = gridRef.current!.getBoundingClientRect();
@@ -176,12 +223,16 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
 
   return (
     <div className="relative select-none" style={{ paddingLeft: LEFT }}>
+      {focusEvents && above > 0 && (
+        <div className="sticky top-0 z-10 flex h-0 justify-end">
+          <button type="button" className="h-8 rounded-full bg-navy px-3 text-caption font-bold text-white shadow-sm" onClick={() => jump(true)}>↑ 이전 일정 {above}개</button>
+        </div>
+      )}
       {/* 시각 글자 */}
       {hours.map((h) => (
         <div
           key={h}
-          ref={h === 12 ? noonRef : undefined}
-          className="absolute left-0 -translate-y-1/2 text-[11px] font-medium text-sub"
+          className={`absolute left-0 text-[11px] font-medium text-sub ${h === 0 && focusEvents ? "" : "-translate-y-1/2"}`}
           style={{ top: h * 2 * ROW }}
         >
           {h === 24 ? "24:00" : hhmm(h * 60)}
@@ -273,6 +324,11 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
                 </div>
               ))}
           </div>
+        </div>
+      )}
+      {focusEvents && below > 0 && (
+        <div className="sticky bottom-0 z-10 flex h-0 justify-end">
+          <button type="button" className="h-8 -translate-y-full rounded-full bg-navy px-3 text-caption font-bold text-white shadow-sm" onClick={() => jump(false)}>↓ 다음 일정 {below}개</button>
         </div>
       )}
     </div>
