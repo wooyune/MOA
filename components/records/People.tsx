@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { fetchFriendships, fullName } from "@/lib/friends";
+import { getGroups, type Group } from "@/lib/records/social";
 import { useSession } from "@/lib/session";
 import { useRecords } from "@/lib/records/store";
 import { sb } from "@/lib/supabase/client";
@@ -48,9 +49,33 @@ export function useFriends() {
   }, [me]);
   return { friends, failed };
 }
-export function People({ people, set, room }: { people: Person[]; set: (a: Person[]) => void; room?: string | null }) {
+export function People({
+  people,
+  set,
+  room,
+  editingGroup,
+}: {
+  editingGroup?: boolean;
+  people: Person[];
+  set: (a: Person[]) => void;
+  room?: string | null;
+}) {
   const { bundle } = useRecords();
   const { friends, failed } = useFriends();
+  const [groups, fill] = useState<Group[]>([]);
+  useEffect(() => {
+    if (editingGroup) return;
+    let live = true;
+    getGroups().then(
+      (items) => {
+        if (live) fill(items);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [editingGroup]);
   const [q, query] = useState(""),
     [members, load] = useState<string[]>([]);
   useEffect(() => {
@@ -93,10 +118,36 @@ export function People({ people, set, room }: { people: Person[]; set: (a: Perso
   return (
     <div className="flex flex-col gap-2">
       <p className="text-caption text-sub">내 기록에만 남고 친구에게 알림이 가지 않아요.</p>
+      {groups.length > 0 && friends && (
+        <select
+          aria-label="고정 멤버 불러오기"
+          value=""
+          className={field}
+          onChange={(e) => {
+            const g = groups.find((x) => x.id === e.target.value);
+            if (g)
+              set([
+                ...people,
+                ...g.people.filter((x) => (x.id.startsWith("local:") || contacts.has(x.id)) && !people.some((y) => y.id === x.id)),
+              ]);
+          }}
+        >
+          <option value="">고정 멤버 불러오기</option>
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      )}
       {people.map((x) => (
         <div key={x.id} className="flex items-center gap-1">
           <span className="min-w-0 flex-1 break-all text-sm font-semibold">{contacts.get(x.id)?.name ?? x.name}</span>
-          <RolePicker label={x.name + " 역할"} value={x.role} onChange={(role) => set(people.map((y) => (y.id === x.id ? { ...y, role } : y)))} />
+          <RolePicker
+            label={x.name + " 역할"}
+            value={x.role}
+            onChange={(role) => set(people.map((y) => (y.id === x.id ? { ...y, role } : y)))}
+          />
           <button aria-label={x.name + " 빼기"} className="size-10 text-sub" onClick={() => set(people.filter((y) => y.id !== x.id))}>
             ×
           </button>
@@ -134,7 +185,8 @@ export function People({ people, set, room }: { people: Person[]; set: (a: Perso
     </div>
   );
 }
-export function SessionNotes({ value, set }: { value: Play; set: (p: Play) => void }) {
+export type Notes = Pick<Play, "role" | "people" | "campaign" | "memo" | "review" | "seq_override" | "character"> & Partial<Pick<Play,"source_room_id">>;
+export function SessionNotes<T extends Notes>({ value, set }: { value: T; set: (p: T) => void }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <div className="flex items-center justify-between">
@@ -152,12 +204,22 @@ export function SessionNotes({ value, set }: { value: Play; set: (p: Play) => vo
         <div className="flex flex-col gap-3 pt-2">
           <label>
             캐릭터 이름
-            <input className={field} maxLength={30} value={value.character ?? ""} onChange={(e) => set({ ...value, character: e.target.value || null })} />
+            <input
+              className={field}
+              maxLength={30}
+              value={value.character ?? ""}
+              onChange={(e) => set({ ...value, character: e.target.value || null })}
+            />
           </label>
           {value.people && (
             <label>
               캠페인 이름
-              <input className={field} maxLength={30} value={value.campaign ?? ""} onChange={(e) => set({ ...value, campaign: e.target.value || null })} />
+              <input
+                className={field}
+                maxLength={30}
+                value={value.campaign ?? ""}
+                onChange={(e) => set({ ...value, campaign: e.target.value || null })}
+              />
             </label>
           )}
           <label>
@@ -174,11 +236,21 @@ export function SessionNotes({ value, set }: { value: Play; set: (p: Play) => vo
           </label>
           <label>
             메모
-            <textarea className={field} maxLength={500} value={value.memo ?? ""} onChange={(e) => set({ ...value, memo: e.target.value || null })} />
+            <textarea
+              className={field}
+              maxLength={500}
+              value={value.memo ?? ""}
+              onChange={(e) => set({ ...value, memo: e.target.value || null })}
+            />
           </label>
           <label>
             회차 후기
-            <textarea className={field} maxLength={2000} value={value.review ?? ""} onChange={(e) => set({ ...value, review: e.target.value || null })} />
+            <textarea
+              className={field}
+              maxLength={2000}
+              value={value.review ?? ""}
+              onChange={(e) => set({ ...value, review: e.target.value || null })}
+            />
           </label>
         </div>
       </details>

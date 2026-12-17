@@ -15,6 +15,7 @@ import { EMPTY_FILTER, SORTS, buildViews, filterCount, searchViews, type RecordF
 import { clearRecords, loadRecords, useRecords } from "@/lib/records/store";
 import { useIsPC } from "@/lib/useMedia";
 import { useSession } from "@/lib/session";
+import Social from "./Social";
 import Insights from "./Insights";
 import CollectionSheet from "./CollectionSheet";
 import ExcludedList from "./ExcludedList";
@@ -124,6 +125,7 @@ function Records() {
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-4 md:px-6">
       <h1 className="pt-2 text-title1 md:pt-6">나의 기록</h1>
       {tabs}
+      {tab === "함께한 친구" && <Social bundle={bundle}/>}
       <Insights key={tab} bundle={bundle} stats={tab==="통계"} initial={friend}/>
     </div>
   );
