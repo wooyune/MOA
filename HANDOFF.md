@@ -66,6 +66,8 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 지운 작품의 원본 키는 `record_skips`에 남아 다시 수집되지 않음(계획 문서에 없던 표). 기록 전체 삭제는 컬렉션·연결까지 지우고 메뉴를 숨김.
 - 컬렉션 관리: 줄마다 ⋯(고치기 · 연결 해제 · 기록 옮기기 · 삭제). 연결을 끊을 때 "후기·별점 없는 자동 기록 지우기"를 고를 수 있음(`lib/records/api.ts` `pruneAutoRecords`, 손댄 회차·작품은 남김).
 - `0024b_records_collection_edited.sql`: 직접 옮긴 작품(`record_works.collection_edited`)은 수집이 연결 컬렉션으로 되돌리지 않음. 실DB 적용됨(2026-12-17).
+- `0024c_records_keep_source.sql`(실DB 적용됨, 2026-12-17): 일정 날짜를 옮기면 `records_move_occurrence`가 회차를 같은 줄 그대로 옮김(`lib/data.ts` updateEvent). 원본이 없어진 회차는 `records_resolve_source`로 남기기(직접 넣은 기록으로 전환, 다시 묻지 않음)·지우기. 일정 삭제 때 기록이 있으면 먼저 물음(EventEditor). 점검 `supabase/tests/records_0024c.sql`.
+- 검색·통계 기간은 `lib/records/search.ts` `playInPeriod` 하나로(월·연도만 아는 회차는 그 달·그해 전체가 기간 안이어야 함, `search.test.ts`).
 - 모바일 검색은 전체 화면(history 한 칸, 뒤로 가기로 닫힘), PC는 목록 위 입력칸.
 - 점검: `supabase/tests/records_0024.sql`(임시 사용자 2명, 끝에 rollback, 0024b 포함).
 - 2단계(사람·표지·별점·후기·합치기), 3단계(함께한 친구·통계), 4단계(고정 멤버·보내기·비교)는 아직.
