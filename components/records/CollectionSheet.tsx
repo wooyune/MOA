@@ -75,7 +75,7 @@ export default function CollectionSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <Sheet open onClose={onClose} title="컬렉션 관리">
+      <Sheet full open onClose={onClose} title="컬렉션 관리">
         <p className="pb-2 text-[13px] leading-normal text-sub">컬렉션에 카테고리를 연결하면 그 일정이 끝날 때 기록으로 모여요. 왼쪽 점을 잡고 끌면 순서가 바뀌어요.</p>
         <SortableCollections list={list} workCount={workCount} linkCount={(c) => linkKeys(c).length} onEdit={setEdit} onMenu={setMenu} onError={(m) => toast(m)} />
         <Button variant="soft" block className="mt-3" disabled={list.length >= 20} onClick={() => setEdit("new")}>

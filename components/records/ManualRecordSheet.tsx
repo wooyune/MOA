@@ -74,7 +74,7 @@ export default function ManualRecordSheet({ onClose, onSaved, workId }: { onClos
 
   return (
     <>
-      <Sheet
+      <Sheet full
         open
         onClose={onClose}
         title={work ? `${work.title} · 회차 추가` : "기록 직접 추가"}

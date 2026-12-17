@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Button from "@/components/common/Button";
 import Checkbox from "@/components/common/Checkbox";
+import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import { FlowerDot, useCategories, useDefaultCategoryName } from "@/components/calendar/CategorySheet";
@@ -114,26 +115,23 @@ export default function RecordsOnboarding({ onClose, onDone, initialCategory }: 
 
   if (step === "resume")
     return (
-      <Sheet
+      // 묻기만 하는 창이라 바텀시트 대신 확인 팝업 (선택지 2개 + 취소)
+      <Modal
         open
-        onClose={onClose}
+        onClose={() => !busy && onClose()}
         title="기록 모아보기를 다시 켤까요?"
-        footer={
-          <div className="flex flex-col gap-2">
-            <Button block size="lg" loading={busy} onClick={() => finish(() => resumeRecords(true))}>
-              가져오기
-            </Button>
-            <Button block variant="ghost" disabled={busy} onClick={() => finish(() => resumeRecords(false))}>
-              건너뛰기
-            </Button>
-          </div>
+        description={
+          <>
+            쉬는 동안({dotDate(paused!.slice(0, 10))}~{dotDate(today())})의 일정도 가져올까요?
+            <br />
+            모아 둔 기록과 연결한 카테고리는 그대로예요. 건너뛰면 그 기간의 일정은 기록에 들어오지 않아요.
+          </>
         }
-      >
-        <p className="pb-2 text-body leading-normal">
-          쉬는 동안({dotDate(paused!.slice(0, 10))}~{dotDate(today())})의 일정도 가져올까요?
-        </p>
-        <p className="text-[13px] leading-normal text-sub">모아 둔 기록과 연결한 카테고리는 그대로예요. 건너뛰면 그 기간의 일정은 기록에 들어오지 않아요.</p>
-      </Sheet>
+        actions={[
+          { label: "가져오기", onClick: () => !busy && finish(() => resumeRecords(true)) },
+          { label: "건너뛰기", soft: true, onClick: () => !busy && finish(() => resumeRecords(false)) },
+        ]}
+      />
     );
 
   if (step === "intro")

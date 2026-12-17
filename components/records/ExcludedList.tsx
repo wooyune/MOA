@@ -15,7 +15,7 @@ export default function ExcludedList({ onClose }: { onClose: () => void }) {
     .filter((p) => p.status === "excluded" || p.status === "not_played")
     .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
   return (
-    <Sheet open onClose={onClose} title="제외한 기록">
+    <Sheet full open onClose={onClose} title="제외한 기록">
       {!list.length ? (
         <p className="py-8 text-center text-body text-sub">제외한 기록이 없어요</p>
       ) : (
