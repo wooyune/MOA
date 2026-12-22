@@ -17,7 +17,8 @@ type Snapshot = {
 
 // 초대 링크로는 회원의 원본 일정, 계정 식별자, 인증값에 접근할 수 없다.
 function publicView({ me, guests, room, members, avail, busy, recovery }: Snapshot) {
-  const maps = freeMaps(room, avail, busy);
+  // 게스트도 화면에서 시간 포함/날짜만을 바꿔 볼 수 있게 늘 시간 칸으로 보냄
+  const maps = freeMaps({ ...room, use_time: true }, avail, busy);
   const starts = startOkMaps(room, avail);
   const rows: AvailRow[] = [];
   const people: ReturnType<typeof guestMember>[] = members.map(({ id, name, submitted }, i) => {

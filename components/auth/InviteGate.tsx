@@ -24,7 +24,6 @@ type Preview = {
   guest_open?: boolean;
   guest_return?: boolean;
   playtime?: number;
-  use_time?: boolean;
   range_start?: string;
   range_end?: string;
 };
@@ -98,7 +97,7 @@ export default function InviteGate({ code }: { code: string }) {
       <InviteCard inviter={preview.inviter ?? ""} roomName={preview.name ?? ""} memberCount={preview.member_count ?? 0} />
       <p className="break-words text-center text-sm text-sub">
         {preview.game && preview.game !== preview.name && preview.game + " · "}
-        {preview.use_time === false ? "날짜만" : preview.playtime && durationLabel(preview.playtime)}
+        {preview.playtime && durationLabel(preview.playtime)}
         {preview.range_start && preview.range_end && " · " + shortDate(preview.range_start) + " ~ " + shortDate(preview.range_end)}
       </p>
       {session.user ? (

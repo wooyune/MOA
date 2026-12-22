@@ -15,7 +15,7 @@ import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { errorText } from "@/lib/data";
-import { computeRoom, isDateOnly, memberName, playLabel, roomPhase, whenLabel } from "@/lib/room";
+import { computeRoom, memberName, playLabel, roomPhase, whenLabel } from "@/lib/room";
 import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
@@ -23,7 +23,6 @@ import { shortDate } from "@/lib/time";
 import { INVITE_FLAG } from "./CreateRoom";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
-import RoomDates from "./RoomDates";
 import RoomConfirmed from "./RoomConfirmed";
 import RoomInput from "./RoomInput";
 import RoomRegister from "./RoomRegister";
@@ -169,8 +168,6 @@ export default function RoomView({ id }: { id: string }) {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
         {!room.confirmed_date && !ended && !mine.submitted_at ? (
           <RoomRegister {...common} />
-        ) : phase === "input" && isDateOnly(room) ? (
-          <RoomDates {...common} onDone={() => setEditing(false)} />
         ) : phase === "input" ? (
           <RoomInput {...common} onDone={() => setEditing(false)} />
         ) : phase === "status" ? (
