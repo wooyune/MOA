@@ -53,10 +53,20 @@ test("날짜만: 밤 루틴이 자정을 넘어도 다음 날은 되는 날이 �
   assert.equal(r.stats.get(day(2))!.best, 0);
 });
 
-test("날짜만: 하루 종일 일정이 있는 날은 빠지고, 직접 고르면(start) 되는 날", () => {
-  const avail = ["a", "b", "c"].map((u) => full(u, 1));
-  const busy = [{ user_id: "a", events: [], day_offs: [day(1)] }];
-  const off = room({ use_time: false });
-  assert.equal(computeRoom(off, members, avail, busy).stats.get(day(1))!.best, 2);
-  assert.equal(computeRoom(off, members, [...avail, { ...full("a", 1), kind: "start" }], busy).stats.get(day(1))!.best, 3);
+test("하루 종일 가능으로 정한 날은 내 일정·종일 불가능을 무시하고, 다른 날은 그대로 뺌", () => {
+  const avail = ["a", "b", "c"].flatMap((u) => [full(u, 1), full(u, 2)]);
+  const ev = { id: "e", kind: "personal", title: null, date: day(1), start_min: 0, end_min: 1440, repeat_days: null, repeat_until: null, exceptions: null } as EventRow;
+  const busy = [{ user_id: "a", events: [ev, { ...ev, id: "f", date: day(2) }], day_offs: [day(1)] }];
+  for (const use_time of [true, false]) {
+    const r = room({ use_time });
+    assert.equal(computeRoom(r, members, avail, busy).stats.get(day(1))!.best, 2);
+    const c = computeRoom(r, members, [...avail, { ...full("a", 1), kind: "start" }], busy);
+    assert.equal(c.stats.get(day(1))!.best, 3);
+    assert.equal(c.stats.get(day(2))!.best, 2);
+  }
+});
+
+test("하루 종일 가능인 날도 후보를 [안 돼요]로 뺀 시간은 빠짐", () => {
+  const avail: AvailRow[] = [{ user_id: "a", date: day(1), start_min: 0, end_min: 1140 }, { ...full("a", 1), kind: "start" }, full("b", 1), full("c", 1)];
+  assert.equal(computeRoom(room(), members, avail, []).stats.get(day(1))!.best, 2);
 });

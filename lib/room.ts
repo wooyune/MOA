@@ -25,15 +25,15 @@ export type RoomRow = {
   /** 선호 시작 시간대(분). 끝이 1440을 넘으면 다음 날 새벽까지. 둘 다 null이면 상관없음 */
   pref_start: number | null;
   pref_end: number | null;
-  /** false면 시간 없이 날짜만 맞추는 방 (플레이 시간·선호 시간대는 남아 있지만 계산에 쓰지 않음) */
+  /** false면 추천을 날짜만으로 보여줌. 시간 입력·시간표는 그대로. 확정된 방이면 시간 없이 날짜만 정한 모임 */
   use_time?: boolean;
 };
 
-/** 날짜만 맞추는 방인지 */
+/** 추천을 날짜만으로 보는 방인지 (확정 뒤에는 시간 없이 확정했는지) */
 export const isDateOnly = (room: Pick<RoomRow, "use_time">) => room.use_time === false;
 
-/** 방 요약에 쓰는 "4시간" 또는 "날짜만" */
-export const playLabel = (room: Pick<RoomRow, "use_time" | "playtime_min">) => (isDateOnly(room) ? "날짜만" : durationLabel(room.playtime_min));
+/** 방 요약에 쓰는 "4시간". 시간 없이 확정한 모임만 "날짜만" */
+export const playLabel = (room: Pick<RoomRow, "use_time" | "playtime_min" | "confirmed_date">) => (room.confirmed_date && isDateOnly(room) ? "날짜만" : durationLabel(room.playtime_min));
 
 /** 모임 날짜(와 시간). 날짜만 맞추는 방은 날짜만 */
 export function whenLabel(room: Pick<RoomRow, "use_time" | "playtime_min">, date: DateStr, start: number, { short = false, end = true } = {}) {
@@ -104,15 +104,24 @@ export function roomDays(room: RoomRow) {
   return diffDays(room.range_start, room.range_end) + 2;
 }
 
+/** "하루 종일 가능"으로 정한 날의 줄(kind=start, 0~24시). 그날은 내 일정을 무시하고 이 방에 넣은 시간 그대로 봄 */
+const ignoresBusy = (a: AvailRow) => !isFree(a) && a.start_min === 0 && a.end_min === DAY;
+
+/** 직접 푼 칸 지도(kind=start)에서 그날이 "하루 종일 가능"으로 정한 날인지 */
+export function isAllDayOk(start: SlotMap, date: DateStr) {
+  const s = start.segmentsOn(date)[0];
+  return !!s && s.start === 0 && s.end === DAY;
+}
+
 /**
- * 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정.
- * 날짜만 맞추는 방은 그날 비는 시간이 조금이라도 있으면 하루 전체를 되는 날로 봄.
- * 일정이 꽉 찼어도 직접 "돼요"로 고른 날(kind=start)은 되는 날.
+ * 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정. "하루 종일 가능"으로 정한 날은 일정을 빼지 않음.
+ * 추천을 날짜만으로 볼 때는 그날 비는 시간이 조금이라도 있으면 하루 전체를 되는 날로 봄.
  */
 export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
   const days = roomDays(room);
   const maps = new Map<string, SlotMap>();
   const busyBy = new Map(busy.map((b) => [b.user_id, busyMap(room.range_start, days, b.events, b.day_offs)]));
+  for (const a of avail) if (ignoresBusy(a)) busyBy.get(a.user_id)?.set(a.date, 0, DAY, 0);
   for (const a of avail) {
     if (!isFree(a)) continue;
     let m = maps.get(a.user_id);
@@ -125,13 +134,10 @@ export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
     if (b) for (let i = 0; i < m.bits.length; i++) if (b.bits[i]) m.bits[i] = 0;
   }
   if (!isDateOnly(room)) return maps;
-  const picked = startOkMaps(room, avail);
   const out = new Map<string, SlotMap>();
-  for (const uid of new Set([...maps.keys(), ...picked.keys()])) {
+  for (const [uid, free] of maps) {
     const m = new SlotMap(room.range_start, days);
-    for (const date of range(room.range_start, room.range_end)) {
-      if (maps.get(uid)?.segmentsOn(date).length || picked.get(uid)?.segmentsOn(date).length) m.set(date, 0, DAY, 1);
-    }
+    for (const date of range(room.range_start, room.range_end)) if (free.segmentsOn(date).length) m.set(date, 0, DAY, 1);
     out.set(uid, m);
   }
   return out;
@@ -154,7 +160,7 @@ function clearDawn(m: SlotMap) {
 export function startOkMaps(room: RoomRow, avail: AvailRow[]) {
   const maps = new Map<string, SlotMap>();
   for (const a of avail) {
-    if (isFree(a)) continue;
+    if (isFree(a) || ignoresBusy(a)) continue;
     let m = maps.get(a.user_id);
     if (!m) maps.set(a.user_id, (m = new SlotMap(room.range_start, roomDays(room))));
     m.set(a.date, a.start_min, a.end_min, 1);

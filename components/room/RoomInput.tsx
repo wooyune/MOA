@@ -11,12 +11,12 @@ import EventEditor, { type EditorTarget } from "@/components/calendar/EventEdito
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import TimeRangePicker from "@/components/calendar/TimeRangePicker";
-import { roomDays, startRangeLabel, startRanges } from "@/lib/room";
+import { isAllDayOk, roomDays, startRangeLabel, startRanges } from "@/lib/room";
 import { busyMap, prefillRows, routineSegments, segmentsOn, type SlotMap } from "@/lib/schedule";
 import { eventColor } from "@/lib/eventColors";
 import { useSession } from "@/lib/session";
 import { useIsPC } from "@/lib/useMedia";
-import { addDays, dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, type DateStr } from "@/lib/time";
+import { addDays, dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, range, shortDate, today, type DateStr } from "@/lib/time";
 import { BottomBar, type PaneProps } from "./RoomParts";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 
@@ -44,18 +44,27 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
 
   const days = roomDays(room);
   const myMap = useMemo(() => myAvailMap(room, data.avail, me), [room, data.avail, me]);
-  /** 빗금을 풀어 "그래도 시작 가능"으로 둔 칸 */
+  /** 빗금을 풀어 "그래도 시작 가능"으로 둔 칸 + "하루 종일 가능"으로 정한 날(0~24시) */
   const okMap = useMemo(() => myAvailMap(room, data.avail, me, "start"), [room, data.avail, me]);
   const myBusy = useMemo(() => busyMap(room.range_start, days, data.myEvents, data.myDayOffs), [room.range_start, days, data.myEvents, data.myDayOffs]);
-  const effective = useMemo(() => {
+  /** 하루 종일 가능: 내 일정·종일 불가능을 무시하는 날 (이 방에서만) */
+  const allDayOk = (d: DateStr) => isAllDayOk(okMap, d);
+  const { effective, startOk } = useMemo(() => {
     const m = myMap.clone();
-    for (let i = 0; i < m.bits.length; i++) if (myBusy.bits[i]) m.bits[i] = 0;
-    return m;
-  }, [myMap, myBusy]);
+    const k = okMap.clone();
+    const b = myBusy.clone();
+    for (const d of range(room.range_start, room.range_end)) {
+      if (!isAllDayOk(okMap, d)) continue;
+      b.set(d, 0, DAY, 0);
+      k.set(d, 0, DAY, 0);
+    }
+    for (let i = 0; i < m.bits.length; i++) if (b.bits[i]) m.bits[i] = 0;
+    return { effective: m, startOk: k };
+  }, [myMap, okMap, myBusy, room.range_start, room.range_end]);
 
   const inRange = (d: DateStr) => d >= min && d <= max;
   const play = room.playtime_min;
-  const startsOn = (d: DateStr) => startRanges(effective, d, play, okMap);
+  const startsOn = (d: DateStr) => startRanges(effective, d, play, startOk);
   const hasAvail = (d: DateStr) => startsOn(d).length > 0;
 
   /** 지도에 [start,end) 칠하기. on이면 내 일정 칸은 빼고 */
@@ -77,7 +86,8 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
   };
 
   const segs = segmentsOn(data.myEvents, selected);
-  const isOff = data.myDayOffs.includes(selected);
+  const ignoring = allDayOk(selected);
+  const isOff = data.myDayOffs.includes(selected) && !ignoring;
   const evBlock = (s: (typeof segs)[number]): TBlock => ({
     key: `e-${s.event.id}-${s.occurrence}-${s.start}`,
     start: s.start,
@@ -101,7 +111,7 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
       onClick: click ? () => setTimeFor([d]) : undefined,
     }));
 
-  /** 고른 날들의 되는 시간을 [s, e)로 바꿈(내 일정 칸은 빼고). 직접 푼 칸은 비움 */
+  /** 고른 날들의 되는 시간을 [s, e)로 바꿈(내 일정 칸은 빼고). 하루 종일이면 내 일정을 무시하고 24시간 전부. 직접 푼 칸은 비움 */
   const setDays = async (dates: DateStr[], s: number | null, e: number | null, msg: string) => {
     const before = myMap.clone();
     const beforeOk = okMap.clone();
@@ -110,24 +120,31 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
     for (const d of dates) {
       m.set(d, 0, DAY, 0);
       k.set(d, 0, DAY, 0);
-      if (s !== null && e !== null) paint(m, d, s, e, true);
+      if (s === 0 && e === DAY) {
+        m.set(d, 0, DAY, 1);
+        if (!guestSave) k.set(d, 0, DAY, 1);
+      } else if (s !== null && e !== null) paint(m, d, s, e, true);
     }
-    if (dates.some((d) => okMap.segmentsOn(d).length)) await saveMyAvail(room.id, me, k, "start").catch(() => {});
+    const kChanged = !guestSave && k.bits.some((b, i) => b !== okMap.bits[i]);
+    if (kChanged) await commit(k, "start");
     await commit(m);
     toast(msg, {
       label: "되돌리기",
       onClick: async () => {
-        if (!guestSave) await saveMyAvail(room.id, me, beforeOk, "start").catch(() => {});
+        if (kChanged) await commit(beforeOk, "start").catch(() => {});
         await commit(before).catch(() => {});
       },
     });
   };
   const routineDays = async (dates: DateStr[]) => {
     const m = myMap.clone();
+    const k = okMap.clone();
     for (const d of dates) {
       m.set(d, 0, DAY, 0);
+      k.set(d, 0, DAY, 0);
       for (const r of prefillRows(settings?.routine, d, d, play)) m.set(r.date, r.start_min, r.end_min, 1);
     }
+    if (k.bits.some((b, i) => b !== okMap.bits[i])) await commit(k, "start");
     await commit(m);
     toast(`${dates.length > 1 ? `${dates.length}일을 ` : ""}루틴대로 다시 채웠어요`);
   };
@@ -189,7 +206,7 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
       }
       look={(d) => {
         if (!inRange(d)) return { disabled: true, className: "text-faint" };
-        const ok = !data.myDayOffs.includes(d) && hasAvail(d);
+        const ok = (!data.myDayOffs.includes(d) || allDayOk(d)) && hasAvail(d);
         const on = multi && picked.includes(d);
         return {
           // 되는 날은 남색 줄, 안 되는 날은 회색 칸
@@ -222,6 +239,8 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
         <p className="truncate text-caption font-normal text-sub">
           {isOff
             ? "하루 종일 불가능"
+            : ignoring && selStarts.length
+              ? `하루 종일 가능${segs.length || data.myDayOffs.includes(selected) ? " · 이 방에서는 내 일정을 무시해요" : ""}`
             : selStarts.length
               ? `${selStarts.map((r) => (r.from === r.to ? hhmm(r.from) : `${hhmm(r.from)}~${hhmm(r.to)}`)).join(", ")}에 시작할 수 있어요`
               : "이 날은 안 돼요"}
@@ -253,7 +272,7 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
       >
         <Timetable
           resetKey={selected}
-          blocks={isOff ? [] : [...availBlocks(selected, true), ...segs.map(evBlock)]}
+          blocks={isOff ? [] : [...availBlocks(selected, true), ...(ignoring ? [] : segs.map(evBlock))]}
           routine={guestSave ? [] : routineSegments(settings?.routine, selected)}
           dayOff={isOff}
           onEmptyClick={() => setTimeFor([selected])}
@@ -273,7 +292,7 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
           onClose={() => setTimeFor(null)}
           onSave={async (s, e) => {
             const n = timeFor.length;
-            await setDays(timeFor, s, e, `${n > 1 ? `${n}일 ` : ""}${hhmm(s)} ~ ${endLabel(e, { short: true })}로 바꿨어요`);
+            await setDays(timeFor, s, e, `${n > 1 ? `${n}일 ` : ""}${s === 0 && e === DAY ? "하루 종일 가능으로" : `${hhmm(s)} ~ ${endLabel(e, { short: true })}로`} 바꿨어요`);
             setMulti(false);
             setPicked([]);
           }}
@@ -336,7 +355,7 @@ function DayTimeSheet({
   };
   const quick = [
     ...[19, 20, 21, 22].map((h) => ({ label: `${shortH(h * 60)}시부터`, start: h * 60, end: Math.min(h * 60 + Math.max(playtime, 180), DAY + 120) })),
-    { label: "하루 종일", start: 0, end: DAY },
+    { label: "하루 종일 가능", start: 0, end: DAY },
   ];
   const lastStart = end - playtime;
   const many = dates.length > 1;
@@ -370,7 +389,9 @@ function DayTimeSheet({
       <p className={`pt-2 text-caption ${end - start < playtime ? "font-semibold text-danger-text" : "font-normal text-sub"}`}>
         {end - start < playtime
           ? `${durationLabel(playtime)} 플레이라 ${durationLabel(playtime)} 이상 골라 주세요`
-          : `${hhmm(start)}~${hhmm(lastStart)} 사이에 시작할 수 있어요 · 내 일정과 겹치는 시간은 빼요`}
+          : start === 0 && end === DAY
+            ? "내 일정이 있어도 이 방에는 하루 종일 가능으로 넣어요 · 내 캘린더는 그대로예요"
+            : `${hhmm(start)}~${hhmm(lastStart)} 사이에 시작할 수 있어요 · 내 일정과 겹치는 시간은 빼요`}
       </p>
       <div className="mt-5 flex gap-2">
         <Button variant="outline" block disabled={busy} onClick={() => run(onOff)}>
