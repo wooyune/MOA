@@ -1,6 +1,6 @@
 "use client";
 
-import { segmentsOn, type EventRow } from "@/lib/schedule";
+import { segmentsOn, untimedOn, type EventRow } from "@/lib/schedule";
 import { eventColor } from "@/lib/eventColors";
 import { addDays, hhmm, today, WEEKDAYS, type DateStr } from "@/lib/time";
 
@@ -24,6 +24,8 @@ export default function WeekView({
     <div className="grid grid-cols-7 gap-1">
       {days.map((d, i) => {
         const segs = segmentsOn(events, d);
+        // 날짜만 정한 확정 모임은 시간 없이 맨 위에
+        const meets = untimedOn(events, d).filter((e) => e.kind === "meeting");
         const off = dayOffs.includes(d);
         return (
           <button
@@ -38,6 +40,11 @@ export default function WeekView({
             <span className={`text-center text-caption ${i === 0 ? "text-danger-text" : "text-sub"}`}>{WEEKDAYS[i]}</span>
             <span className="text-center text-sm font-bold">{Number(d.slice(8))}</span>
             {off && <span className="text-center text-[10px] font-bold text-gray-text">불가</span>}
+            {meets.map((e) => (
+              <span key={e.id} className="line-clamp-2 rounded-xs bg-navy px-1 py-0.5 text-[10px] font-bold leading-tight text-white">
+                {e.title}
+              </span>
+            ))}
             {segs.slice(0, 2).map((s) => (
               <span
                 key={s.event.id + s.occurrence + s.start}

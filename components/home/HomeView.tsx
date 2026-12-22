@@ -217,8 +217,8 @@ export default function HomeView() {
   const segs = segmentsOn(list, selected);
   const untimed = untimedOn(list, selected);
   const isOff = dayOffs.includes(selected);
-  const meetings = segs.filter((s) => s.event.kind === "meeting").length;
-  const mine = segs.length - meetings + untimed.length;
+  const meetings = [...segs.map((s) => s.event), ...untimed].filter((e) => e.kind === "meeting").length;
+  const mine = segs.length + untimed.length - meetings;
   const todoLeft = dayItems.filter((i) => !i.done).length;
   const todoPart = dayItems.length ? (todoLeft ? `할 일 ${todoLeft}개 남음` : "할 일 다 함") : null;
   const summary = isOff
@@ -304,11 +304,11 @@ export default function HomeView() {
       onClick={() => setMeeting({ event: soon.ev, occurrence: soon.date, start: soon.ev.start_min, end: soon.ev.end_min, continued: false })}
       className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]"
     >
-      <Badge tone="dday">{soon.at <= nowMs ? "진행 중" : soon.date === t ? "오늘" : "내일"}</Badge>
+      <Badge tone="dday">{soon.at <= nowMs && !soon.ev.all_day ? "진행 중" : soon.date === t ? "오늘" : "내일"}</Badge>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold">{soon.ev.title}</span>
         <span className="block text-caption font-normal text-sub">
-          {shortDate(soon.date)} {hhmm(soon.ev.start_min)} 시작
+          {shortDate(soon.date)} {soon.ev.all_day ? "· 시간 미정" : `${hhmm(soon.ev.start_min)} 시작`}
         </span>
       </span>
       <MiniAvatars names={soon.ev.meeting?.members.map((m) => m.name) ?? []} />
@@ -364,7 +364,10 @@ export default function HomeView() {
       </Button>
     </div>
   ) : undefined;
-  const openUntimed = (ev: EventRow) => setEditor({ mode: "edit", event: ev, occurrence: selected });
+  const openUntimed = (ev: EventRow) =>
+    ev.kind === "meeting"
+      ? setMeeting({ event: ev, occurrence: selected, start: ev.start_min, end: ev.end_min, continued: false })
+      : setEditor({ mode: "edit", event: ev, occurrence: selected });
   const untimedStrip = untimed.length > 0 && (
     <div className="mb-2 flex flex-wrap gap-1.5" aria-label="시간 없는 일정">
       {untimed.map((ev) => (
@@ -372,10 +375,10 @@ export default function HomeView() {
           key={ev.id}
           type="button"
           onClick={() => openUntimed(ev)}
-          className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${eventColor(ev.color).chip}`}
+          className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${ev.kind === "meeting" ? "bg-navy text-white" : eventColor(ev.color).chip}`}
         >
           <span className="truncate">{ev.title}</span>
-          {ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 하루 종일 안 돼요</span>}
+          {ev.kind === "meeting" ? <span className="shrink-0 text-caption text-white/80">· 모임</span> : ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 하루 종일 안 돼요</span>}
         </button>
       ))}
     </div>
@@ -709,7 +712,7 @@ function MeetingCard({ seg, onClose, onRemoved }: { seg: Segment | null; onClose
       >
         <div className="flex flex-col gap-3">
           <p className="text-body font-bold">
-            {dateLabel(seg.occurrence)} {hhmm(ev.start_min)} ~ {endLabel(ev.end_min, { short: true })}
+            {dateLabel(seg.occurrence)} {ev.all_day ? "· 시간 미정" : `${hhmm(ev.start_min)} ~ ${endLabel(ev.end_min, { short: true })}`}
           </p>
           {ev.meeting && (
             <p className="text-sm text-sub">

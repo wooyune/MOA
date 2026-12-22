@@ -15,14 +15,15 @@ import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { errorText } from "@/lib/data";
-import { computeRoom, memberName, roomPhase } from "@/lib/room";
+import { computeRoom, isDateOnly, memberName, playLabel, roomPhase, whenLabel } from "@/lib/room";
 import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
-import { dateLabel, durationLabel, endLabel, hhmm, shortDate } from "@/lib/time";
+import { shortDate } from "@/lib/time";
 import { INVITE_FLAG } from "./CreateRoom";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
+import RoomDates from "./RoomDates";
 import RoomConfirmed from "./RoomConfirmed";
 import RoomInput from "./RoomInput";
 import RoomRegister from "./RoomRegister";
@@ -135,7 +136,7 @@ export default function RoomView({ id }: { id: string }) {
         ]
       : [{ label: "나가기", onSelect: () => setAsk("leave") }];
 
-  const sub = `${room.name === room.game ? "" : room.game + " · "}${durationLabel(room.playtime_min)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+  const sub = `${room.name === room.game ? "" : room.game + " · "}${playLabel(room)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
 
   const top = (
     <TopBar
@@ -168,6 +169,8 @@ export default function RoomView({ id }: { id: string }) {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
         {!room.confirmed_date && !ended && !mine.submitted_at ? (
           <RoomRegister {...common} />
+        ) : phase === "input" && isDateOnly(room) ? (
+          <RoomDates {...common} onDone={() => setEditing(false)} />
         ) : phase === "input" ? (
           <RoomInput {...common} onDone={() => setEditing(false)} />
         ) : phase === "status" ? (
@@ -200,7 +203,7 @@ export default function RoomView({ id }: { id: string }) {
             <span>
               <b className="text-ink">{room.name}</b>
               <br />
-              {dateLabel(room.confirmed_date)} {hhmm(room.confirmed_start!)} ~ {endLabel(room.confirmed_start! + room.playtime_min, { short: true })}
+              {whenLabel(room, room.confirmed_date, room.confirmed_start!)}
             </span>
           ) : null
         }
@@ -228,7 +231,7 @@ export default function RoomView({ id }: { id: string }) {
       <Modal
         open={pushAsk && !invite}
         title="모임 소식을 알림으로 받을까요?"
-        description="확정, 변경 요청, 시작 30분 전 같은 소식을 알려드려요."
+        description="확정, 변경 요청, 시작 전 알림 같은 소식을 알려드려요."
         cancelLabel="나중에"
         actions={[
           {
