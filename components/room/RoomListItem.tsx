@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AvatarStack from "@/components/common/AvatarStack";
 import Badge from "@/components/common/Badge";
-import { isRegistered, memberName, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
+import { isDateOnly, isRegistered, memberName, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { dday } from "@/lib/time";
 
@@ -40,7 +40,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
             <span className="font-bold text-sub">협의 중</span>
             <span className="ml-auto flex flex-wrap gap-1">
               {keep && <Badge tone="keep">2주 유지</Badge>}
-              {todo && <Badge tone="todo">시간 입력 필요</Badge>}
+              {todo && <Badge tone="todo">{isDateOnly(room) ? "날짜 입력 필요" : "시간 입력 필요"}</Badge>}
               {!todo && members.length > submitted && <Badge tone="talking">{members.length - submitted}명 응답 대기</Badge>}
               {allIn && <Badge tone="talking">후보 보기</Badge>}
             </span>

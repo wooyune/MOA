@@ -104,17 +104,17 @@ export function roomDays(room: RoomRow) {
   return diffDays(room.range_start, room.range_end) + 2;
 }
 
-/** "하루 종일 가능"으로 정한 날의 줄(kind=start, 0~24시). 그날은 내 일정을 무시하고 이 방에 넣은 시간 그대로 봄 */
+/** 내 일정이 있어도 넣기로 한 날의 줄(kind=start, 0~24시). 그날은 내 일정을 무시하고 이 방에 넣은 시간 그대로 봄 */
 const ignoresBusy = (a: AvailRow) => !isFree(a) && a.start_min === 0 && a.end_min === DAY;
 
-/** 직접 푼 칸 지도(kind=start)에서 그날이 "하루 종일 가능"으로 정한 날인지 */
+/** 그날 0~24시가 모두 칠해져 있는지 (kind=start 지도면 내 일정을 무시하기로 한 날) */
 export function isAllDayOk(start: SlotMap, date: DateStr) {
   const s = start.segmentsOn(date)[0];
   return !!s && s.start === 0 && s.end === DAY;
 }
 
 /**
- * 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정. "하루 종일 가능"으로 정한 날은 일정을 빼지 않음.
+ * 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정. 일정이 있어도 넣기로 한 날은 일정을 빼지 않음.
  * 추천을 날짜만으로 볼 때는 그날 비는 시간이 조금이라도 있으면 하루 전체를 되는 날로 봄.
  */
 export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {

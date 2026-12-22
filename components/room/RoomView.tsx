@@ -24,9 +24,8 @@ import { INVITE_FLAG } from "./CreateRoom";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
 import RoomConfirmed from "./RoomConfirmed";
-import RoomInput from "./RoomInput";
 import RoomRegister from "./RoomRegister";
-import RoomStatus from "./RoomStatus";
+import RoomTalk from "./RoomTalk";
 import { useRoomData } from "./useRoomData";
 import type { RoomWithMembers } from "@/lib/rooms";
 
@@ -109,7 +108,7 @@ export default function RoomView({ id }: { id: string }) {
 
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
-  const phase = editing && !room.confirmed_date ? "input" : roomPhase(room);
+  const phase = roomPhase(room);
   const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
   const guestKick = room.room_members.some(m => m.user_id === kick?.id && m.guest);
 
@@ -168,10 +167,8 @@ export default function RoomView({ id }: { id: string }) {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 md:px-6">
         {!room.confirmed_date && !ended && !mine.submitted_at ? (
           <RoomRegister {...common} />
-        ) : phase === "input" ? (
-          <RoomInput {...common} onDone={() => setEditing(false)} />
         ) : phase === "status" ? (
-          <RoomStatus {...common} onEdit={() => setEditing(true)} onInvite={isHost ? () => setInvite("menu") : undefined} />
+          <RoomTalk {...common} editing={editing} onEditing={setEditing} onInvite={isHost ? () => setInvite("menu") : undefined} />
         ) : (
           <RoomConfirmed {...common} ended={ended} />
         )}
