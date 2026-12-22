@@ -1,7 +1,7 @@
 "use client";
 
 import Alternatives from "./Alternatives";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
@@ -9,7 +9,7 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import { errorText } from "@/lib/data";
-import { computeRoom, isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat, type RoomCalc } from "@/lib/room";
+import { isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat, type RoomCalc } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
 import { setDay as markDay } from "./dayMap";
@@ -18,28 +18,19 @@ import { RoomTimeLine, RoomTimeToggle } from "./RoomTimeToggle";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 import { SlotMap } from "@/lib/schedule";
 
-type StatusProps = PaneProps & { onEdit: () => void; onInvite?: () => void };
-
-/** 멤버·게스트가 [시간 포함]을 누르면 방 설정은 그대로 두고 내 화면의 추천만 다시 계산 */
-export default function RoomStatus(props: StatusProps) {
-  const { data, calc, isHost } = props;
-  const [want, setWant] = useState<boolean | null>(null);
-  const preview = !isHost && want !== null && want === isDateOnly(data.room);
-  const shown = useMemo(() => {
-    const as = (use_time: boolean) => {
-      const room = { ...data.room, use_time };
-      return { data: { ...data, room }, calc: computeRoom(room, room.room_members, data.avail, data.busy) };
-    };
-    const roomTime = !isDateOnly(data.room);
-    const view = preview ? as(!roomTime) : { data, calc };
-    // 날짜 창의 시작 시간은 날짜만 볼 때도 시간까지 넣어 계산한 값으로
-    return { ...view, timed: isDateOnly(view.data.room) ? (roomTime ? calc : as(true).calc) : view.calc };
-  }, [preview, data, calc]);
-  return <StatusPane {...props} {...shown} roomDateOnly={isDateOnly(data.room)} preview={preview} onView={setWant} />;
-}
+type StatusProps = PaneProps & {
+  onEdit: () => void;
+  onInvite?: () => void;
+  /** 시간까지 넣은 계산 (날짜만 볼 때도 날짜 창에 씀) */
+  timed: RoomCalc;
+  roomDateOnly: boolean;
+  /** 멤버·게스트가 방 설정과 다르게 보는 중 */
+  preview: boolean;
+  onView: (on: boolean) => void;
+};
 
 /** 모임방 상세(확정 전): 제출한 시간으로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
-function StatusPane(props: StatusProps & { timed: RoomCalc; roomDateOnly: boolean; preview: boolean; onView: (on: boolean) => void }) {
+export default function RoomStatus(props: StatusProps) {
   const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave, timed, roomDateOnly, preview, onView } = props;
   const { room } = data;
   const t = today();
@@ -242,7 +233,7 @@ function StatusPane(props: StatusProps & { timed: RoomCalc; roomDateOnly: boolea
 
       <BottomBar>
         <Button size="lg" variant="soft" block onClick={onEdit} className="md:max-w-[320px]">
-          <Icon name="pen" size={16} /> 자세히 보기 · 가능 시간 수정
+          <Icon name="pen" size={16} /> {dateOnly ? "내가 되는 날 고치기" : "자세히 보기 · 가능 시간 수정"}
         </Button>
       </BottomBar>
 
