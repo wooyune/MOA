@@ -1,7 +1,7 @@
 "use client";
 
 import Alternatives from "./Alternatives";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
@@ -9,7 +9,7 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import { errorText } from "@/lib/data";
-import { isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat } from "@/lib/room";
+import { computeRoom, isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
 import { setDay as markDay } from "./dayMap";
@@ -18,9 +18,24 @@ import { RoomTimeLine, RoomTimeToggle } from "./RoomTimeToggle";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 import { SlotMap } from "@/lib/schedule";
 
+type StatusProps = PaneProps & { onEdit: () => void; onInvite?: () => void };
+
+/** 멤버·게스트가 [시간 포함]을 누르면 방 설정은 그대로 두고 내 화면의 추천만 다시 계산 */
+export default function RoomStatus(props: StatusProps) {
+  const { data, calc, isHost } = props;
+  const [want, setWant] = useState<boolean | null>(null);
+  const preview = !isHost && want !== null && want === isDateOnly(data.room);
+  const shown = useMemo(() => {
+    if (!preview) return { data, calc };
+    const room = { ...data.room, use_time: isDateOnly(data.room) };
+    return { data: { ...data, room }, calc: computeRoom(room, room.room_members, data.avail, data.busy) };
+  }, [preview, data, calc]);
+  return <StatusPane {...props} {...shown} preview={preview} onView={setWant} />;
+}
+
 /** 모임방 상세(확정 전): 제출한 시간으로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
-export default function RoomStatus(props: PaneProps & { onEdit: () => void; onInvite?: () => void }) {
-  const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave } = props;
+function StatusPane(props: StatusProps & { preview: boolean; onView: (on: boolean) => void }) {
+  const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave, preview, onView } = props;
   const { room } = data;
   const t = today();
   const [month, setMonth] = useState(monthStart(room.range_start > t ? room.range_start : t <= room.range_end ? t : room.range_start));
@@ -30,6 +45,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
   const toast = useToast();
 
   const dateOnly = isDateOnly(room);
+  const roomDateOnly = preview ? !dateOnly : dateOnly; // 방장이 정한 기준
   const members = room.room_members;
   const allIn = calc.complete;
   const waitingJoin = calc.total - members.length; // 아직 안 들어온 자리
@@ -94,15 +110,17 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
     <section aria-label="추천 후보" className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-subtitle font-bold">{allIn ? "추천 후보" : `임시 후보 · 지금 ${calc.n}명 기준`}</h2>
-        <RoomTimeToggle room={room} isHost={isHost} reload={reload} />
+        <RoomTimeToggle room={room} isHost={isHost} reload={reload} onView={onView} />
       </div>
       {!dateOnly && <RoomTimeLine room={room} isHost={isHost} reload={reload} />}
       <p className="text-caption font-normal leading-normal text-sub">
-        {allIn
-          ? isHost
-            ? `후보를 누르면 그 ${dateOnly ? "날로" : "시간으로"} 확정해요. 안 되는 후보는 [안 돼요]를 눌러 주세요.`
-            : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."
-          : `응답한 사람의 ${dateOnly ? "날짜만" : "시간만"} 반영했어요. 모두 제출하면 방장이 확정할 수 있어요.`}
+        {preview
+          ? `나에게만 이렇게 보여요. 이 방은 ${roomDateOnly ? "날짜만" : "시간까지"} 맞춰서 정해요.`
+          : !allIn
+            ? `응답한 사람의 ${dateOnly ? "날짜만" : "시간만"} 반영했어요. 모두 제출하면 방장이 확정할 수 있어요.`
+            : isHost
+              ? `후보를 누르면 그 ${dateOnly ? "날로" : "시간으로"} 확정해요. 안 되는 후보는 [안 돼요]를 눌러 주세요.`
+              : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."}
       </p>
       {allIn && !calc.candidates.some(c=>c.status==="all") && <Alternatives {...props} onDay={setDay}/>}
       {calc.candidates.length === 0 ? (
@@ -137,7 +155,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
                     {c.missing.length > 0 && <span className="block">못 오는 사람 · {c.missing.join(", ")}</span>}
                   </span>
                 </button>
-                {mineOk ? (
+                {preview && mineOk ? null : mineOk ? (
                   <Button size="sm" variant="ghost" loading={busy === key} disabled={!!busy} onClick={() => decline(c)}>
                     안 돼요
                   </Button>
@@ -212,7 +230,7 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
 
       <BottomBar>
         <Button size="lg" variant="soft" block onClick={onEdit} className="md:max-w-[320px]">
-          <Icon name="pen" size={16} /> {dateOnly ? "내가 되는 날 고치기" : "자세히 보기 · 가능 시간 수정"}
+          <Icon name="pen" size={16} /> {roomDateOnly ? "내가 되는 날 고치기" : "자세히 보기 · 가능 시간 수정"}
         </Button>
       </BottomBar>
 
