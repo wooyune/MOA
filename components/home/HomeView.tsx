@@ -21,7 +21,8 @@ import TodoEditor, { type TodoTarget } from "./TodoEditor";
 import TodoList from "./TodoList";
 import DayList from "./DayList";
 import DayPanel from "./DayPanel";
-import { deleteEvent, errorText, fetchDayOffs, fetchMyEvents, setDayOff } from "@/lib/data";
+import DayOffBar, { PickDaysButton, PickedMark } from "./DayOffPicker";
+import { deleteEvent, errorText, fetchDayOffs, fetchMyEvents, setDayOff, setDayOffs as saveDayOffs } from "@/lib/data";
 import { createTodo, deleteTodo, fetchTodos, moveTodos, setTodoDone, TodoBook, type Todo, type TodoCheck, type TodoItem } from "@/lib/todos";
 import { routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
@@ -50,6 +51,9 @@ export default function HomeView() {
   const [panel, setPanel] = useState(false);
   const [events, setEvents] = useState<EventRow[] | null>(null);
   const [dayOffs, setDayOffs] = useState<DateStr[]>([]);
+  /** 여러 날 선택 중이면 고른 날들, 아니면 null */
+  const [picked, setPicked] = useState<DateStr[] | null>(null);
+  const [saving, setSaving] = useState<"off" | "on" | null>(null);
   const [failed, setFailed] = useState(false);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [meeting, setMeeting] = useState<Segment | null>(null);
@@ -133,6 +137,50 @@ export default function HomeView() {
     } catch {
       setDayOffs((d) => (on ? d.filter((x) => x !== date) : [...d, date]));
       toast("저장하지 못했어요. 다시 시도해주세요.");
+    }
+  };
+
+  // 여러 날 선택: 달력에서 고른 날을 한 번에 종일 불가능으로 바꾸거나 풀기 (일정은 건드리지 않음)
+  const startPicking = () => {
+    setView("month");
+    setMonth(monthStart(selected)); // 주 보기에서 눌러도 보던 달로
+    setPicked([]);
+  };
+  const stopPicking = () => {
+    setPicked(null);
+    // 고르는 동안 달을 넘겼으면 그날 칸도 보고 있는 달로
+    if (selected.slice(0, 7) !== month.slice(0, 7)) setSelected(month === monthStart(t) ? t : month);
+  };
+  const putDayOffs = (dates: DateStr[], on: boolean) => setDayOffs((d) => (on ? [...new Set([...d, ...dates])] : d.filter((x) => !dates.includes(x))));
+  const applyPicked = async (on: boolean) => {
+    if (!picked?.length || saving) return;
+    const changed = picked.filter((d) => dayOffs.includes(d) !== on);
+    if (!changed.length) {
+      toast(on ? "이미 종일 불가능인 날이에요" : "종일 불가능으로 바꾼 날이 없어요");
+      return;
+    }
+    setSaving(on ? "off" : "on");
+    try {
+      await saveDayOffs(changed, on);
+      putDayOffs(changed, on);
+      stopPicking();
+      toast(on ? `날짜 ${changed.length}개를 종일 불가능으로 바꿨어요` : `날짜 ${changed.length}개의 종일 불가능을 풀었어요`, {
+        label: "되돌리기",
+        // 원래 그 상태였던 날은 빼고, 이번에 바뀐 날만
+        onClick: async () => {
+          putDayOffs(changed, !on);
+          try {
+            await saveDayOffs(changed, !on);
+          } catch {
+            putDayOffs(changed, on);
+            toast("되돌리지 못했어요. 다시 시도해주세요.");
+          }
+        },
+      });
+    } catch {
+      toast("저장하지 못했어요. 다시 시도해주세요.");
+    } finally {
+      setSaving(null);
     }
   };
 
@@ -243,6 +291,13 @@ export default function HomeView() {
 
   const next = addDays(selected, 1);
 
+  // 달력 제목 줄이 좁으면(1024 미만) 달력 아래로 내림
+  const calendarControls = (
+    <>
+      <PickDaysButton onClick={startPicking} disabled={!events} className="hidden lg:flex" />
+      <ViewToggle view={view} onChange={setView} />
+    </>
+  );
   const calendar = (
     <div>
       {view === "month" ? (
@@ -250,22 +305,27 @@ export default function HomeView() {
           month={month}
           onMonthChange={(m) => {
             setMonth(m);
+            if (picked) return; // 고르는 중에는 달만 넘김
             setSelected(m === monthStart(t) ? t : m);
           }}
           minMonth={minMonth}
           maxMonth={maxMonth}
           selected={selected}
           onSelect={(d) => {
+            if (picked) {
+              if (!saving) setPicked(picked.includes(d) ? picked.filter((x) => x !== d) : [...picked, d]);
+              return;
+            }
             setSelected(d);
             if (d.slice(0, 7) !== month.slice(0, 7)) setMonth(monthStart(d));
           }}
-          onLongPress={toggleDayOff}
+          onLongPress={picked ? undefined : toggleDayOff}
           onToday={() => {
             setMonth(monthStart(t));
-            setSelected(t);
+            if (!picked) setSelected(t);
           }}
           titleAside={<LegendButton onClick={() => setLegend(true)} />}
-          controls={<ViewToggle view={view} onChange={setView} />}
+          controls={picked ? undefined : calendarControls}
           look={(d) => {
             if (!events) return { flower: { colors: [] } };
             const off = dayOffs.includes(d);
@@ -279,12 +339,20 @@ export default function HomeView() {
                 off,
               },
               label: [off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
-              corner: b.left ? <TodoDot /> : undefined,
+              corner: picked?.includes(d) ? <PickedMark /> : b.left ? <TodoDot /> : undefined,
+              picked: picked ? picked.includes(d) : undefined,
             };
           }}
         />
       ) : (
-        <WeekCalendar selected={selected} setSelected={setSelected} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={<ViewToggle view={view} onChange={setView} />} />
+        <WeekCalendar selected={selected} setSelected={setSelected} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={calendarControls} />
+      )}
+      {picked ? (
+        <div className="pt-2">
+          <DayOffBar count={picked.length} saving={saving} onApply={applyPicked} onCancel={stopPicking} />
+        </div>
+      ) : (
+        <PickDaysButton onClick={startPicking} disabled={!events} className="ml-auto flex lg:hidden" />
       )}
     </div>
   );
@@ -656,7 +724,7 @@ function Legend() {
           {label}
         </div>
       ))}
-      <p className="mt-1 text-caption font-normal text-sub">날짜를 길게 누르면 종일 불가능으로 바뀌어요.</p>
+      <p className="mt-1 text-caption font-normal text-sub">날짜를 길게 누르면 종일 불가능으로 바뀌어요. 여러 날은 [여러 날 선택]으로 한 번에 바꿔요.</p>
     </div>
   );
 }

@@ -33,6 +33,16 @@ export async function setDayOff(date: DateStr, on: boolean) {
   if (error) throw error;
 }
 
+/** 여러 날을 한 번에 종일 불가능으로 바꾸거나 풀기 */
+export async function setDayOffs(dates: DateStr[], on: boolean) {
+  if (!dates.length) return;
+  const me = await uid();
+  const { error } = on
+    ? await sb().from("day_offs").upsert(dates.map((date) => ({ user_id: me, date })))
+    : await sb().from("day_offs").delete().eq("user_id", me).in("date", dates);
+  if (error) throw error;
+}
+
 export type EventDraft = {
   title: string;
   date: DateStr;

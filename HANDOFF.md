@@ -134,6 +134,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `0035_update_room.sql`(실DB 적용됨, 2026-12-17): 방장 ⋯ > [모임방 편집](`RoomView.tsx` `EditRoomSheet`)에서 이름(비우면 작품명)·총원(2~20)을 바꿈. `update_room`은 방장·끝나지 않은 방만, 총원은 지금 멤버 + 게스트보다 못 줄임, 최소 인원이 새 총원 이상이면 "전원"으로, 총원이 바뀌면 `_room_filled`로 후보 알림을 다시 봄.
 - `0036_room_date_only.sql`: 날짜만 맞추는 방 `rooms.use_time`(기본 true), `create_room`에 `p_use_time`, `set_room_time`(방장, 확정 전). 끄더라도 플레이 시간·선호 시간대·멤버 시간은 남아 있어 다시 켜면 그대로 계산. 날짜 계산은 `lib/room.ts` `freeMaps`: 일정 빼고 조금이라도 비면 되는 날, 전날 밤에서 넘어온 새벽은 빼고(`dawnEnd`), 일정이 꽉 찬 날을 직접 고르면 `kind='start'`로 앞세움. 확정하면 `all_day`+`blocks_day` 일정, 알림은 당일 9시(`data.date_only`). 화면은 `room/DayPicker.tsx`·`RoomDates.tsx`·`dayMap.ts`·`RoomTimeToggle.tsx`. 점검 `supabase/tests/room_date_only.sql`, `lib/room.test.ts`.
 - `0036b_existing_rooms_date_only.sql`: 이미 만든 협의 중인 방을 날짜만으로 바꿈(확정·끝난 방은 그대로). **앱 배포 뒤** 한 번 실행.
+- 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).
 - Supabase 보안 점검에 남은 것: 유출 비밀번호 검사(대시보드 Auth 설정)는 꺼져 있음. `pg_net` public 스키마, 정책 없는 표 6개(정의자 함수로만 씀)는 의도한 것.
 
