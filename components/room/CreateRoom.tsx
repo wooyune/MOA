@@ -53,7 +53,7 @@ export default function CreateRoom() {
     return () => { live = false; };
   }, [me, settings?.records_enabled]);
   const [play, setPlay] = useState<number | null>(null);
-  /** 시간까지 맞출지. 끄면 날짜만 */
+  /** 추천에 시간까지 넣을지. 끄면 날짜만 추천 (시간 입력은 그대로) */
   const [useTime, setUseTime] = useState(true);
   const [start, setStart] = useState<DateStr>(t);
   const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
@@ -90,7 +90,7 @@ export default function CreateRoom() {
 
   const dirty = !!(name || game || play);
   const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
-  const ready = game.trim().length > 0 && (!useTime || !!play) && !!cap;
+  const ready = game.trim().length > 0 && !!play && !!cap;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -99,7 +99,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play ?? 120, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, ...(useTime ? {} : { p_use_time: false }) });
+      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, ...(useTime ? {} : { p_use_time: false }) });
       if (me && invites.length) stage(me, id, invites);
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
@@ -165,7 +165,7 @@ export default function CreateRoom() {
           </button>
         </div>
       </div>
-      <p className="text-caption font-normal text-sub">총원 모두가 {useTime ? "가능 시간을" : "되는 날을"} 제출하면 방장이 확정할 수 있어요. 그전까지는 응답한 사람만 반영한 임시 후보가 보여요.</p>
+      <p className="text-caption font-normal text-sub">총원 모두가 가능 시간을 제출하면 방장이 확정할 수 있어요. 그전까지는 응답한 사람만 반영한 임시 후보가 보여요.</p>
     </div>
   );
   const row = (label: string, title: string, desc: string, btn: string, onClick: () => void) => (
@@ -183,11 +183,11 @@ export default function CreateRoom() {
     </div>
   );
   const days = diffDays(start, end) + 1;
-  const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · ${useTime ? "멤버가 시간을 넣을 수 있는 기간" : "멤버가 되는 날을 고를 수 있는 기간"}`, "직접 설정", () => setRangeOpen(true));
+  const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · 멤버가 시간을 넣을 수 있는 기간`, "직접 설정", () => setRangeOpen(true));
   const timeField = (
     <Switch
-      label="시간도 함께 맞추기"
-      description={useTime ? "날짜와 시작 시간을 함께 추천해요. 끄면 날짜만 맞춰요." : "날짜만 맞춰요. 되는 날만 추천하고, 만든 뒤에도 켤 수 있어요."}
+      label="시간도 포함해서 추천받기"
+      description={useTime ? "날짜와 시작 시간을 함께 추천해요. 끄면 날짜만 추천해요." : "날짜만 추천해요. 만든 뒤에도 켤 수 있어요."}
       checked={useTime}
       onChange={setUseTime}
     />
@@ -206,8 +206,8 @@ export default function CreateRoom() {
           <Icon name="home" size={16} />
         </span>
         <div>
-          <p className="text-sm font-bold">{useTime ? "가능 시간을" : "되는 날을"} 모아 후보를 찾아요</p>
-          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? `방을 만들면 내 루틴으로 ${useTime ? "가능 시간을" : "되는 날을"} 제출해요.` : `방을 만든 뒤 ${useTime ? "내 가능 시간을" : "되는 날을"} 선택해 주세요.`} 초대받은 사람도 직접 제출해야 해요. {useTime ? "각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요." : "되는 시간에 일정이 꽉 찬 날은 자동으로 제외돼요."}</p>
+          <p className="text-sm font-bold">가능 시간을 모아 후보를 찾아요</p>
+          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? "방을 만들면 내 루틴으로 가능 시간을 제출해요." : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -231,13 +231,13 @@ export default function CreateRoom() {
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
               {nameField}
               {capField}
-              {minField}
+              <PlayField play={play} setPlay={setPlay} />
+              <PrefField pref={pref} setPref={setPref} />
             </div>
             <div className="flex min-w-0 flex-col gap-5">
               {rangeField}
               {timeField}
-              {useTime && <PlayField play={play} setPlay={setPlay} />}
-              {useTime && <PrefField pref={pref} setPref={setPref} />}
+              {minField}
               {notice}
             </div>
           </div>

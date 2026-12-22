@@ -12,13 +12,13 @@ import { PlayField, PrefField } from "./TimeFields";
 
 type Props = { room: RoomRow; isHost: boolean; reload: () => Promise<void> };
 
-/** 추천 후보 오른쪽 위 [시간 포함]. 방 전체 설정이라 방장만 바꾸고, 멤버에게는 지금 기준만 보임 */
-export function RoomTimeToggle({ room, isHost, reload }: Props) {
+/** 추천 후보 오른쪽 위 [시간 포함]. 방장은 방 전체 설정을, 멤버·게스트는 내가 보는 추천만 바꿈(onView) */
+export function RoomTimeToggle({ room, isHost, reload, onView }: Props & { onView: (on: boolean) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const on = !isDateOnly(room);
-  if (!isHost) return <span className="shrink-0 text-caption font-semibold text-sub">{on ? "시간 포함" : "날짜만"}</span>;
   const flip = async () => {
+    if (!isHost) return onView(!on);
     setBusy(true);
     try {
       await rpc("set_room_time", { p_room: room.id, p_use_time: !on });

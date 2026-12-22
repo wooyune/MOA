@@ -73,6 +73,12 @@ async function applyRoutine(rooms: RoomWithMembers[], me: string, routine: Routi
     for (let i = 0; i < cut; i++) fresh.bits[i] = m.bits[i];
     for (const row of prefillRows(routine, from, r.range_end, r.playtime_min)) fresh.set(row.date, row.start_min, row.end_min, 1);
     await saveMyAvail(r.id, me, fresh);
+    // 직접 푼 칸·"하루 종일 가능"으로 정한 날도 오늘부터는 지움
+    const picked = myAvailMap(r, (data ?? []) as never, me, "start");
+    if (picked.bits.some((b, i) => b && i >= cut)) {
+      picked.bits.fill(0, cut);
+      await saveMyAvail(r.id, me, picked, "start");
+    }
   }
 }
 
