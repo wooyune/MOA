@@ -8,16 +8,17 @@ import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
+import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import MiniCalendar from "@/components/calendar/MiniCalendar";
 import { errorText } from "@/lib/data";
 import { rpc, sb } from "@/lib/supabase/client";
+import { PlayField, PrefField } from "./TimeFields";
 import { PREF_OPTIONS } from "@/lib/room";
-import { addDays, addMonths, dateLabel, diffDays, durationLabel, monthEnd, today, type DateStr } from "@/lib/time";
+import { addDays, addMonths, dateLabel, diffDays, monthEnd, today, type DateStr } from "@/lib/time";
 
-const PLAY_CHIPS = [120, 240, 360, 480, 600];
 const CAP_CHIPS = [2, 3, 4, 5, 6];
 /** 최소 인원 고르기: 전원 + 총원보다 적은 수 (큰 수부터) */
 function minOptions(cap: number): { v: number | null; label: string; desc?: string }[] {
@@ -52,6 +53,8 @@ export default function CreateRoom() {
     return () => { live = false; };
   }, [me, settings?.records_enabled]);
   const [play, setPlay] = useState<number | null>(null);
+  /** 시간까지 맞출지. 끄면 날짜만 */
+  const [useTime, setUseTime] = useState(true);
   const [start, setStart] = useState<DateStr>(t);
   const [end, setEnd] = useState<DateStr>(addDays(addMonths(t, 2), -1));
   const [min, setMin] = useState<number | null>(null);
@@ -67,6 +70,7 @@ export default function CreateRoom() {
       setGame(item.game.slice(0,20));
       setInvites(item.ids);
       if (item.start && item.end && item.start>=today()) {setStart(item.start);setEnd(item.end);}
+      if (item.time === false) setUseTime(false);
       if (item.play) setPlay(item.play);
       if (item.capacity) setCapRaw(item.capacity);
       if (item.pref) setPref(item.pref);
@@ -86,7 +90,7 @@ export default function CreateRoom() {
 
   const dirty = !!(name || game || play);
   const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
-  const ready = game.trim().length > 0 && !!play && !!cap;
+  const ready = game.trim().length > 0 && (!useTime || !!play) && !!cap;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -95,7 +99,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end });
+      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play ?? 120, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, ...(useTime ? {} : { p_use_time: false }) });
       if (me && invites.length) stage(me, id, invites);
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
@@ -161,60 +165,7 @@ export default function CreateRoom() {
           </button>
         </div>
       </div>
-      <p className="text-caption font-normal text-sub">총원 모두가 가능 시간을 제출하면 방장이 확정할 수 있어요. 그전까지는 응답한 사람만 반영한 임시 후보가 보여요.</p>
-    </div>
-  );
-  const playField = (
-    <div className="flex flex-col gap-1.5">
-      <div className="flex justify-between">
-        <span className="text-[13px] font-semibold">예상 플레이타임</span>
-        <span className="text-caption text-sub">30분 단위</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {PLAY_CHIPS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={play === p}
-            onClick={() => setPlay(p)}
-            className={`h-9 rounded-full px-3.5 text-[13px] ${play === p ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
-          >
-            {p / 60}시간
-          </button>
-        ))}
-        <div className="ml-auto flex h-9 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
-          <button type="button" aria-label="30분 줄이기" disabled={!play || play <= 30} onClick={() => setPlay((p) => Math.max(30, (p ?? 60) - 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
-            −
-          </button>
-          <span className="min-w-[68px] text-center text-[13px] font-bold" aria-live="polite">
-            {play ? durationLabel(play) : "-"}
-          </span>
-          <button type="button" aria-label="30분 늘리기" disabled={!!play && play >= 720} onClick={() => setPlay((p) => Math.min(720, (p ?? 0) + 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
-            +
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-  const prefField = (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-semibold">선호 시작 시간대</span>
-      <div role="radiogroup" aria-label="선호 시작 시간대" className="grid grid-cols-2 gap-1.5 min-[360px]:grid-cols-4">
-        {PREF_OPTIONS.map((o) => (
-          <button
-            key={o.key}
-            type="button"
-            role="radio"
-            aria-checked={pref === o.key}
-            onClick={() => setPref(o.key)}
-            className={`flex min-h-12 flex-col items-center justify-center rounded-lg px-1 ${pref === o.key ? "bg-navy text-white" : "bg-fill text-ink"}`}
-          >
-            <span className="text-[13px] font-bold">{o.label}</span>
-            <span className={`text-[11px] ${pref === o.key ? "text-white/80" : "text-sub"}`}>{o.desc}</span>
-          </button>
-        ))}
-      </div>
-      <p className="text-caption font-normal text-sub">추천 후보는 이 시간대에 시작하는 것만 골라요.</p>
+      <p className="text-caption font-normal text-sub">총원 모두가 {useTime ? "가능 시간을" : "되는 날을"} 제출하면 방장이 확정할 수 있어요. 그전까지는 응답한 사람만 반영한 임시 후보가 보여요.</p>
     </div>
   );
   const row = (label: string, title: string, desc: string, btn: string, onClick: () => void) => (
@@ -232,7 +183,15 @@ export default function CreateRoom() {
     </div>
   );
   const days = diffDays(start, end) + 1;
-  const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · 멤버가 시간을 넣을 수 있는 기간`, "직접 설정", () => setRangeOpen(true));
+  const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · ${useTime ? "멤버가 시간을 넣을 수 있는 기간" : "멤버가 되는 날을 고를 수 있는 기간"}`, "직접 설정", () => setRangeOpen(true));
+  const timeField = (
+    <Switch
+      label="시간도 함께 맞추기"
+      description={useTime ? "날짜와 시작 시간을 함께 추천해요. 끄면 날짜만 맞춰요." : "날짜만 맞춰요. 되는 날만 추천하고, 만든 뒤에도 켤 수 있어요."}
+      checked={useTime}
+      onChange={setUseTime}
+    />
+  );
   const minField = row(
     "최소 인원",
     !cap ? "총원을 먼저 정해 주세요" : min ? `${min}명 이상` : "전원",
@@ -247,8 +206,8 @@ export default function CreateRoom() {
           <Icon name="home" size={16} />
         </span>
         <div>
-          <p className="text-sm font-bold">가능 시간을 모아 후보를 찾아요</p>
-          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? "방을 만들면 내 루틴으로 가능 시간을 제출해요." : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
+          <p className="text-sm font-bold">{useTime ? "가능 시간을" : "되는 날을"} 모아 후보를 찾아요</p>
+          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? `방을 만들면 내 루틴으로 ${useTime ? "가능 시간을" : "되는 날을"} 제출해요.` : `방을 만든 뒤 ${useTime ? "내 가능 시간을" : "되는 날을"} 선택해 주세요.`} 초대받은 사람도 직접 제출해야 해요. {useTime ? "각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요." : "되는 시간에 일정이 꽉 찬 날은 자동으로 제외돼요."}</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -272,12 +231,13 @@ export default function CreateRoom() {
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
               {nameField}
               {capField}
-              {playField}
-              {prefField}
+              {minField}
             </div>
             <div className="flex min-w-0 flex-col gap-5">
               {rangeField}
-              {minField}
+              {timeField}
+              {useTime && <PlayField play={play} setPlay={setPlay} />}
+              {useTime && <PrefField pref={pref} setPref={setPref} />}
               {notice}
             </div>
           </div>

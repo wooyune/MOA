@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { alternatives } from "@/lib/alternatives";
 import { addDays, addMonths, monthEnd, shortDate, durationLabel, hhmm, today } from "@/lib/time";
 import { nextRoom } from "@/lib/records/roomDraft";
-import { PREF_OPTIONS, type DayStat } from "@/lib/room";
+import { isDateOnly, PREF_OPTIONS, whenLabel, type DayStat } from "@/lib/room";
 import type { PaneProps } from "./RoomParts";
 import Button from "@/components/common/Button";
 
@@ -18,6 +18,7 @@ export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProp
     const ids = room.room_members.filter((m) => !m.guest && m.user_id !== me).map((m) => m.user_id);
     router.push(
       nextRoom(me, ids, room.game, {
+        time: !isDateOnly(room),
         play: room.playtime_min,
         capacity: calc.total,
         pref: PREF_OPTIONS.find((p) => p.start === room.pref_start && p.end === room.pref_end)?.key,
@@ -41,7 +42,7 @@ export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProp
                 </span>
               ) : (
                 <button type="button" onClick={() => onDay(d.date)} className="rounded-lg bg-surface px-2 py-2 font-semibold text-navy">
-                  {shortDate(d.date)} {hhmm(d.start!)}
+                  {whenLabel(room, d.date, d.start!, { short: true, end: false })}
                 </button>
               )}
             </li>
@@ -52,12 +53,12 @@ export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProp
   return (
     <details className="rounded-xl bg-sky-light p-4 text-sm">
       <summary className="cursor-pointer font-bold">모두 가능한 후보가 없어요 · 대안 보기</summary>
-      <p className="pt-2 text-caption text-sub">제출된 시간으로 계산한 미리보기예요. 방 설정은 바뀌지 않아요.</p>
+      <p className="pt-2 text-caption text-sub">{isDateOnly(room) ? "제출된 날짜로" : "제출된 시간으로"} 계산한 미리보기예요. 방 설정은 바뀌지 않아요.</p>
       {option("선호 시간 밖에서 전원 가능", result.flexible)}
       {option(durationLabel(room.playtime_min - 30) + "으로 줄이면 전원 가능", result.shorter, true)}
       {option(`${calc.total}명 중 ${calc.total - 1}명 가능`, result.fewer)}
       {!result.flexible.length && !result.shorter.length && !result.fewer.length && (
-        <p className="mt-2">시간이나 인원 조건을 바꿔도 후보가 없어요. 각자 가능한 날짜를 더 추가해 보세요.</p>
+        <p className="mt-2">{isDateOnly(room) ? "인원" : "시간이나 인원"} 조건을 바꿔도 후보가 없어요. 각자 가능한 날짜를 더 추가해 보세요.</p>
       )}
       {isHost && nextEnd >= today() && nextEnd <= monthEnd(addMonths(today(), 12)) && (
         <div className="mt-3">

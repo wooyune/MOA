@@ -45,11 +45,14 @@ export default function DayList({
           {untimed.map((ev) => (
             <li key={ev.id}>
               <button type="button" onClick={() => onOpenUntimed(ev)} className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]">
-                <span aria-hidden className={`w-1 self-stretch rounded-full ${eventColor(ev.color).dot}`} />
+                <span aria-hidden className={`w-1 self-stretch rounded-full ${ev.kind === "meeting" ? "bg-navy" : eventColor(ev.color).dot}`} />
                 <span className="w-12 shrink-0 text-caption font-semibold text-sub">시간 없음</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold">{ev.title}</span>
-                  <span className="block text-caption font-normal text-sub">{ev.blocks_day ? "모임방에서 하루 종일 안 돼요" : "모임방에 영향 없음"}</span>
+                  <span className="flex items-center gap-1.5">
+                    {ev.kind === "meeting" && <span className="shrink-0 rounded-xs bg-navy px-1.5 py-0.5 text-[11px] font-bold text-white">모임</span>}
+                    <span className="truncate text-sm font-bold">{ev.title}</span>
+                  </span>
+                  <span className="block text-caption font-normal text-sub">{ev.kind === "meeting" ? (ev.meeting?.game ?? "확정된 모임") : ev.blocks_day ? "모임방에서 하루 종일 안 돼요" : "모임방에 영향 없음"}</span>
                 </span>
               </button>
             </li>

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import AvatarStack from "@/components/common/AvatarStack";
 import Badge from "@/components/common/Badge";
-import { isRegistered, memberName, roomComplete, roomTotal } from "@/lib/room";
+import { isDateOnly, isRegistered, memberName, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
-import { dateLabel, dday, durationLabel, hhmm } from "@/lib/time";
+import { dday } from "@/lib/time";
 
 /** R-01 방 한 줄: 상태 줄 + 방 이름 + 게임·플레이타임 + 응답 막대(협의 중) / 멤버 아바타(확정) */
 export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: string }) {
@@ -28,7 +28,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
             <span className="size-2 rounded-full bg-navy" />
             <span className="font-bold text-navy">확정</span>
             <span className="text-sub">
-              {dateLabel(room.confirmed_date!)} {hhmm(room.confirmed_start!)}
+              {whenLabel(room, room.confirmed_date!, room.confirmed_start!, { end: false })}
             </span>
             <span className="ml-auto">
               <Badge tone="dday">{dday(room.confirmed_date!)}</Badge>
@@ -40,7 +40,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
             <span className="font-bold text-sub">협의 중</span>
             <span className="ml-auto flex flex-wrap gap-1">
               {keep && <Badge tone="keep">2주 유지</Badge>}
-              {todo && <Badge tone="todo">시간 입력 필요</Badge>}
+              {todo && <Badge tone="todo">{isDateOnly(room) ? "날짜 입력 필요" : "시간 입력 필요"}</Badge>}
               {!todo && members.length > submitted && <Badge tone="talking">{members.length - submitted}명 응답 대기</Badge>}
               {allIn && <Badge tone="talking">후보 보기</Badge>}
             </span>
@@ -51,7 +51,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-[13px] text-sub">
-            {room.name !== room.game && room.game + " · "}{durationLabel(room.playtime_min)}
+            {room.name !== room.game && room.game + " · "}{playLabel(room)}
             {confirmed && ` · ${members.length}명`}
           </p>
           {!confirmed && (

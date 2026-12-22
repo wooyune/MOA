@@ -25,7 +25,7 @@ const KEY_OF: Record<string, string> = {
 const LABEL: Record<string, string> = {
   confirmed: "모임 확정",
   confirm_canceled: "확정 취소",
-  reminder: "30분 전",
+  reminder: "모임 알림",
   all_submitted: "후보가 나왔어요",
   change_request: "변경 요청",
   change_kept: "변경 요청 결과",
@@ -45,11 +45,11 @@ function body(n: Noti): string {
   const actor = (n.data.actor_name as string) ?? "누군가";
   switch (n.type) {
     case "confirmed":
-      return "모임이 확정됐어요. 시간을 확인해 보세요.";
+      return "모임이 확정됐어요. 일정을 확인해 보세요.";
     case "confirm_canceled":
-      return "확정이 취소됐어요. 다시 시간을 맞춰요.";
+      return "확정이 취소됐어요. 다시 일정을 맞춰요.";
     case "reminder":
-      return "30분 뒤에 시작해요.";
+      return n.data.date_only ? "오늘 모임이 있어요." : "30분 뒤에 시작해요.";
     case "all_submitted":
       return "모두 모였어요. 후보를 확인해 보세요.";
     case "change_request":

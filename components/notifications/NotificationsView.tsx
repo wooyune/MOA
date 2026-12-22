@@ -53,7 +53,7 @@ function iconOf(type: string): IconName {
 function text(n: Noti): ReactNode {
   const room = <b>{n.data.room_name ?? "모임"}</b>;
   const actor = <b>{n.data.actor_name ?? "누군가"}</b>;
-  const d = n.data as { date?: DateStr; start?: number; end?: number; candidates?: number; reason?: string; pending?: string[] };
+  const d = n.data as { date?: DateStr; start?: number; end?: number; candidates?: number; date_only?: boolean; reason?: string; pending?: string[] };
   switch (n.type) {
     case "record_request":
       return <>{actor}님이 {n.data.kind==="compare" ? "작품 경험 비교를 요청했어요" : "플레이 기록을 보냈어요"}</>;
@@ -62,12 +62,13 @@ function text(n: Noti): ReactNode {
     case "confirmed":
       return (
         <>
-          {room} 모임이 확정됐어요{d.date && d.start !== undefined ? ` · ${shortDate(d.date)} ${hhmm(d.start)} ~ ${endLabel(d.end ?? d.start, { short: true })}` : ""}
+          {room} 모임이 확정됐어요{d.date && d.start !== undefined ? ` · ${shortDate(d.date)} ${hhmm(d.start)} ~ ${endLabel(d.end ?? d.start, { short: true })}` : d.date && d.date_only ? ` · ${shortDate(d.date)}` : ""}
         </>
       );
     case "all_submitted":
       return <>{room} 모임에 모두 모였어요. 후보가 나왔어요</>;
     case "reminder":
+      if (d.date_only) return <>오늘 {room} 모임이 있어요</>;
       return <>{room} 모임이 30분 뒤에 시작해요{d.start !== undefined ? ` (${hhmm(d.start)})` : ""}</>;
     case "change_request":
       return (
@@ -78,7 +79,7 @@ function text(n: Noti): ReactNode {
     case "change_kept":
       return <>방장이 {room} 일정을 유지하기로 했어요</>;
     case "confirm_canceled":
-      return <>{room} 모임 확정이 취소됐어요. 다시 시간을 맞춰요</>;
+      return <>{room} 모임 확정이 취소됐어요. 다시 일정을 맞춰요</>;
     case "submit_reminder":
       return <>{room} 모임에 아직 가능 시간을 제출하지 않았어요</>;
     case "deadline_member":

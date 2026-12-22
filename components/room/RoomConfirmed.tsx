@@ -8,9 +8,9 @@ import Sheet from "@/components/common/Sheet";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import { errorText } from "@/lib/data";
-import { memberName } from "@/lib/room";
+import { isDateOnly, memberName, playLabel } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
-import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
+import { dateLabel, dday, endLabel, hhmm } from "@/lib/time";
 import RepeatRoom from "./RepeatRoom";
 import MeetingCategory from "@/components/records/MeetingCategory";
 import { BottomBar, type PaneProps } from "./RoomParts";
@@ -33,6 +33,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
 
   const date = room.confirmed_date!;
   const start = room.confirmed_start!;
+  const dateOnly = isDateOnly(room);
   const names = new Map(room.room_members.map((m) => [m.user_id, memberName(m.profiles)]));
   const myPending = data.requests.some((r) => r.user_id === me);
 
@@ -56,11 +57,13 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
           <span className="rounded-full bg-lime px-2 py-0.5 font-extrabold text-ink">{ended ? "지난 모임" : `확정 · ${dday(date)}`}</span>
         </p>
         <p className="pt-3 text-title1">{dateLabel(date)}</p>
-        <p className="text-title2">
-          {hhmm(start)} ~ {endLabel(start + room.playtime_min, { short: true })}
-        </p>
+        {!dateOnly && (
+          <p className="text-title2">
+            {hhmm(start)} ~ {endLabel(start + room.playtime_min, { short: true })}
+          </p>
+        )}
         <p className="pt-2 text-sm text-white/80">
-          {room.game} · {durationLabel(room.playtime_min)} · {room.room_members.length}명
+          {room.game} · {playLabel(room)} · {room.room_members.length}명
         </p>
         {!ended && (
           <div className="mt-3 flex flex-col gap-1 border-t border-white/20 pt-3 text-caption font-normal text-white/85">
@@ -68,7 +71,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
               <Icon name="check" size={14} className="text-lime" /> 회원의 캘린더에 들어갔어요
             </p>
             <p className="flex items-center gap-1.5">
-              <Icon name="bell" size={14} className="text-lime" /> 시작 30분 전에 알려드려요
+              <Icon name="bell" size={14} className="text-lime" /> {dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려드려요
             </p>
           </div>
         )}
@@ -81,7 +84,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
         !ended &&
         data.requests.map((r) => (
           <section key={r.id} className="rounded-xl bg-surface p-4 shadow-[inset_0_0_0_1.5px_var(--color-navy)]">
-            <p className="text-body font-bold">{names.get(r.user_id) ?? "멤버"}님이 시간 변경을 요청했어요</p>
+            <p className="text-body font-bold">{names.get(r.user_id) ?? "멤버"}님이 {dateOnly ? "날짜" : "시간"} 변경을 요청했어요</p>
             {r.reason && <p className="pt-1 text-sm text-sub">&quot;{r.reason}&quot;</p>}
             <div className="flex gap-2 pt-3">
               <Button variant="ghost" block disabled={busy} onClick={() => run(() => rpc("resolve_change", { p_request: r.id, p_keep: true }), "일정을 그대로 두기로 했어요")}>
@@ -114,7 +117,7 @@ export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
       <Sheet
         open={reqOpen}
         onClose={() => setReqOpen(false)}
-        title="시간 변경을 요청할까요?"
+        title={`${dateOnly ? "날짜" : "시간"} 변경을 요청할까요?`}
         footer={
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setReqOpen(false)}>
