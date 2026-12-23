@@ -141,7 +141,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 기간 일정은 원본 한 줄, `events.period_end_min`(시작 날짜 0시부터 끝까지의 분. 24시간 안이면 null로 예전 형식). 반복은 안 됨. `day_offs`·`avail_days`를 만들지 않음.
   - **달력 표시용과 시간 점유용 목록은 따로**(`lib/schedule.ts`): 색·개수는 `marksOn`(시간이 있는 일정은 시작 날짜에만, 시간 없는 기간은 전체 + `periodLines` 연결선), 시간표·충돌은 `segmentsOn`·`occupiedOn`·`busyMap`(실제 시간 그대로).
   - 옛 화면이 응답을 통째로 다시 쓰는 것은 `app_config`의 `block_old_writes`를 넣으면 막힘(기본은 안 막음).
-- **모임방 개편** (`0039_room_response.sql`, 0037·0038 다음. **실DB에 먼저 적용한 뒤 코드 배포**, 되돌리기 `supabase/rollback/0039.sql`). 예전 R-03(시간표 입력)·R-04(후보)·등록 화면은 없앰
+- **모임방 개편** (`0039_room_response.sql`, 0037·0038 다음. 실DB 적용됨 2026-12-23, 앞뒤 데이터 해시 같음. 되돌리기 `supabase/rollback/0039.sql`). 예전 R-03(시간표 입력)·R-04(후보)·등록 화면은 없앰
   - 모바일: 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정 / 모임 설정(`usePage.ts`, history 한 칸씩). PC: 왼쪽 달력, 오른쪽 추천, 아래 고른 날. 주요 버튼은 상황마다 하나(`RoomFlow` `main`).
   - 내 응답 수정은 **방장이 정한 방식**(날짜만 / 날짜와 시간)을 따름. 추천의 [날짜별 | 시간별]은 모두에게 보이고 보는 화면만 바꿈. 저장은 바꾼 날만 `save_room_response`(한 번에 전부, `room_members.response_rev`가 다르면 P0409 → 안내 뒤 다시 저장). 바꾸는 중인 값은 `lib/roomDays.ts`의 Draft.
   - 예전 응답은 그대로 씀. [홈 가능일과 연결하기](`link_room_home`)를 눌러야 바뀌고 `undo_link`로 되돌림.
