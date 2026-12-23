@@ -71,7 +71,7 @@ export default function DayList({
                 <button
                   type="button"
                   onClick={() => onOpen(s)}
-                  className={`flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)] ${off ? "opacity-60" : ""}`}
+                  className="flex w-full items-center gap-3 rounded-xl bg-surface px-3.5 py-2.5 text-left shadow-[0_0_0_1px_var(--color-line)]"
                 >
                   <span aria-hidden className={`w-1 self-stretch rounded-full ${meeting ? "bg-navy" : c.dot}`} />
                   <span className="w-12 shrink-0 text-sm font-bold tabular-nums">

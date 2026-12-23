@@ -120,6 +120,7 @@ export default function HomeView() {
   const minMonth = addMonths(monthStart(t), -12);
   const maxMonth = addMonths(monthStart(t), 12);
 
+  const putDayOffs = (dates: DateStr[], on: boolean) => setDayOffs((d) => (on ? [...new Set([...d, ...dates])] : d.filter((x) => !dates.includes(x))));
   const toggleDayOff = async (date: DateStr) => {
     if (!events) return; // 불러오는 중에는 바꾸지 않음
     const on = !dayOffs.includes(date);
@@ -130,8 +131,13 @@ export default function HomeView() {
       toast(on ? `${day}일을 종일 불가능으로 바꿨어요` : `${day}일 종일 불가능을 풀었어요`, {
         label: "되돌리기",
         onClick: async () => {
-          setDayOffs((d) => (on ? d.filter((x) => x !== date) : [...d, date]));
-          await setDayOff(date, !on).catch(() => {});
+          putDayOffs([date], !on);
+          try {
+            await setDayOff(date, !on);
+          } catch {
+            putDayOffs([date], on);
+            toast("되돌리지 못했어요. 다시 시도해주세요.");
+          }
         },
       });
     } catch {
@@ -151,7 +157,6 @@ export default function HomeView() {
     // 고르는 동안 달을 넘겼으면 그날 칸도 보고 있는 달로
     if (selected.slice(0, 7) !== month.slice(0, 7)) setSelected(month === monthStart(t) ? t : month);
   };
-  const putDayOffs = (dates: DateStr[], on: boolean) => setDayOffs((d) => (on ? [...new Set([...d, ...dates])] : d.filter((x) => !dates.includes(x))));
   const applyPicked = async (on: boolean) => {
     if (!picked?.length || saving) return;
     const changed = picked.filter((d) => dayOffs.includes(d) !== on);
@@ -269,11 +274,16 @@ export default function HomeView() {
   const mine = segs.length + untimed.length - meetings;
   const todoLeft = dayItems.filter((i) => !i.done).length;
   const todoPart = dayItems.length ? (todoLeft ? `할 일 ${todoLeft}개 남음` : "할 일 다 함") : null;
-  const summary = isOff
-    ? [selected === t ? "오늘" : null, "하루 종일 불가능", todoPart].filter(Boolean).join(" · ")
-    : [selected === t ? "오늘" : null, meetings ? `모임 ${meetings}개` : null, mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null, todoPart || (meetings + mine ? null : "일정 없음")]
-        .filter(Boolean)
-        .join(" · ");
+  // 종일 불가능이어도 그날 일정은 그대로 세서 보여줌
+  const summary = [
+    selected === t ? "오늘" : null,
+    isOff ? "종일 불가능" : null,
+    meetings ? `모임 ${meetings}개` : null,
+    mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null,
+    todoPart || (meetings + mine || isOff ? null : "일정 없음"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const openSeg = (s: Segment) => (s.event.kind === "meeting" ? setMeeting(s) : setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence }));
   const toBlock = (s: Segment): TBlock => ({
@@ -298,6 +308,13 @@ export default function HomeView() {
       <ViewToggle view={view} onChange={setView} />
     </>
   );
+  /** 날짜를 옮기면 월 보기의 달도 같이 (주 보기에서 넘긴 뒤 월로 바꿔도 그 달이 보이게). 달력이 넘어가는 범위 안에서만 */
+  const maxDay = addDays(addMonths(maxMonth, 1), -1);
+  const goToDay = (d: DateStr) => {
+    const v = d < minMonth ? minMonth : d > maxDay ? maxDay : d;
+    setSelected(v);
+    setMonth(monthStart(v));
+  };
   const calendar = (
     <div>
       {view === "month" ? (
@@ -338,14 +355,14 @@ export default function HomeView() {
                 colors: keys.map((k) => flowerColor(k === "gray" ? null : k)),
                 off,
               },
-              label: [off ? "종일 불가능" : ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
+              label: [off ? "종일 불가능" : null, ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
               corner: picked?.includes(d) ? <PickedMark /> : b.left ? <TodoDot /> : undefined,
               picked: picked ? picked.includes(d) : undefined,
             };
           }}
         />
       ) : (
-        <WeekCalendar selected={selected} setSelected={setSelected} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={calendarControls} />
+        <WeekCalendar selected={selected} setSelected={goToDay} min={minMonth} max={maxDay} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={calendarControls} />
       )}
       {picked ? (
         <div className="pt-2">
@@ -389,11 +406,8 @@ export default function HomeView() {
       <DatePickTitle
         value={selected}
         min={minMonth}
-        max={addDays(addMonths(maxMonth, 1), -1)}
-        onChange={(d) => {
-          setSelected(d);
-          setMonth(monthStart(d));
-        }}
+        max={maxDay}
+        onChange={goToDay}
       />
       <p className="text-caption font-normal text-sub">{summary}</p>
     </>
@@ -463,7 +477,7 @@ export default function HomeView() {
         resetKey={selected}
         focusEvents={pc}
         untimedCount={untimed.length}
-        blocks={isOff ? [] : segs.map(toBlock)}
+        blocks={segs.map(toBlock)}
         routine={routineSegments(settings?.routine, selected)}
         dayOff={isOff}
         selection={selection}
@@ -494,7 +508,7 @@ export default function HomeView() {
     />
   );
 
-  const tabs = <DayTabs tab={tab} onChange={setTab} counts={{ time: isOff ? 0 : segs.length + untimed.length, todo: todoLeft }} pc={pc} />;
+  const tabs = <DayTabs tab={tab} onChange={setTab} counts={{ time: segs.length + untimed.length, todo: todoLeft }} pc={pc} />;
   const editors = (
     <>
       <EventEditor
@@ -636,6 +650,8 @@ function TodoDot() {
 function WeekCalendar({
   selected,
   setSelected,
+  min,
+  max,
   events,
   dayOffs,
   onLegend,
@@ -643,6 +659,9 @@ function WeekCalendar({
 }: {
   selected: DateStr;
   setSelected: (d: DateStr) => void;
+  /** 넘길 수 있는 첫날·마지막 날 (월 보기와 같음) */
+  min: DateStr;
+  max: DateStr;
   events: EventRow[];
   dayOffs: DateStr[];
   onLegend: () => void;
@@ -660,10 +679,10 @@ function WeekCalendar({
         <LegendButton onClick={onLegend} />
         <div className="ml-auto flex items-center gap-1">
           {toggle}
-          <button type="button" aria-label="이전 주" onClick={() => setSelected(addDays(selected, -7))} className="flex size-9 items-center justify-center">
+          <button type="button" aria-label="이전 주" disabled={start <= min} onClick={() => setSelected(addDays(selected, -7))} className="flex size-9 items-center justify-center disabled:text-faint">
             <Icon name="back" size={20} />
           </button>
-          <button type="button" aria-label="다음 주" onClick={() => setSelected(addDays(selected, 7))} className="flex size-9 items-center justify-center">
+          <button type="button" aria-label="다음 주" disabled={end >= max} onClick={() => setSelected(addDays(selected, 7))} className="flex size-9 items-center justify-center disabled:text-faint">
             <Icon name="forward" size={20} />
           </button>
         </div>
@@ -713,6 +732,7 @@ function Legend() {
     [f([], { today: true }), "오늘 (가운데 라임)"],
     [f([], { selected: true }), "선택한 날"],
     [f([], { off: true }), "종일 불가능"],
+    [f([flowerColor("blue")], { off: true }), "종일 불가능인데 일정도 있는 날"],
     [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
     [<TodoDot key="t" />, "남은 할 일이 있어요 (반복 할 일은 오늘만 세요)"],
   ];

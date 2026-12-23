@@ -17,7 +17,7 @@ export type CellLook = {
   label?: string;
   /** 여러 날을 고를 때: 고른 날 테두리 (selected 하나 대신) */
   picked?: boolean;
-  /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능 */
+  /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능(일정 색은 점선 꽃 안에 그대로) */
   flower?: { colors: string[]; off?: boolean };
 };
 
@@ -145,7 +145,7 @@ export default function MonthCalendar({
           if (hideOutside && !inMonth) return <span key={d} />;
           const fl = l.flower;
           const base = fl ? "" : l.className ?? (isToday ? "bg-lime" : "");
-          const flowerText = fl ? (fl.off ? "text-gray-text" : fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
+          const flowerText = fl ? (fl.off && !fl.colors.length ? "text-gray-text" : fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
           return (
             <button
               key={d}
