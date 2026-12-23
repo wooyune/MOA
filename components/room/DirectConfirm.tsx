@@ -8,7 +8,7 @@ import Sheet from "@/components/common/Sheet";
 import Switch from "@/components/common/Switch";
 import { roomSpan } from "@/lib/roomDays";
 import { addDays, dateLabel, endLabel, hhmm, nowMin, today, type DateStr } from "@/lib/time";
-import { names, Note } from "./RoomParts";
+import { names, Note, shortText } from "./RoomParts";
 import { dayFacts, missing, type Board } from "./useBoard";
 
 const HOURS = Array.from({ length: 24 }, (_, i) => `${i}시`);
@@ -29,6 +29,7 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
   const ok = !inside || !date ? [] : later ? dayFacts(b, date).byDay : b.time.startsOn(date)[start / 30].ok;
   const { no, unset } = inside && date ? missing(b.day, date, ok) : { no: [], unset: [] };
   const waiting = room.room_members.filter((m) => !m.submitted_at).length;
+  const short = shortText(b.day, room.room_members.length);
   const note = !date
     ? ""
     : [
@@ -87,7 +88,8 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
           </WheelPanel>
         </div>
       )}
-      <div className="pt-3">
+      <div className="flex flex-col gap-2 pt-3">
+        {short && <Note tone="keep">{short}</Note>}
         <Note>확정하면 회원 모두의 캘린더에 들어가고 알림이 가요. 낸 응답은 그대로 남고, 일정 관리에서 다시 조율할 수 있어요.</Note>
       </div>
     </Sheet>

@@ -7,7 +7,7 @@ import Switch from "@/components/common/Switch";
 import { MODE_NAME } from "@/lib/avail";
 import { dateLabel, durationLabel, endLabel, hhmm, type DateStr } from "@/lib/time";
 import { StartChips } from "./RoomBoard";
-import { names, Note, Pairs } from "./RoomParts";
+import { names, Note, Pairs, shortText } from "./RoomParts";
 import { dayFacts, missing, type Board } from "./useBoard";
 
 /** 이 일정으로 확정할까요? 시작 시간을 고르거나 [시간은 나중에 정하기]로 날짜만 확정 */
@@ -22,6 +22,7 @@ export default function ConfirmSheet({ b, date, start: from, onConfirm, onClose 
   const { no, unset } = missing(b.day, date, ok);
   const all = no.length + unset.length === 0;
   const impossible = !later && f.start === null;
+  const short = shortText(b.day, room.room_members.length);
   const guests = room.room_members.some((m) => m.guest);
   return (
     <Sheet
@@ -64,7 +65,8 @@ export default function ConfirmSheet({ b, date, start: from, onConfirm, onClose 
       <div className="border-t border-line">
         <Switch label="시간은 나중에 정하기" description="날짜만 확정해요. 그날은 다른 모임 추천에서 하루 종일 빠져요" checked={later} onChange={setLater} />
       </div>
-      <div className="pt-3">
+      <div className="flex flex-col gap-2 pt-3">
+        {short && <Note tone="keep">{short}</Note>}
         <Note tone={all ? "routine" : "keep"}>
           {no.length ? `${names(b.day, no)}님은 이때 어렵다고 했어요. ` : ""}
           {unset.length ? `${names(b.day, unset)}님은 이날을 아직 정하지 않았어요. ` : ""}

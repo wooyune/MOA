@@ -202,9 +202,12 @@ export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) 
 /** 루틴이 있는 방장은 생성할 때 제출되고, 나머지는 방에서 직접 제출 */
 export const isRegistered = (m: Pick<MemberRow, "submitted_at">) => !!m.submitted_at;
 
-/** 총원이 다 들어와 모두 등록함: 이때부터 방장이 확정할 수 있음 */
+/** 들어와 있는 사람이 모두 등록함(둘 이상): 총원이 덜 차도 이때부터 방장이 추천 일정으로 확정할 수 있음 */
+export const roomReady = (members: Pick<MemberRow, "submitted_at">[]) => members.length >= 2 && members.every(isRegistered);
+
+/** 총원이 다 들어와 모두 등록함 */
 export function roomComplete(room: Pick<RoomRow, "capacity">, members: Pick<MemberRow, "submitted_at">[]) {
-  return members.length >= Math.max(2, roomTotal(room, members.length)) && members.every(isRegistered);
+  return roomReady(members) && members.length >= roomTotal(room, members.length);
 }
 
 export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow[], busy: BusyRow[]) {
@@ -216,6 +219,8 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   const total = roomTotal(room, members.length);
   /** 총원이 다 들어와 모두 등록함. 그 전에는 "지금 등록한 사람 기준" 임시 후보 */
   const complete = roomComplete(room, members);
+  /** 총원이 덜 차도 확정할 수 있음 */
+  const ready = roomReady(members);
   const need = room.min_members ?? total;
   const dateOnly = isDateOnly(room);
   const len = dateOnly ? 1 : room.playtime_min / 30;
@@ -273,7 +278,7 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   /** 아직 가능 시간을 제출하지 않은 사람 */
   const unseen = members.filter((m) => !isRegistered(m)).map((m) => memberName(m.profiles));
 
-  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen, isUnset };
+  return { maps, stats, candidates, startsOn, submitted, n, total, complete, ready, need, names, unseen, isUnset };
 }
 
 /** 날짜 창: 플레이타임 이상 이어지는 시간대와 인원 */

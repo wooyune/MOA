@@ -70,3 +70,15 @@ test("하루 종일 가능인 날도 후보를 [안 돼요]로 뺀 시간은 빠
   const avail: AvailRow[] = [{ user_id: "a", date: day(1), start_min: 0, end_min: 1140 }, { ...full("a", 1), kind: "start" }, full("b", 1), full("c", 1)];
   assert.equal(computeRoom(room(), members, avail, []).stats.get(day(1))!.best, 2);
 });
+
+test("정한 인원이 덜 차도 들어온 사람이 모두 응답하면 확정할 수 있음(ready), 전원(complete)은 아님", () => {
+  const two = members.slice(0, 2);
+  const at = (list: typeof members, capacity: number) => {
+    const c = computeRoom(room({ capacity }), list, [], []);
+    return [c.ready, c.complete];
+  };
+  assert.deepEqual(at(two, 5), [true, false]);
+  assert.deepEqual(at(members, 3), [true, true]);
+  assert.deepEqual(at([two[0], { ...two[1], submitted_at: null }], 5), [false, false]);
+  assert.deepEqual(at([two[0]], 5), [false, false]);
+});
