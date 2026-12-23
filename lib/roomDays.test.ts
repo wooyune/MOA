@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HomeAvail } from "./avail";
-import { barsOn, countDays, dayView, draftItems, guestMap, mostOverlap, startText, storedWindows, trimDraft, type DaysSource } from "./roomDays";
+import { barsOn, countDays, dayView, draftItems, guestMap, homeDiff, mostOverlap, sourceText, startText, storedWindows, trimDraft, type DaysSource } from "./roomDays";
 import { rowsMap, type AvailRow, type RoomRow } from "./room";
 import { slotRows } from "./roomGuests";
 import type { EventRow } from "./schedule";
@@ -95,4 +95,19 @@ test("함께 되는 시간: 가장 많이 겹치는 곳만, 긴 것부터, 사�
   assert.deepEqual(two.map((o) => o.ids), [["a", "b"], ["a", "c"]]);
   assert.deepEqual(mostOverlap([p("a", [10, 12]), p("b", [12, 14])]), []);
   assert.deepEqual(mostOverlap([]), []);
+});
+
+test("홈에도 넣을지 묻는 날: 홈과 달라지는 날만, [홈 기준]·게스트는 묻지 않음", () => {
+  const s = src({ submitted: false, home: home({ offs: [d(1)] }) });
+  const off = { kind: "off", time: null, keep: [] } as const;
+  const draft = { [d(1)]: { ...off, keep: [] }, [d(2)]: { ...off, keep: [] }, [d(3)]: { kind: "base" as const, time: null, keep: [] } };
+  assert.deepEqual(Object.keys(homeDiff(s, draft)), [d(2)]);
+  assert.deepEqual(homeDiff({ ...s, guest: true }, draft), {});
+});
+
+test("그날 시간이 어디서 왔는지", () => {
+  const s = src({ submitted: false });
+  assert.match(sourceText(s, true, {}, d(1)), /평소 시작 가능한 시간\(20:00~23:00\)에 플레이타임 3시간/);
+  assert.match(sourceText(s, true, { [d(1)]: { kind: "off", time: null, keep: [] } }, d(1)), /저장 전/);
+  assert.match(sourceText(src({ submitted: true, avail: [row(1, 600, 900)] }), false, {}, d(1)), /예전에 낸 응답/);
 });

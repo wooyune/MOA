@@ -1,7 +1,7 @@
-import { dayInfo, isMeeting, keepOf, lockOn, overlaps, sameKeep, subtract, type DayStatus, type HomeAvail, type Keep, type Mode } from "./avail";
+import { dayInfo, isMeeting, keepOf, lockOn, overlaps, sameKeep, subtract, windowLabel, type DayStatus, type HomeAvail, type Keep, type Mode } from "./avail";
 import { dawnEnd, isAllDayOk, prefStarts, rowsMap, type AvailRow, type BusyRow, type RoomCalc, type RoomRow } from "./room";
 import { occupiedOn, SlotMap, type EventRow, type Occupied } from "./schedule";
-import { addDays, DAY, diffDays, hhmm, nowMin, range, today, type DateStr } from "./time";
+import { addDays, DAY, diffDays, durationLabel, hhmm, nowMin, range, today, type DateStr } from "./time";
 
 // [내 응답 수정]: 저장된 응답 위에 아직 저장하지 않은 변경(Draft)을 겹쳐 날짜별 상태를 계산합니다.
 // 저장은 바꾼 날만 보냅니다(회원은 save_room_response, 게스트는 칸 전체).
@@ -138,6 +138,31 @@ export function trimDraft(s: DaysSource, linked: boolean, draft: Draft): Draft {
       return s.submitted && (!linked || !!s.days.find((x) => x.date === d)?.pinned);
     }),
   );
+}
+
+/** 저장할 변경 가운데 홈의 모임 가능일과 달라지는 날. 홈에도 넣을지 물을 때 씀 */
+export function homeDiff(s: DaysSource, draft: Draft): Draft {
+  if (s.guest || !s.home) return {};
+  return Object.fromEntries(
+    Object.entries(draft).filter(([d, e]) => {
+      if (e.kind === "base") return false;
+      const [a, b] = [homeView(s, d), dayView(s, draft, d)];
+      return a.status !== b.status || JSON.stringify(a.free) !== JSON.stringify(b.free);
+    }),
+  );
+}
+
+/** 그날 시간이 어디서 왔는지 한 줄 */
+export function sourceText(s: DaysSource, linked: boolean, draft: Draft, date: DateStr): string {
+  const e = draft[date];
+  const v = dayView(s, draft, date);
+  if (v.lock || v.status === "unset") return "";
+  if (e && e.kind !== "base") return "이 모임에서만 바꾼 값이에요. 아직 저장 전이에요";
+  if (v.own) return s.guest ? "" : "이 모임에서 직접 고친 날이에요";
+  if (s.guest || !s.home || (s.submitted && !linked && !e)) return s.submitted && !s.guest ? "예전에 낸 응답 그대로예요" : "";
+  const info = dayInfo(s.home, [], s.mode, date);
+  if (info.set || info.start === null || info.end === null) return "홈 모임 가능일에서 정한 그대로예요";
+  return `평소 시작 가능한 시간(${windowLabel(info.start, info.end)})에 플레이타임 ${durationLabel(s.room.playtime_min)}을 더했어요`;
 }
 
 /** save_room_response에 보낼 값: 같은 내용끼리 묶음 */

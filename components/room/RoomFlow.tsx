@@ -9,10 +9,10 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import { hasHome, MODE_NAME, STATUS_NAME } from "@/lib/avail";
-import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, undoChange, undoLink } from "@/lib/availApi";
+import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, setHomeDays, undoChange, undoLink } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
 import { inviteUrl, isDateOnly, memberName, playLabel } from "@/lib/room";
-import { countDays, dayView, draftItems, guestMap, roomSpan, type Draft } from "@/lib/roomDays";
+import { countDays, dayView, draftItems, guestMap, homeDiff, roomSpan, type Draft } from "@/lib/roomDays";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, shortDate, type DateStr } from "@/lib/time";
 import type { SlotMap } from "@/lib/schedule";
@@ -22,6 +22,7 @@ import ConfirmSheet from "./ConfirmSheet";
 import { dayNames, forgetDays, rememberDays, restoreDays, unaskedDays } from "./dayMap";
 import DirectConfirm from "./DirectConfirm";
 import FirstCard, { firstKind } from "./FirstCard";
+import HomeAsk from "./HomeAsk";
 import MembersSheet from "./MembersSheet";
 import ResponseEditor from "./ResponseEditor";
 import { baseText, DayAction, DayInfo, DayRow, Recs, RoomCalendar, ViewNote, ViewPill } from "./RoomBoard";
@@ -78,6 +79,8 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   const [over, setOver] = useState<"day" | "members" | "confirm" | "alts" | "direct" | null>(null);
   const [done, setDone] = useState<ConfirmedOver>(null);
   const [ask, setAsk] = useState<"link" | "mode" | null>(null);
+  /** [이 날짜 불가]를 홈에도 넣을지 묻는 날 */
+  const [offAsk, setOffAsk] = useState<DateStr | null>(null);
   const [busy, setBusy] = useState(false);
   /** 고치기 시작할 때의 응답 번호. 저장할 때 다르면 다른 기기에서 먼저 바꾼 것 */
   const [rev, setRev] = useState(0);
@@ -123,8 +126,8 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     },
   });
 
-  /** 저장: 바꾼 날만. 처음이면 제출까지 */
-  const store = async (draft: Draft, useRev: number, message: string) => {
+  /** 저장: 바꾼 날만. 처음이면 제출까지. toHome은 홈 모임 가능일에도 넣을 변경 */
+  const store = async (draft: Draft, useRev: number, message: string, toHome: Draft = {}) => {
     const wasFirst = !mine.submitted_at;
     if (guestSave) {
       const before = guestMap(src, {});
@@ -137,8 +140,21 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     const remember = isDateOnly(room) ? rememberDays(data, me, draft) : () => forgetDays(room.id, me, Object.keys(draft));
     const r = await saveRoomResponse(room.id, draftItems(draft), useRev);
     remember();
+    // 이 방을 먼저 저장하고 홈을 바꿈. 되돌릴 때는 거꾸로
+    const ids = r.change ? [r.change] : [];
+    let homeErr = false;
+    const items = draftItems(toHome);
+    try {
+      for (const it of items) ids.unshift(await setHomeDays(it.days, src.mode, it.kind, it.start === undefined || it.end === undefined ? null : { start: it.start, end: it.end }, it.keep));
+    } catch {
+      homeErr = true;
+    }
+    if (items.length) void reloadHome();
     await reload();
-    toast(message, r.change ? undo(() => undoChange(r.change!)) : undefined);
+    toast(homeErr ? "이 모임에는 저장했지만 홈에는 반영하지 못했어요. 홈에서 다시 바꿔 주세요." : items.length ? "이 모임과 홈 가능일에 저장했어요" : message, ids.length ? undo(async () => {
+      for (const id of ids) await undoChange(id);
+      if (items.length) await reloadHome();
+    }) : undefined);
   };
   const openEdit = () => {
     setRev(mine.response_rev ?? 0);
@@ -146,9 +162,9 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     setOver(null);
     nav.go("edit");
   };
-  const saveEdit = async (draft: Draft) => {
+  const saveEdit = async (draft: Draft, toHome: Draft) => {
     try {
-      await store(draft, conflict ? (mine.response_rev ?? 0) : rev, mine.submitted_at ? "내 응답을 저장했어요" : "응답을 제출했어요");
+      await store(draft, conflict ? (mine.response_rev ?? 0) : rev, mine.submitted_at ? "내 응답을 저장했어요" : "응답을 제출했어요", toHome);
       nav.back();
     } catch (e) {
       if (isConflict(e)) {
@@ -159,12 +175,16 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     }
   };
   const submitHome = () => act(() => store({}, mine.response_rev ?? 0, "응답을 제출했어요"), "제출하지 못했어요. 다시 시도해주세요.");
-  const offDay = (d: DateStr) =>
-    act(async () => {
-      await store({ [d]: { kind: "off", time: null, keep: [] } }, mine.response_rev ?? 0, `${dateLabel(d)}을 불가능으로 바꿨어요`);
+  const offDay = (d: DateStr, home: boolean | null = null) => {
+    const draft: Draft = { [d]: { kind: "off", time: null, keep: [] } };
+    if (home === null && Object.keys(homeDiff(src, draft)).length) return setOffAsk(d);
+    setOffAsk(null);
+    void act(async () => {
+      await store(draft, mine.response_rev ?? 0, `${dateLabel(d)}을 불가능으로 바꿨어요`, home ? draft : {});
       // 시트 뒤에 가려지지 않게 닫고 [되돌리기]를 보여 줌
       setOver(null);
     }, "바꾸지 못했어요. 다시 시도해주세요.");
+  };
   const askReply = () =>
     act(async () => {
       const n = await askResponse(room.id);
@@ -343,7 +363,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   );
   const dayInfo = (title: boolean) =>
     day && (
-      <DayInfo b={b} src={src} me={me} date={day} start={start} onStart={setStart} title={title} onOff={talking && !busy ? () => void offDay(day) : undefined} onEdit={talking ? openEdit : undefined} />
+      <DayInfo b={b} src={src} me={me} date={day} start={start} onStart={setStart} title={title} onOff={talking && !busy ? () => offDay(day) : undefined} onEdit={talking ? openEdit : undefined} />
     );
   const dayAct = day && talking && <DayAction b={b} isHost={isHost} hostName={hostName} date={day} start={start} onConfirm={() => setOver("confirm")} />;
 
@@ -352,6 +372,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
 
   return (
     <div className="flex flex-1 flex-col">
+      {offAsk && <HomeAsk room={room} me={me} draft={{ [offAsk]: { kind: "off", time: null, keep: [] } }} onPick={(yes) => offDay(offAsk, yes)} onClose={() => setOffAsk(null)} />}
       {page === "edit" ? (
         <>
           <Bar title="내 응답 수정" onBack={() => closeEdit.current()} />
@@ -368,6 +389,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                 pc={pc}
                 notice={conflict && <Note tone="keep">다른 기기에서 먼저 바꾼 응답을 불러왔어요. 여기서 바꾼 날은 그대로 있으니 확인하고 다시 저장해 주세요.</Note>}
                 onSave={saveEdit}
+                onEvent={() => void reload()}
                 onClose={nav.back}
                 setGuard={nav.setGuard}
                 bindClose={bindClose}
