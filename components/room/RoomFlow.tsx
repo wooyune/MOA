@@ -23,6 +23,7 @@ import { dayNames, forgetDays, rememberDays, restoreDays, unaskedDays } from "./
 import DirectConfirm from "./DirectConfirm";
 import FirstCard, { firstKind } from "./FirstCard";
 import HomeAsk from "./HomeAsk";
+import HostGuide, { CONFIRM_LABEL } from "./HostGuide";
 import MembersSheet from "./MembersSheet";
 import ResponseEditor from "./ResponseEditor";
 import { baseText, DayAction, DayInfo, DayRow, Recs, RoomCalendar, ViewNote, ViewPill } from "./RoomBoard";
@@ -50,13 +51,15 @@ type Props = {
   onTransfer?: () => void;
   onLeave?: () => void;
   onDelete?: () => void;
+  /** 방장 안내를 보여 줄 때만 넘김. 끝내거나 건너뛰면 부름 */
+  onGuideDone?: () => void;
 };
 
 /**
  * 모임방 상세. 회원과 게스트가 같이 씀.
  * 모바일은 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정, PC는 왼쪽 달력 · 오른쪽 추천 · 아래 고른 날.
  */
-export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, onInvite, onMember, onKick, onTransfer, onLeave, onDelete }: Props) {
+export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, onInvite, onMember, onKick, onTransfer, onLeave, onDelete, onGuideDone }: Props) {
   const { room } = data;
   const toast = useToast();
   const pc = useIsPC();
@@ -252,7 +255,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                 : { label: "응답 현황 보기", onClick: () => setOver("members") }
               : b.calc.candidates.length
                 ? {
-                    label: "추천 일정 확인하고 확정",
+                    label: CONFIRM_LABEL,
                     onClick: () => {
                       const to = (full[0] ?? b.calc.candidates[0]).date;
                       if (!pc) {
@@ -268,7 +271,9 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   const info = `${room.name === room.game ? "" : `${room.game} · `}${playLabel(room)} · ${shortDate(room.range_start).split(" ")[0]}~${shortDate(room.range_end).split(" ")[0]}`;
   const tags = (
     <div className="flex flex-wrap gap-1.5">
-      <Tag tone={room.meet_mode ? "sky" : "line"}>{room.meet_mode ? MODE_NAME[room.meet_mode] : "진행 방식 미정"}</Tag>
+      <span data-guide={room.meet_mode ? "mode" : undefined} className="inline-flex">
+        <Tag tone={room.meet_mode ? "sky" : "line"}>{room.meet_mode ? MODE_NAME[room.meet_mode] : "진행 방식 미정"}</Tag>
+      </span>
       <Tag tone={confirmed && !ended ? "navy" : ended ? "gray" : "sky"}>{ended ? "지난 모임" : confirmed ? "일정 확정" : "일정 조율 중"}</Tag>
       {talking && <Tag tone="fill">{isDateOnly(room) ? "날짜만" : "날짜와 시간"}</Tag>}
     </div>
@@ -333,7 +338,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
         </section>
       )}
       {talking && isHost && !room.meet_mode && (
-        <section className="rounded-xl bg-routine px-4 py-3.5">
+        <section data-guide="mode" className="rounded-xl bg-routine px-4 py-3.5">
           <p className="text-sm font-bold">온라인인지 오프라인인지 아직 정하지 않았어요</p>
           <p className="mt-0.5 text-[13px] leading-normal text-sub">정하지 않아도 지금처럼 쓸 수 있어요. 정해도 모두의 응답은 그대로예요.</p>
           <button type="button" onClick={() => setAsk("mode")} className="h-11 text-sm font-bold text-navy">
@@ -432,7 +437,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                     </Button>
                   )}
                   {pc && main && (
-                    <Button loading={main.busy} onClick={main.onClick}>
+                    <Button data-guide="main" loading={main.busy} onClick={main.onClick}>
                       {main.label}
                     </Button>
                   )}
@@ -485,13 +490,15 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
           </div>
           {!pc && main && (
             <BottomBar>
-              <Button size="lg" block loading={main.busy} onClick={main.onClick}>
+              <Button data-guide="main" size="lg" block loading={main.busy} onClick={main.onClick}>
                 {main.label}
               </Button>
             </BottomBar>
           )}
         </>
       )}
+
+      {onGuideDone && page === "room" && <HostGuide room={room} mainLabel={main?.label ?? null} onDone={onGuideDone} />}
 
       {day && (
         <Sheet open={over === "day" && !pc} onClose={() => setOver(null)} title={dateLabel(day)} footer={dayAct || undefined}>
@@ -590,7 +597,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
         onClose={() => setAsk(null)}
       />
       <Modal
-        open={unasked.length > 0}
+        open={unasked.length > 0 && !onGuideDone}
         title="바꾼 날을 그대로 유지할까요?"
         description={`${dayNames(unasked)}은 내 일정을 가능한 시간에 포함해서 되는 날로 바꿨어요. 유지하면 이 방에서는 고른 일정을 빼지 않고 계산해요.`}
         actions={[
