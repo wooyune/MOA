@@ -75,6 +75,17 @@ export function untimedOn(events: EventRow[], date: DateStr): EventRow[] {
   return events.filter((ev) => ev.all_day && occursOn(ev, date));
 }
 
+/**
+ * 주 보기 한 칸에 보일 일정: 시간 없는 일정 → 시작 시간순. 자리(max)가 모자라면 확정 모임은 모두 남기고
+ * 내 일정부터 "+N"(more)으로 접음
+ */
+export function weekCellItems(events: EventRow[], date: DateStr, max = 2): { items: { event: EventRow; seg: Segment | null }[]; more: number } {
+  const all = [...untimedOn(events, date).map((event) => ({ event, seg: null })), ...segmentsOn(events, date).map((seg) => ({ event: seg.event, seg }))];
+  let room = Math.max(0, max - all.filter((i) => i.event.kind === "meeting").length);
+  const items = all.filter((i) => i.event.kind === "meeting" || room-- > 0);
+  return { items, more: all.length - items.length };
+}
+
 export function hasEventOn(events: EventRow[], date: DateStr) {
   return segmentsOn(events, date).length > 0 || untimedOn(events, date).length > 0;
 }
