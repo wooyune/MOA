@@ -60,6 +60,10 @@ export type MemberRow = {
   linked_at?: string | null;
   /** 이 응답에 적용 중인 개인 일정 자동 반영 */
   apply_events?: boolean;
+  /** 응답이 바뀔 때마다 1씩 오름. 다른 기기에서 먼저 바꿨는지 확인 */
+  response_rev?: number;
+  /** 마지막으로 응답 요청을 받은 때 */
+  reminded_at?: string | null;
   profiles: Profile;
 };
 
@@ -113,6 +117,13 @@ export function roomDays(room: RoomRow) {
 
 /** 내 일정이 있어도 넣기로 한 날의 줄(kind=start, 0~24시). 그날은 내 일정을 무시하고 이 방에 넣은 시간 그대로 봄 */
 const ignoresBusy = (a: AvailRow) => !isFree(a) && a.start_min === 0 && a.end_min === DAY;
+
+/** 한 사람의 저장된 줄만 칠한 칸 지도 */
+export function rowsMap(room: RoomRow, rows: AvailRow[], kind: "free" | "start" = "free") {
+  const m = new SlotMap(room.range_start, roomDays(room));
+  for (const a of rows) if ((a.kind ?? "free") === kind) m.set(a.date, a.start_min, a.end_min, 1);
+  return m;
+}
 
 /** 그날 0~24시가 모두 칠해져 있는지 (kind=start 지도면 내 일정을 무시하기로 한 날) */
 export function isAllDayOk(start: SlotMap, date: DateStr) {

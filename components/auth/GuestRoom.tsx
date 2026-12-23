@@ -1,19 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import Button from "@/components/common/Button";
 import Modal from "@/components/common/Modal";
+import MoreMenu from "@/components/common/MoreMenu";
+import Segmented from "@/components/common/Segmented";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import DayPicker from "@/components/room/DayPicker";
-import RoomTalk from "@/components/room/RoomTalk";
-import RoutineEditor, { useRoutineState } from "@/components/signup/RoutineEditor";
-import { computeRoom, isDateOnly, playLabel, whenLabel, type AvailRow } from "@/lib/room";
+import RoomFlow from "@/components/room/RoomFlow";
+import { Note } from "@/components/room/RoomParts";
+import { usePage } from "@/components/room/usePage";
+import type { AvailRow } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
-import { slotRows, type Slot } from "@/lib/roomGuests";
-import { prefillRows, type SlotMap } from "@/lib/schedule";
-import { DAY, shortDate, today, type DateStr } from "@/lib/time";
+import { slotRows } from "@/lib/roomGuests";
 
 type View = { me: string; room: RoomWithMembers; avail: AvailRow[]; recovery?: string };
 const errors: Record<string, string> = {
@@ -33,11 +32,10 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
   const [recovery, setRecovery] = useState("");
   const [issued, issue] = useState("");
   const [busy, wait] = useState(canReturn);
-  const [editing, edit] = useState(false);
   const [message, say] = useState("");
-  const [leaving, leave] = useState(false);
-  const choice = useRoutineState(null);
-  const [days, setDays] = useState<DateStr[]>([]);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const nav = usePage();
+  const editing = nav.page === "edit";
   const toast = useToast();
   const serial = useRef(0);
   const request = useCallback(
@@ -54,7 +52,6 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         if (action === "read" && ["invalid", "gone"].includes(data.error)) {
           setView(null);
           issue("");
-          edit(false);
           setResume(!canJoin);
           if (data.error === "gone") say(errors.gone);
           return;
@@ -120,39 +117,32 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
           void run(resume ? "recover" : "join", { name, recovery: recovery.trim().toLowerCase() });
         }}
       >
-        <h1 className="text-title1">{resume ? "게스트로 다시 들어가기" : "게스트로 참여하기"}</h1>
-        <p className="text-sm text-sub">
-          {resume
-            ? "다른 기기에서 들어오려면 마지막으로 받은 코드를 입력하세요. 사용하면 이전 기기는 로그아웃돼요."
-            : "이 방에만 사용할 닉네임을 정해 주세요. 멤버에게 닉네임과 가능 시간이 보이고 방을 삭제하면 게스트 정보도 지워져요."}
-        </p>
-        <TextField label="방 닉네임" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} required />
-        {resume && (
-          <TextField
-            label="일회용 재접속 코드"
-            type="password"
-            autoComplete="one-time-code"
-            value={recovery}
-            onChange={(e) => setRecovery(e.target.value)}
-            required
-          />
-        )}
-        {error}
-        <Button type="submit" loading={busy} disabled={!name.trim() || (resume && !recovery.trim())}>
-          {resume ? "다시 들어가기" : "참여하고 코드 받기"}
-        </Button>
+        <h1 className="text-title1">게스트로 참여하기</h1>
         {canJoin && canReturn && (
-          <Button
-            type="button"
-            variant="soft"
-            onClick={() => {
-              setResume(!resume);
+          <Segmented
+            label="게스트"
+            value={resume ? "back" : "new"}
+            options={[
+              { v: "new", label: "처음이에요" },
+              { v: "back", label: "다시 들어왔어요" },
+            ]}
+            onChange={(v) => {
+              setResume(v === "back");
               say("");
             }}
-          >
-            {resume ? "처음 참여해요" : "이미 참여했어요"}
-          </Button>
+          />
         )}
+        {resume && <p className="text-sm leading-normal text-sub">같은 기기라면 링크만 열어도 바로 이어져요. 다른 기기라면 닉네임과 코드를 넣어 주세요. 코드를 쓰면 이전 기기에서는 로그아웃돼요.</p>}
+        <TextField label="닉네임" value={name} maxLength={16} onChange={(e) => setName(e.target.value)} required />
+        {resume ? (
+          <TextField label="다시 들어오는 코드" type="password" autoComplete="one-time-code" value={recovery} onChange={(e) => setRecovery(e.target.value)} required />
+        ) : (
+          <p className="text-sm leading-normal text-sub">이 모임에서만 쓰는 이름이에요. 이미 있는 이름은 쓸 수 없어요. 멤버에게는 닉네임과 낸 시간만 보이고, 방을 지우면 함께 지워져요.</p>
+        )}
+        {error}
+        <Button type="submit" size="lg" block loading={busy} disabled={!name.trim() || (resume && !recovery.trim())}>
+          {resume ? "내 응답 이어서 보기" : "참여하기"}
+        </Button>
         <Button type="button" variant="ghost" onClick={onBack}>
           초대로 돌아가기
         </Button>
@@ -160,123 +150,92 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
     );
   const { room, me, avail } = view;
   const mine = room.room_members.find((m) => m.user_id === me)!;
-  const dateOnly = isDateOnly(room);
-  const slots = dateOnly ? days.map((date) => ({ date, start_min: 0, end_min: DAY })) : choice.empty ? [] : prefillRows(choice.rules, room.range_start > today() ? room.range_start : today(), room.range_end, room.playtime_min);
-  const save = async (rows: Slot[]) => {
-    await request("save", { slots: rows });
-  };
-  const changeMode = (next: boolean) => {
-    edit(next);
-    window.scrollTo(0, 0);
-  };
-  const pane = {
-    me,
-    isHost: false,
-    data: { room, avail, busy: [], myEvents: [], myDayOffs: [], myDays: [], myApply: false, requests: [] },
-    calc: computeRoom(room, room.room_members, avail, []),
-    reload: () => request("read"),
-    onKick: () => {},
-    onMember: () => {},
-    guestSave: (m: SlotMap) => save(slotRows(m)),
-  };
-  return (
-    <div data-guest-room className="flex min-w-0 flex-1 flex-col gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-caption font-bold text-navy">게스트 · {mine.profiles.nickname}</p>
-          <h1 className="break-all text-title1">{room.name}</h1>
+  const copyCode = () =>
+    navigator.clipboard.writeText(issued).then(
+      () => toast("코드를 복사했어요"),
+      () => toast("코드를 길게 눌러 복사해 주세요."),
+    );
+  // 코드를 받은 직후에는 보관부터
+  if (issued)
+    return (
+      <div className="flex flex-col gap-3.5 md:rounded-card md:bg-surface md:p-6">
+        <div className="pt-2 text-center">
+          <h1 className="break-words text-title2">{mine.profiles.nickname}님, 이 코드를 보관해 주세요</h1>
+          <p className="mt-1.5 text-sm leading-normal text-sub">같은 기기에서는 링크만 열어도 이어져요. 다른 기기에서 들어올 때는 이 코드가 필요하고, 한 번 쓰면 새 코드가 나와요.</p>
         </div>
-        <Button size="sm" variant="soft" loading={busy} onClick={() => run("read")}>
-          새로고침
+        <code className="block select-all break-all rounded-xl bg-surface p-4 text-center text-body font-bold shadow-[0_0_0_1px_var(--color-line)]">{issued}</code>
+        <Button size="lg" block variant="soft" onClick={copyCode}>
+          코드 복사하기
         </Button>
-      </header>
-      <p className="text-sm text-sub">
-        {room.game} · {playLabel(room)} · {shortDate(room.range_start)} ~ {shortDate(room.range_end)}
-      </p>
-      <details className="rounded-xl bg-surface px-4 py-3 text-sm">
-        <summary className="cursor-pointer font-semibold">
-          참여 {room.room_members.length}/{pane.calc.total}명 · 게스트 관리
-        </summary>
-        <p className="my-3 break-words">{room.room_members.map((m) => m.profiles.nickname + (m.guest ? " (게스트)" : "")).join(" · ")}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="soft" disabled={busy} onClick={() => run("rotate")}>
-            코드 재발급
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => run("forget")}>
-            이 기기에서 로그아웃
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => leave(true)}>
-            모임 나가기
-          </Button>
-        </div>
-        <p className="mt-2 text-caption text-sub">재발급하면 이전 코드는 만료돼요. 로그아웃 전에 코드를 보관하세요.</p>
-      </details>
-      {error}
-      {issued && (
-        <section className="space-y-2 rounded-xl bg-sky-light p-4">
-          <h2 className="font-bold">일회용 재접속 코드를 저장해 주세요</h2>
-          <p className="text-sm">
-            같은 기기에서는 초대 링크에서 게스트 버튼을 누르면 바로 들어올 수 있어요. 다른 기기에서는 닉네임과 이 코드가 필요해요. 사용하면 새 코드가 발급돼요.
-          </p>
-          <code className="block select-all break-all rounded-lg bg-surface p-3">{issued}</code>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              onClick={() =>
-                navigator.clipboard.writeText(issued).then(
-                  () => toast("복사했어요"),
-                  () => toast("코드를 길게 눌러 복사해 주세요."),
-                )
-              }
-            >
-              코드 복사
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => issue("")}>
-              보관했어요
-            </Button>
-          </div>
-        </section>
-      )}
-      {room.confirmed_date ? (
-        <section className="space-y-3 rounded-card bg-navy p-5 text-white">
-          <p>모임이 확정됐어요</p>
-          <h2 className="text-title2">
-            {whenLabel(room, room.confirmed_date, room.confirmed_start!)}
-          </h2>
-          <p className="text-sm">이번 게스트 일정은 개인 캘린더나 기록에 자동 저장되지 않아요. 가입하면 다음 모임부터 기록을 모을 수 있어요.</p>
-          <Link href="/login?mode=signup" className="inline-block rounded-full bg-lime px-4 py-2 font-bold text-ink">
-            회원가입하기
-          </Link>
-        </section>
-      ) : !mine.submitted_at ? (
-        <section className="mx-auto w-full max-w-lg space-y-4 pb-10">
-          <h2 className="text-title2">{dateOnly ? "어느 날이 되나요?" : "언제 시작할 수 있나요?"}</h2>
-          <p className="text-sm text-sub">{dateOnly ? "되는 날을 모두 골라 주세요. 요일을 누르면 한꺼번에 골라져요." : "가능한 시작 시간을 고른 뒤 날짜별로 수정할 수 있어요."}</p>
-          {dateOnly ? <DayPicker room={room} value={days} onChange={setDays} /> : <RoutineEditor state={choice} />}
-          {!dateOnly && !choice.empty && !slots.length && <p className="text-sm text-danger-text">모임 기간에 해당하는 요일을 선택해 주세요.</p>}
-          <Button block disabled={!slots.length} loading={busy} onClick={() => run("save", { slots })}>
-            {!dateOnly ? "내 가능 시간 제출" : days.length ? `${days.length}일 제출` : "되는 날을 골라 주세요"}
-          </Button>
-        </section>
-      ) : (
-        <RoomTalk {...pane} editing={editing} onEditing={changeMode} />
-      )}
+        <Button
+          size="lg"
+          block
+          onClick={() => {
+            issue("");
+            if (!mine.submitted_at && !room.confirmed_date) nav.go("edit");
+          }}
+        >
+          {mine.submitted_at || room.confirmed_date ? "모임방으로 가기" : "되는 날 고르기"}
+        </Button>
+      </div>
+    );
+  return (
+    <div data-guest-room className="flex min-w-0 flex-1 flex-col">
+      <RoomFlow
+        data={{ room, avail, busy: [], myEvents: [], myDayOffs: [], myDays: [], myApply: false, requests: [] }}
+        me={me}
+        nav={nav}
+        reload={() => request("read").then(() => undefined)}
+        guestSave={(m) => request("save", { slots: slotRows(m) }).then(() => undefined)}
+        right={
+          <GuestMenu onRefresh={() => void run("read")} onAsk={setAsk} />
+        }
+        top={
+          <>
+            <Note>
+              <b>{mine.profiles.nickname}</b>님은 게스트로 참여 중이에요. 알림은 가지 않으니 확정됐는지는 이 링크에서 확인해 주세요.
+            </Note>
+            {error}
+          </>
+        }
+      />
       <Modal
-        open={leaving}
-        onClose={() => leave(false)}
+        open={ask === "leave"}
+        onClose={() => setAsk(null)}
         title="모임에서 나갈까요?"
-        description="게스트 응답과 코드가 삭제돼요."
-        actions={[
-          {
-            label: "나가기",
-            danger: true,
-            onClick: () => {
-              leave(false);
-              void run("leave");
-            },
-          },
-        ]}
+        description="내 응답과 코드가 지워져요."
+        actions={[{ label: "나가기", danger: true, onClick: () => { setAsk(null); void run("leave"); } }]}
+      />
+      <Modal
+        open={ask === "forget"}
+        onClose={() => setAsk(null)}
+        title="이 기기에서 로그아웃할까요?"
+        description="다시 들어오려면 닉네임과 보관해 둔 코드가 필요해요. 응답은 그대로 남아요."
+        actions={[{ label: "로그아웃", onClick: () => { setAsk(null); void run("forget"); } }]}
+      />
+      <Modal
+        open={ask === "rotate"}
+        onClose={() => setAsk(null)}
+        title="코드를 새로 받을까요?"
+        description="전에 받은 코드는 더 쓸 수 없어요."
+        actions={[{ label: "새 코드 받기", onClick: () => { setAsk(null); void run("rotate"); } }]}
       />
     </div>
+  );
+}
+
+type Ask = "leave" | "forget" | "rotate";
+function GuestMenu({ onRefresh, onAsk }: { onRefresh: () => void; onAsk: (a: Ask) => void }) {
+  return (
+    <MoreMenu
+      plain
+      label="게스트 메뉴"
+      items={[
+        { label: "새로고침", onSelect: onRefresh },
+        { label: "다시 들어오는 코드 새로 받기", onSelect: () => onAsk("rotate") },
+        { label: "이 기기에서 로그아웃", onSelect: () => onAsk("forget") },
+        { label: "모임 나가기", onSelect: () => onAsk("leave"), danger: true },
+      ]}
+    />
   );
 }

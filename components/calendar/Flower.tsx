@@ -32,6 +32,29 @@ export default function Flower({
   return <ColorFlower colors={colors} today={today} selected={selected} off={off} size={size} />;
 }
 
+/** 모임방 달력 색. few = 응답이 적어 아직 색을 칠하지 않음 */
+export type RoomTone = "all" | "one" | "min" | "low" | "few" | "confirmed" | "none";
+export const ROOM_TONE: Record<RoomTone, { fill: string; text: string; sub: string }> = {
+  all: { fill: "var(--color-navy)", text: "text-white", sub: "text-navy" },
+  confirmed: { fill: "var(--color-navy)", text: "text-white", sub: "text-navy" },
+  one: { fill: "var(--color-sky)", text: "text-ink", sub: "text-ink" },
+  min: { fill: "var(--color-sky-light)", text: "text-ink", sub: "text-sub" },
+  low: { fill: "var(--color-fill)", text: "text-gray-text", sub: "text-sub" },
+  few: { fill: "var(--color-surface)", text: "text-ink", sub: "text-sub" },
+  none: { fill: "var(--color-fill)", text: "text-gray-text", sub: "text-sub" },
+};
+
+/** 모임방 날짜 꽃: 모두 가능 남색 / 1명 어려움 하늘 / 최소 인원 이상 연하늘 / 그 아래 회색 */
+export function RoomFlower({ tone, today, selected, size = 38 }: { tone: RoomTone; today?: boolean; selected?: boolean; size?: number }) {
+  return (
+    <svg viewBox="-1.5 -1.5 27 27" width={size} height={size} aria-hidden className={BOX}>
+      <path d={SCALLOP_PATH} fill={ROOM_TONE[tone].fill} {...(tone === "few" && { stroke: "var(--color-gray-strong)", strokeWidth: 0.9, strokeDasharray: "1.6 1.2" })} />
+      {today && <circle cx="12" cy="12" r="5.6" fill={tone === "all" || tone === "confirmed" ? "var(--color-ink)" : "var(--color-lime)"} />}
+      {selected && <path d={SCALLOP_PATH} fill="none" stroke="var(--color-ink)" strokeWidth="1.5" />}
+    </svg>
+  );
+}
+
 const BOX = "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2";
 
 /** 모임 가능일 상태 꽃: 가능 라임 / 일부 가능 반반 하늘 / 불가능 점선 회색 + ✕ / 아직 안 정함 흰색 테두리 */

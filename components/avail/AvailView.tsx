@@ -412,7 +412,7 @@ export default function AvailView({
 }
 
 /** 확정 모임이 있는 날: 꽃 오른쪽 아래 작은 남색 동그라미 */
-function MeetingMark({ inline }: { inline?: boolean }) {
+export function MeetingMark({ inline }: { inline?: boolean }) {
   return (
     <span className={`flex size-4 items-center justify-center rounded-full bg-navy text-lime ${inline ? "" : "absolute left-[calc(50%+7px)] top-[calc(50%+4px)] shadow-[0_0_0_2px_var(--color-cream)]"}`}>
       <Icon name="room" size={11} />
@@ -440,7 +440,7 @@ function Legend() {
 }
 
 /** 가능 / 시간 지정 / 불가능 버튼 */
-function KindButton({ label, sub, on, disabled, onClick, name }: { label: string; sub: string; on: boolean; disabled?: boolean; onClick: () => void; name?: string }) {
+export function KindButton({ label, sub, on, disabled, onClick, name }: { label: string; sub: string; on: boolean; disabled?: boolean; onClick: () => void; name?: string }) {
   return (
     <button
       type="button"

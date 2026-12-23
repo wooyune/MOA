@@ -54,7 +54,12 @@ begin
     raise exception '확정 뒤 바꿈';
   exception when raise_exception then if sqlerrm not like '방장만%' then raise; end if; end;
 
-  -- 시간 포함 방 확정은 그대로
+  -- 시간 포함 방 확정은 그대로 (모두 응답해야 확정됨)
+  perform public.submit_room_times(old,slots);
+  select invite_code into code from public.rooms where id=old;
+  perform set_config('request.jwt.claims',json_build_object('sub',b,'role','authenticated')::text,true);
+  perform public.join_by_code(code); perform public.submit_room_times(old,slots);
+  perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
   perform public.confirm_room(old,d+1,1200);
   select * into e from public.events where meeting_room_id=old and user_id=a;
   assert not e.all_day and e.start_min=1200 and e.end_min=1320;

@@ -1,22 +1,13 @@
 "use client";
 
-import { overlaps, sameKeep, keepOf, isMeeting, type Keep } from "@/lib/avail";
-import { saveRoomDays, undoChange } from "@/lib/availApi";
-import { dawnEnd, isAllDayOk } from "@/lib/room";
-import type { Occupied, SlotMap } from "@/lib/schedule";
+import { keepOf, overlaps, sameKeep } from "@/lib/avail";
+import { saveRoomDays } from "@/lib/availApi";
+import { isAllDayOk } from "@/lib/room";
+import type { Draft } from "@/lib/roomDays";
 import { addDays, DAY, shortDate, today, type DateStr } from "@/lib/time";
 import { myAvailMap, type RoomData } from "./useRoomData";
 
 type Win = { start: number; end: number };
-
-/** 게스트가 날짜만 볼 때: 그날을 되는 날(하루 전체) / 안 되는 날로. 뺄 때는 다음 날 새벽으로 넘어간 시간도 같이 뺌 */
-export function setDay(map: SlotMap, date: DateStr, on: boolean) {
-  if (on) return map.set(date, 0, DAY, 1);
-  const next = addDays(date, 1);
-  const dawn = dawnEnd(map, next);
-  map.set(date, 0, DAY, 0);
-  if (dawn) map.set(next, 0, dawn, 0);
-}
 
 /** "12/25 (금), 12/26 (토) 외 3일" */
 export const dayNames = (dates: DateStr[]) => dates.slice(0, 3).map((d) => shortDate(d)).join(", ") + (dates.length > 3 ? ` 외 ${dates.length - 3}일` : "");
@@ -33,35 +24,19 @@ export function windowOf(data: RoomData, me: string, date: DateStr): Win | null 
   return start === 0 && end >= DAY ? { start: 0, end: DAY } : { start, end };
 }
 
-/** 이 방에 넣으려는 시간과 겹치는 일정. 자동 반영을 껐으면 개인 일정은 묻지 않음 */
-export function askList(data: RoomData, dates: DateStr[], start = 0, end = DAY): Occupied[] {
-  const list = overlaps(data.myEvents, dates, start, end);
-  return data.myApply && list.some((o) => !isMeeting(o)) ? list : [];
-}
-
 /** 이 방에서 내 일정을 포함하기로 한 날인지 */
 export const keepsEvents = (data: RoomData, me: string, date: DateStr) =>
   !!data.myDays.find((d) => d.date === date)?.keep.length || isAllDayOk(myAvailMap(data.room, data.avail, me, "start"), date);
 
-/**
- * 날짜만 볼 때 바꾼 날만 이 방에 저장(직접 고친 날로 표시).
- * keep = 가능한 시간에 포함하기로 한 일정. 시간 포함으로 바꿀 때 유지할지 물을 수 있게 원래 시간을 기억해 둠.
- */
-export async function saveDays(data: RoomData, me: string, changes: Map<DateStr, boolean>, keep: Keep[] = []) {
-  const { room } = data;
-  const on = [...changes].filter(([, v]) => v).map(([d]) => d);
-  const off = [...changes].filter(([, v]) => !v).map(([d]) => d);
-  const over = on.filter((d) => overlaps(data.myEvents, [d], 0, DAY).some((o) => keep.some((k) => sameKeep(k, keepOf(o)))));
+/** 날짜만 맞추는 방에서 일정을 포함해 되는 날로 저장하기 전에 부름. 저장한 뒤 돌려준 함수를 부르면 원래 시간을 기억해 둠 (시간 포함으로 바뀌면 유지할지 물음) */
+export function rememberDays(data: RoomData, me: string, draft: Draft) {
+  const room = data.room.id;
+  const over = Object.keys(draft).filter((d) => draft[d].kind === "all" && overlaps(data.myEvents, [d], 0, DAY).some((o) => draft[d].keep.some((k) => sameKeep(k, keepOf(o)))));
   const before = Object.fromEntries(over.map((d) => [d, windowOf(data, me, d)]));
-  const first = on.length ? await saveRoomDays(room.id, on, "all", null, keep) : null;
-  try {
-    if (off.length) await saveRoomDays(room.id, off, "off");
-  } catch (e) {
-    if (first) await undoChange(first).catch(() => {}); // 반만 저장된 채로 두지 않음
-    throw e;
-  }
-  forgetDays(room.id, me, [...changes.keys()]);
-  if (over.length) write(room.id, me, { ...read(room.id, me), ...before });
+  return () => {
+    forgetDays(room, me, Object.keys(draft));
+    if (over.length) write(room, me, { ...read(room, me), ...before });
+  };
 }
 
 /* 날짜만 볼 때 "일정이 있어도 되는 날"로 바꾼 날과 그 전 시간. 이 기기에만 두고, 답하면 지움 */

@@ -187,6 +187,6 @@ test("15 되돌리기 SQL: 이전 함수로 돌아가고 응답·추천이 살�
   const rows = psql("select md5(string_agg(a::text,'' order by id)) from availability a");
   file("rollback/0038.sql", "rollback/0037.sql");
   const h = "select string_agg(proname||md5(prosrc)||prosecdef::text||proacl::text,',' order by proname) from pg_proc where pronamespace='public'::regnamespace and proname in ('room_busy','guest_access','_prefill_member','create_room','submit_room_times','register_room')";
-  assert.equal(psql(h), psql(h, "moa")); assert.equal(psql("select md5(string_agg(a::text,'' order by id)) from availability a"), rows);
+  assert.equal(psql(h), psql(h, "moa_before")); assert.equal(psql("select md5(string_agg(a::text,'' order by id)) from availability a"), rows);
   assert.ok(starts(legacy2, A).some(Boolean)); q(A, `delete from availability where room_id='${legacy}' and user_id='${A}'`); psql(`delete from auth.users where id='${B}'`);
 });

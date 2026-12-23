@@ -1,163 +1,202 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import MeetingCategory from "@/components/records/MeetingCategory";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
+import { MODE_NAME } from "@/lib/avail";
 import { errorText } from "@/lib/data";
-import { isDateOnly, memberName, playLabel } from "@/lib/room";
+import { isDateOnly, memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
-import { dateLabel, dday, endLabel, hhmm } from "@/lib/time";
+import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
+import { CARD, Line, Note, Pairs } from "./RoomParts";
 import RepeatRoom from "./RepeatRoom";
-import MeetingCategory from "@/components/records/MeetingCategory";
-import { BottomBar, type PaneProps } from "./RoomParts";
+import type { RoomData } from "./useRoomData";
 
-/** R-05 모임방 상세: 확정 후 (끝난 모임은 읽기 전용) */
-export default function RoomConfirmed(props: PaneProps & { ended: boolean }) {
-  const { data, me, isHost, reload, ended } = props;
+export type ConfirmedOver = "manage" | "change" | "send" | null;
+
+/** 확정된 모임(끝난 모임은 읽기 전용). 아래 주 버튼은 부르는 쪽(RoomFlow)이 그림 */
+export default function RoomConfirmed({
+  data,
+  me,
+  guest,
+  ended,
+  people,
+  over,
+  setOver,
+  reload,
+  onCopy,
+  onSettings,
+}: {
+  data: RoomData;
+  me: string;
+  guest: boolean;
+  ended: boolean;
+  people: ReactNode;
+  over: ConfirmedOver;
+  setOver: (o: ConfirmedOver) => void;
+  reload: () => Promise<void>;
+  onCopy: () => void;
+  onSettings: () => void;
+}) {
   const { room } = data;
   const toast = useToast();
-  const [reqOpen, setReqOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const [cancel, setCancel] = useState(false);
+  /** 다시 조율하기 확인. 변경 요청에서 왔으면 그 요청 번호 */
+  const [redo, setRedo] = useState<{ request: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const isHost = room.host_id === me;
 
   useEffect(() => {
-    const open = () => setReqOpen(true);
+    const open = () => setOver("send");
     window.addEventListener("moa:change-request", open);
     return () => window.removeEventListener("moa:change-request", open);
-  }, []);
-
-  const date = room.confirmed_date!;
-  const start = room.confirmed_start!;
-  const dateOnly = isDateOnly(room);
-  const names = new Map(room.room_members.map((m) => [m.user_id, memberName(m.profiles)]));
-  const myPending = data.requests.some((r) => r.user_id === me);
+  }, [setOver]);
 
   const run = async (fn: () => Promise<unknown>, done: string) => {
     setBusy(true);
     try {
       await fn();
       toast(done);
+      setOver(null);
+      setRedo(null);
       await reload();
+      return true;
     } catch (e) {
       toast(errorText(e, "처리하지 못했어요. 다시 시도해주세요."));
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const date = room.confirmed_date!;
+  const start = room.confirmed_start!;
+  const dateOnly = isDateOnly(room);
+  const nameOf = (id: string | null) => memberName(room.room_members.find((m) => m.user_id === id)?.profiles);
+  const requests = isHost && !ended ? data.requests : [];
 
   return (
-    <div className="flex flex-1 flex-col gap-4 pt-1 md:max-w-2xl md:pt-4">
-      <section className="rounded-card bg-navy p-5 text-white">
-        <p className="flex items-center gap-2 text-caption font-bold">
-          <span className="rounded-full bg-lime px-2 py-0.5 font-extrabold text-ink">{ended ? "지난 모임" : `확정 · ${dday(date)}`}</span>
-        </p>
-        <p className="pt-3 text-title1">{dateLabel(date)}</p>
-        {!dateOnly && (
-          <p className="text-title2">
-            {hhmm(start)} ~ {endLabel(start + room.playtime_min, { short: true })}
-          </p>
-        )}
-        <p className="pt-2 text-sm text-white/80">
-          {room.game} · {playLabel(room)} · {room.room_members.length}명
-        </p>
-        {!ended && (
-          <div className="mt-3 flex flex-col gap-1 border-t border-white/20 pt-3 text-caption font-normal text-white/85">
-            <p className="flex items-center gap-1.5">
-              <Icon name="check" size={14} className="text-lime" /> 회원의 캘린더에 들어갔어요
-            </p>
-            <p className="flex items-center gap-1.5">
-              <Icon name="bell" size={14} className="text-lime" /> {dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려드려요
-            </p>
+    <>
+      <section className={`${CARD} flex flex-col gap-3.5 px-[18px] py-5`}>
+        <div className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] text-sub">{ended ? "지난 모임" : "확정된 일정"}</p>
+            <h2 className="mt-1 text-title1">
+              {dateLabel(date)}
+              <br />
+              {dateOnly ? "시간 미정" : `${hhmm(start)}~${endLabel(start + room.playtime_min)}`}
+            </h2>
           </div>
-        )}
+          {!ended && <span className="shrink-0 rounded-full bg-lime px-3 py-1 text-sm font-bold">{dday(date)}</span>}
+        </div>
+        <div className="border-t border-line pt-3">
+          <Pairs
+            rows={[
+              ["작품", room.game],
+              ["플레이타임", durationLabel(room.playtime_min)],
+              ...(room.meet_mode ? ([["방식", MODE_NAME[room.meet_mode]]] as [string, string][]) : []),
+              ["방장", nameOf(room.host_id)],
+            ]}
+          />
+        </div>
       </section>
 
-      <RepeatRoom room={room} me={me}/>
-      <MeetingCategory roomId={room.id} me={me} />
+      {requests.map((r) => (
+        <button key={r.id} type="button" onClick={() => setOver("change")} className="rounded-xl bg-surface p-4 text-left shadow-[inset_0_0_0_2px_var(--color-navy)]">
+          <span className="block text-body font-bold">{nameOf(r.user_id)}님이 변경을 요청했어요</span>
+          {r.reason && <span className="mt-1 block break-words text-[13px] text-sub">“{r.reason}”</span>}
+        </button>
+      ))}
 
-      {isHost &&
-        !ended &&
-        data.requests.map((r) => (
-          <section key={r.id} className="rounded-xl bg-surface p-4 shadow-[inset_0_0_0_1.5px_var(--color-navy)]">
-            <p className="text-body font-bold">{names.get(r.user_id) ?? "멤버"}님이 {dateOnly ? "날짜" : "시간"} 변경을 요청했어요</p>
-            {r.reason && <p className="pt-1 text-sm text-sub">&quot;{r.reason}&quot;</p>}
-            <div className="flex gap-2 pt-3">
-              <Button variant="ghost" block disabled={busy} onClick={() => run(() => rpc("resolve_change", { p_request: r.id, p_keep: true }), "일정을 그대로 두기로 했어요")}>
+      <section className={`${CARD} px-3.5`}>
+        {people}
+        {guest ? (
+          <Line title="캘린더에 저장하려면" sub={`가입하면 다음 모임부터 확정 일정이 내 캘린더에 들어가고 ${dateOnly ? "당일 아침에" : "30분 전에"} 알려 드려요`} />
+        ) : (
+          !ended && <Line title="내 캘린더에 들어갔어요" sub={`${dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려 드려요`} aside={<Icon name="check" size={18} className="text-navy" />} />
+        )}
+      </section>
+      {guest && (
+        <Link href="/login?mode=signup" className="flex h-11 items-center justify-center rounded-lg bg-sky-light text-body font-bold">
+          회원가입하기
+        </Link>
+      )}
+      {!guest && <MeetingCategory roomId={room.id} me={me} />}
+      {!guest && <RepeatRoom room={room} me={me} />}
+      {ended && <p className="text-[13px] text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>}
+
+      <Sheet open={over === "manage"} onClose={() => setOver(null)} title="확정 일정 관리">
+        <Line title="다시 조율하기" sub="확정을 취소하고 조율로 돌아가요. 모두의 응답은 그대로예요" onClick={() => setRedo({ request: null })} />
+        <Line title="초대 링크 복사" onClick={onCopy} />
+        <Line
+          title="모임 설정"
+          onClick={() => {
+            setOver(null);
+            onSettings();
+          }}
+        />
+      </Sheet>
+
+      <Sheet open={over === "change" && requests.length > 0} onClose={() => setOver(null)} title="변경 요청">
+        <p className="pb-2 text-[13px] leading-normal text-sub">다시 조율하면 확정 일정이 모두의 캘린더에서 빠져요. 낸 응답은 그대로 남아요.</p>
+        {requests.map((r) => (
+          <div key={r.id} className="flex flex-col gap-2 border-t border-line py-3">
+            <p className="text-body font-bold">{nameOf(r.user_id)}님</p>
+            {r.reason && <Note>“{r.reason}”</Note>}
+            <div className="flex gap-2">
+              <Button variant="ghost" block disabled={busy} onClick={() => run(() => rpc("resolve_change", { p_request: r.id, p_keep: true }), "확정 일정을 그대로 두기로 했어요")}>
                 그대로 두기
               </Button>
-              <Button block disabled={busy} onClick={() => run(() => rpc("resolve_change", { p_request: r.id, p_keep: false }), "다시 협의하기로 했어요")}>
-                다시 협의하기
+              <Button block disabled={busy} onClick={() => setRedo({ request: r.id })}>
+                다시 조율하기
               </Button>
             </div>
-          </section>
+          </div>
         ))}
-
-
-      {ended ? (
-        <p className="text-caption font-normal text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>
-      ) : (
-        <BottomBar>
-          {isHost ? (
-            <button type="button" onClick={() => setCancel(true)} className="h-11 text-body font-bold text-danger-text md:px-4">
-              확정 취소
-            </button>
-          ) : (
-            <Button size="lg" variant="soft" block onClick={() => setReqOpen(true)} className="md:max-w-[320px]">
-              {myPending ? "변경 요청 다시 보내기" : "변경 요청"}
-            </Button>
-          )}
-        </BottomBar>
-      )}
+      </Sheet>
 
       <Sheet
-        open={reqOpen}
-        onClose={() => setReqOpen(false)}
-        title={`${dateOnly ? "날짜" : "시간"} 변경을 요청할까요?`}
+        open={over === "send"}
+        onClose={() => setOver(null)}
+        title="일정 변경 요청"
         footer={
-          <div className="flex gap-2">
-            <Button variant="ghost" onClick={() => setReqOpen(false)}>
-              취소
-            </Button>
-            <Button
-              block
-              loading={busy}
-              onClick={async () => {
-                await run(() => rpc("request_change", { p_room: room.id, p_reason: reason.trim() }), "방장에게 변경 요청을 보냈어요");
-                setReqOpen(false);
-                setReason("");
-              }}
-            >
-              요청 보내기
-            </Button>
-          </div>
+          <Button
+            size="lg"
+            block
+            loading={busy}
+            onClick={async () => {
+              if (await run(() => rpc("request_change", { p_room: room.id, p_reason: reason.trim() }), "방장에게 변경을 요청했어요")) setReason("");
+            }}
+          >
+            변경 요청 보내기
+          </Button>
         }
       >
-        <p className="pb-3 text-[13px] leading-normal text-sub">방장에게 알림이 가요. 방장이 다시 협의하기로 하면 확정이 풀려요.</p>
-        <TextField label="사유 (선택)" placeholder="예: 그날 야근이 생겼어요" value={reason} maxLength={60} showCount onChange={(e) => setReason(e.target.value)} />
+        <p className="pb-3 text-[13px] leading-normal text-sub">방장에게 전해져요. 방장이 정하기 전까지 확정 일정은 그대로예요.</p>
+        <TextField label="이유 (선택)" placeholder="적지 않아도 돼요" value={reason} maxLength={60} showCount onChange={(e) => setReason(e.target.value)} />
       </Sheet>
 
       <Modal
-        open={cancel}
-        title="확정을 취소할까요?"
-        description="멤버 캘린더에서 일정이 지워지고 다시 협의 중으로 돌아가요."
-        cancelLabel="닫기"
+        open={!!redo}
+        title="다시 조율할까요?"
+        description="확정 일정이 모두의 캘린더에서 빠지고 알림이 가요. 낸 응답은 그대로라 다시 입력하지 않아도 돼요. 나의 기록에 직접 쓴 내용은 지워지지 않아요."
         actions={[
           {
-            label: "확정 취소",
-            danger: true,
+            label: "다시 조율하기",
             onClick: () => {
-              setCancel(false);
-              void run(() => rpc("cancel_confirm", { p_room: room.id }), "확정을 취소했어요");
+              const id = redo?.request ?? null;
+              setRedo(null);
+              void run(() => (id === null ? rpc("cancel_confirm", { p_room: room.id }) : rpc("resolve_change", { p_request: id, p_keep: false })), "다시 조율을 시작했어요. 모두의 응답은 그대로예요");
             },
           },
         ]}
-        onClose={() => setCancel(false)}
+        onClose={() => setRedo(null)}
       />
-    </div>
+    </>
   );
 }

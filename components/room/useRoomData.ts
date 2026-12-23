@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {Guest} from "@/lib/roomGuests";
-import type { Keep } from "@/lib/avail";
+import { roomMode, type HomeAvail, type Keep } from "@/lib/avail";
 import { fetchMyEvents } from "@/lib/data";
-import { SlotMap, type EventRow } from "@/lib/schedule";
-import { roomDays, type AvailRow, type BusyRow } from "@/lib/room";
+import type { EventRow } from "@/lib/schedule";
+import { rowsMap, type AvailRow, type BusyRow } from "@/lib/room";
+import type { DaysSource } from "@/lib/roomDays";
 import { fetchRoom, type RoomWithMembers } from "@/lib/rooms";
 import { rpc, sb } from "@/lib/supabase/client";
 import type { DateStr } from "@/lib/time";
@@ -121,8 +122,22 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
 }
 
 /** 내 가능한 시간 칸 지도 (저장된 줄 그대로) */
-export function myAvailMap(room: RoomWithMembers, avail: AvailRow[], me: string, kind: "free" | "start" = "free") {
-  const m = new SlotMap(room.range_start, roomDays(room));
-  for (const a of avail) if (a.user_id === me && (a.kind ?? "free") === kind) m.set(a.date, a.start_min, a.end_min, 1);
-  return m;
+export const myAvailMap = (room: RoomWithMembers, avail: AvailRow[], me: string, kind: "free" | "start" = "free") => rowsMap(room, avail.filter((a) => a.user_id === me), kind);
+
+/** [내 응답] 계산에 쓰는 값 */
+export function daysSource(data: RoomData, me: string, home: HomeAvail | null): DaysSource {
+  const mine = data.room.room_members.find((m) => m.user_id === me);
+  return {
+    room: data.room,
+    me,
+    avail: data.avail.filter((a) => a.user_id === me),
+    busy: data.busy.find((b) => b.user_id === me),
+    events: data.myEvents,
+    days: data.myDays,
+    submitted: !!mine?.submitted_at,
+    guest: !!mine?.guest,
+    applyEvents: data.myApply,
+    mode: roomMode(data.room),
+    home,
+  };
 }
