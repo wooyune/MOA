@@ -24,7 +24,7 @@ import { formatPhone, RECOVERY_QUESTIONS, signOut } from "@/lib/auth";
 import { fullName } from "@/lib/friends";
 import { memberName, playLabel, whenLabel } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
-import { routineSummary } from "@/lib/schedule";
+import { isActive, routineSummary } from "@/lib/schedule";
 import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
@@ -70,7 +70,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const install = useSyncExternalStore(subscribeInstall, installState, () => "manual" as InstallState);
   const [myQ, setMyQ] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 없음
   const [ask, setAsk] = useState<"logout" | "withdraw" | "records-off" | null>(null);
-  /** 평소 시작 가능한 시간 창 */
+  /** 평소 플레이 가능 시간 창 */
   const [base, setBase] = useState<Mode | null>(null);
   const [recordsOn, setRecordsOn] = useState(false);
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
@@ -125,8 +125,8 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
         </Button>
       </section>
 
-      <section aria-label="평소 시작 가능한 시간" className="rounded-card bg-surface px-4 pb-1 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
-        <h2 className="text-body font-bold">평소 시작 가능한 시간</h2>
+      <section aria-label="평소 플레이 가능 시간" className="rounded-card bg-surface px-4 pb-1 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
+        <h2 className="text-body font-bold">평소 플레이 가능 시간</h2>
         <p className="pb-1 pt-1 text-caption font-normal leading-normal text-sub">정해 두면 모임방에 응답할 때 바로 쓸 수 있어요. 날짜별로는 홈의 [모임 가능일]에서 정해요.</p>
         {(["online", "offline"] as const).map((m) => {
           const r = m === "online" ? settings?.routine : settings?.routine_offline;
@@ -134,7 +134,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             <button key={m} type="button" onClick={() => setBase(m)} className="flex min-h-[56px] w-full items-center gap-2 border-b border-line py-2 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{MODE_NAME[m]}</span>
-                <span className="block text-caption font-normal text-sub">{hasRoutine(r) ? routineSummary(r) : "아직 정하지 않았어요"}</span>
+                <span className="block text-caption font-normal text-sub">{hasRoutine(r) ? `${routineSummary(r)}${isActive(r) ? "" : " 사이에 시작 (예전 값)"}` : "아직 정하지 않았어요"}</span>
               </span>
               <Icon name="forward" size={16} className="text-sub" />
             </button>

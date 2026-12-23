@@ -1,8 +1,8 @@
-import { occupiedOn, routineByDay, type EventRow, type Occupied, type Routine } from "./schedule";
+import { isActive, occupiedOn, routineByDay, type EventRow, type Occupied, type Routine } from "./schedule";
 import { DAY, hhmm, weekday, type DateStr } from "./time";
 
 // 홈 [모임 가능일]: 방식(온라인·오프라인)마다 하루가 되는지를 계산합니다.
-// 정한 순서: 그 방식으로 직접 정한 날(avail_days) → 두 방식 모두 불가능(day_offs) → 평소 시작 가능한 시간 → 아직 안 정함.
+// 정한 순서: 그 방식으로 직접 정한 날(avail_days) → 두 방식 모두 불가능(day_offs) → 평소 플레이 가능 시간 → 아직 안 정함.
 // 서버(0037 _home_day)와 같은 순서입니다.
 
 export type Mode = "online" | "offline";
@@ -35,6 +35,8 @@ export type DayInfo = {
   why: "off" | "week" | "unset" | "full" | "lock" | null;
   start: number | null;
   end: number | null;
+  /** 예전에 "시작할 수 있는 시간"으로 저장한 루틴이라, 끝나는 시간이 아니라 마지막 시작 시간 */
+  startOnly: boolean;
   /** 창 안에서 비어 있는 시간 */
   free: { start: number; end: number }[];
   /** 겹쳐서 빠지는 일정 / 겹치지만 빼지 않는 개인 일정 */
@@ -63,7 +65,7 @@ function windowOn(home: HomeAvail, mode: Mode, date: DateStr): { set: AvailKind 
 
 export function dayInfo(home: HomeAvail, events: EventRow[], mode: Mode, date: DateStr): DayInfo {
   const w = windowOn(home, mode, date);
-  const base = { set: w.set, start: w.start, end: w.end, free: [], cut: [], skip: [] };
+  const base = { set: w.set, start: w.start, end: w.end, startOnly: !w.set && w.start !== null && !isActive(home.routine[mode]), free: [], cut: [], skip: [] };
   if (w.start === null || w.end === null) return { ...base, why: w.why, status: w.why === "unset" ? "unset" : "none" };
   const { start, end } = w as { start: number; end: number };
   const hit = occupiedOn(events, date).filter((o) => o.from < end && o.to > start);
@@ -87,16 +89,19 @@ export function subtract(list: { start: number; end: number }[], cut: Occupied[]
   return free.filter((s, i) => free.findIndex((x) => x.start === s.start && x.end === s.end) === i);
 }
 
+/** 그날 정한 시간의 끝. 예전 루틴은 플레이타임만큼 늘림 (서버 _home_day와 같음) */
+export const windowEnd = (info: DayInfo, play: number) => (info.startOnly ? Math.min(info.end! + play, 2 * DAY) : info.end!);
+
 /** 1500 → "다음 날 01:00", 1440 → "24:00" */
 export const clock = (min: number) => (min > DAY ? `다음 날 ${hhmm(min)}` : min === DAY ? "24:00" : hhmm(min));
 export const windowLabel = (start: number, end: number) => (start === 0 && end === DAY ? "하루 종일" : `${clock(start)}~${clock(end)}`);
 
 export const STATUS_NAME: Record<DayStatus, string> = { ok: "가능", part: "일부 가능", none: "불가능", unset: "아직 안 정함" };
 
-/** 비어 있는 시간 한 줄. 평소 시간은 "시작할 수 있는 시간"이라 끝까지 비었으면 "19:00 이후" */
+/** 비어 있는 시간 한 줄. 예전 루틴은 "시작할 수 있는 시간"이라 끝까지 비었으면 "19:00 이후" */
 export function freeLabel(info: DayInfo): string {
   if (!info.free.length) return "";
-  return info.free.map((f) => (!info.set && f.end === info.end && !(f.start === 0 && f.end === DAY) ? `${clock(f.start)} 이후` : windowLabel(f.start, f.end))).join(", ");
+  return info.free.map((f) => (info.startOnly && f.end === info.end && !(f.start === 0 && f.end === DAY) ? `${clock(f.start)} 이후` : windowLabel(f.start, f.end))).join(", ");
 }
 
 /** 여러 날의 지금 상태: "가능 2일, 불가능 1일" */

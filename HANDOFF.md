@@ -21,7 +21,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 ## 3. 기술 스택과 제약
 
 - Next.js 16.5 (App Router), React 19.3, Tailwind CSS 4.3, TypeScript
-- Supabase (DB, 인증, 실시간), 로그인은 닉네임(태그 없이, 겹칠 수 없음)+비밀번호. 가입은 번호·닉네임·비밀번호·본인확인 답(인증 문자 없음, `phone_signup` RPC, 내부 이메일 `u<uid>@user.moa.test`, 번호는 auth.users.phone). 루틴 = 게임 시작 가능 시간대(방 채울 때 플레이 시간만큼 늘림)
+- Supabase (DB, 인증, 실시간), 로그인은 닉네임(태그 없이, 겹칠 수 없음)+비밀번호. 가입은 번호·닉네임·비밀번호·본인확인 답(인증 문자 없음, `phone_signup` RPC, 내부 이메일 `u<uid>@user.moa.test`, 번호는 auth.users.phone). 루틴 = 평소 플레이 가능 시간(시작부터 끝까지, `0041`)
 - 카카오톡 공유는 쓰지 않음(초대 링크 복사로 대신). 채팅방(디스코드·오픈채팅) 링크 칸도 두지 않음
 - 배포는 Vercel
 - **유료 서버는 쓰지 않습니다.** 모든 서비스는 무료 플랜 안에서만 씁니다.
@@ -134,7 +134,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `0036b_existing_rooms_date_only.sql`: 이미 만든 협의 중인 방을 날짜만으로 바꿈(확정·끝난 방은 그대로). 실DB에서 2026-12-23에 한 번 실행함(6개). 다시 실행하지 않음.
 - 홈 일정 표시(마이그레이션 없음, 2026-12-23): 종일 불가능인 날도 일정·확정 모임을 꽃(점선 꽃 안 작은 꽃)·시간표·개수에 그대로 보임. 주 보기는 시간 없는 일정도 보이고 확정 모임은 "+N"으로 접지 않음(`lib/schedule.ts` `weekCellItems`). 주를 넘기면 월 보기의 달도 같이 바뀜(`HomeView.tsx` `goToDay`).
 - **홈 개편** (`0037_avail_days.sql`, `0038_period_events.sql`. **실DB 적용은 따로 승인받은 뒤**, 적용 순서: 0037 → 0038 → 코드 배포 → 며칠 뒤 옛 화면 저장 막기). 되돌리기는 `supabase/rollback/`(0038 먼저). 점검은 `bash supabase/tests/run-local.sh`(로컬 Postgres 16, 운영 DB에 접속하지 않음)
-  - 홈 위 두 탭 [내 일정 | 모임 가능일]. 모임 가능일 화면은 `components/avail/*`, 계산은 `lib/avail.ts`(서버 `_home_day`와 같은 순서: 방식별로 직접 정한 날 → `day_offs`(두 방식 모두 불가능) → 평소 시작 가능한 시간 → 아직 안 정함), 저장은 `lib/availApi.ts` RPC로만.
+  - 홈 위 두 탭 [내 일정 | 모임 가능일]. 모임 가능일 화면은 `components/avail/*`, 계산은 `lib/avail.ts`(서버 `_home_day`와 같은 순서: 방식별로 직접 정한 날 → `day_offs`(두 방식 모두 불가능) → 평소 플레이 가능 시간 → 아직 안 정함), 저장은 `lib/availApi.ts` RPC로만.
   - 온라인·오프라인은 따로: `user_settings.routine`(온라인, 예전 루틴 그대로)·`routine_offline`, `rooms.meet_mode`(예전 방은 null = 미정, 온라인 값으로 계산). 온라인 값을 오프라인에 저절로 복사·제출하지 않음.
   - 응답 보호: `room_members.linked_at`이 null이면(개편 전 응답 전부) 홈을 바꿔도 그대로. 홈에서 [골라서 반영]하거나 방 [내 응답]에서 되돌릴 때만 바뀜. 방에서 고친 날은 `response_days.pinned`.
   - 개인 일정 자동 반영 `user_settings.apply_events`(기본 켬, 온·오프라인 공통). 확정 모임은 늘 빠짐.
@@ -152,6 +152,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 응답 요청 `ask_response`는 방장이 같은 멤버에게 하루 한 번. 최소 인원·날짜 범위는 만든 뒤 못 바꿈(보기만).
   - 게스트에게는 회원 id 대신 별칭만 감(`app/api/guest/route.ts`).
   - 다음에: 되는 날이 없을 때 특정 멤버에게 다시 묻는 "일정 재확인 요청"(0040)은 따로.
+- **루틴 = 평소 플레이 가능 시간** (`0041_routine_active.sql`, 실DB 적용 전. SQL을 먼저 적용하고 코드 배포, 되돌리기 `supabase/rollback/0041.sql`): 이누 결정 2026-12-23. 새로 저장한 루틴은 줄마다 `active: true`가 붙고 그 시간 안에서만 계산(14~22시 + 8시간 = 14시 시작만). 표시가 없는 예전 값은 지우거나 바꾸지 않고, 본인이 평소 플레이 가능 시간 창에서 다시 저장할 때까지 예전처럼 플레이타임만큼 늘림(`lib/avail.ts` `startOnly`, 서버 `_home_day`). 하루 종일(0~24시)은 그날 언제 시작해도 됨.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).

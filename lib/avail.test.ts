@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { countStatus, dayInfo, freeLabel, keepOf, lockOn, offBoth, overlaps, type AvailDay, type HomeAvail } from "./avail";
-import type { EventRow } from "./schedule";
+import { countStatus, dayInfo, freeLabel, keepOf, lockOn, offBoth, overlaps, windowEnd, type AvailDay, type HomeAvail } from "./avail";
+import { asActive, type EventRow } from "./schedule";
 
 const D = "2026-12-23"; // 수
 const N = "2026-12-24";
@@ -68,4 +68,12 @@ test("시간 미정 확정 모임은 하루 전체를 비워 두고, 여러 날 
   assert.equal(lockOn([m], D)?.id, "모임");
   assert.equal(dayInfo(home(), [m], "online", D).why, "lock");
   assert.equal(countStatus(home(), [m], "online", [D, N]), "불가능 1일, 가능 1일");
+});
+
+test("루틴은 평소 플레이 가능 시간: 새로 저장한 값은 끝까지만, 예전 값은 플레이타임만큼 늘림", () => {
+  const rule = { days: ALL, start: 14 * 60, end: 22 * 60 };
+  const now = dayInfo(home({ routine: { online: asActive([rule]), offline: null } }), [], "online", D);
+  assert.deepEqual([now.startOnly, windowEnd(now, 480), freeLabel(now)], [false, 22 * 60, "14:00~22:00"]);
+  const old = dayInfo(home({ routine: { online: [rule], offline: null } }), [], "online", D);
+  assert.deepEqual([old.startOnly, windowEnd(old, 480), freeLabel(old)], [true, 30 * 60, "14:00 이후"]);
 });
