@@ -173,10 +173,10 @@ export function askHits(s: DaysSource, days: DateStr[], time: Win | null): Occup
 /** 이 시간에 언제 시작할 수 있는지. 플레이타임보다 짧은 조각은 빠짐 */
 export const fitStarts = (wins: Win[], play: number) => wins.filter((w) => w.end - w.start >= play).map((w) => ({ from: w.start, to: Math.min(w.end - play, DAY - 30) }));
 
-/** 멤버 한 명이 그날 되는 시간 띠(자정을 넘으면 1440보다 큼). 전날 밤에서 이어진 새벽은 그날 것으로 세지 않음 */
-export function barsOn(map: SlotMap | undefined, date: DateStr): Win[] {
+/** 멤버 한 명이 그날 되는 시간 띠(자정을 넘으면 1440보다 큼). 전날 밤에서 이어진 새벽은 그날 것으로 세지 않음(withDawn이면 셈: 시간별 추천은 새벽 시작도 쳐서) */
+export function barsOn(map: SlotMap | undefined, date: DateStr, withDawn = false): Win[] {
   if (!map) return [];
-  const dawn = dawnEnd(map, date);
+  const dawn = !withDawn && dawnEnd(map, date);
   const out = map.segmentsOn(date).filter((w) => !(dawn && w.start === 0));
   const last = out[out.length - 1];
   if (last?.end === DAY) last.end += dawnEnd(map, addDays(date, 1));
@@ -202,4 +202,23 @@ export function bestStarts(calc: RoomCalc, room: RoomRow, date: DateStr): number
   const all = calc.startsOn(date);
   const key = all[best / 30].ok.join();
   return prefStarts({ ...room, use_time: true }).filter((t) => all[t / 30].ok.join() === key && !(date === today() && t < nowMin()));
+}
+
+/** 함께 되는 시간 한 칸과 그때 되는 사람들 */
+export type Overlap = { start: number; end: number; ids: string[] };
+
+/** 가장 많은 사람이 겹치는 시간들, 긴 것부터. 되는 사람이 바뀌면 나눔. 두 명이 안 되면 없음 */
+export function mostOverlap(rows: { id: string; bars: { start: number; end: number }[] }[]): Overlap[] {
+  const cuts = [...new Set(rows.flatMap((r) => r.bars.flatMap((w) => [w.start, w.end])))].sort((a, b) => a - b);
+  const out: Overlap[] = [];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const [start, end] = [cuts[i], cuts[i + 1]];
+    const ids = rows.filter((r) => r.bars.some((w) => w.start <= start && w.end >= end)).map((r) => r.id);
+    const last = out[out.length - 1];
+    if (last?.end === start && last.ids.join() === ids.join()) last.end = end;
+    else out.push({ start, end, ids });
+  }
+  const most = Math.max(0, ...out.map((o) => o.ids.length));
+  if (most < 2) return [];
+  return out.filter((o) => o.ids.length === most).sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
 }

@@ -43,4 +43,4 @@ export function missing(calc: RoomCalc, date: DateStr, ok: string[]) {
   return { no: rest.filter((u) => !calc.isUnset(u, date)), unset: rest.filter((u) => calc.isUnset(u, date)) };
 }
 
-export const barsOf = (b: Board, user: string, date: DateStr) => barsOn(b.maps.get(user), date);
+export const barsOf = (b: Board, user: string, date: DateStr) => barsOn(b.maps.get(user), date, b.view === "time");

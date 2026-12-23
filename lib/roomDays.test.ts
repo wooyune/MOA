@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HomeAvail } from "./avail";
-import { barsOn, countDays, dayView, draftItems, guestMap, startText, storedWindows, trimDraft, type DaysSource } from "./roomDays";
+import { barsOn, countDays, dayView, draftItems, guestMap, mostOverlap, startText, storedWindows, trimDraft, type DaysSource } from "./roomDays";
 import { rowsMap, type AvailRow, type RoomRow } from "./room";
 import { slotRows } from "./roomGuests";
 import type { EventRow } from "./schedule";
@@ -82,6 +82,17 @@ test("시간 띠와 시작 문구", () => {
   const map = rowsMap(room, [row(1, 1200, 1440), row(2, 0, 120), row(2, 1200, 1380)]);
   assert.deepEqual(barsOn(map, d(1)), [{ start: 1200, end: 1560 }]);
   assert.deepEqual(barsOn(map, d(2)), [{ start: 1200, end: 1380 }]);
+  assert.deepEqual(barsOn(map, d(2), true), [{ start: 0, end: 120 }, { start: 1200, end: 1380 }]);
   assert.equal(startText([1200, 1230, 1260]), "20:00~21:00 사이에 시작");
   assert.equal(startText([1200]), "20:00 시작");
+});
+
+test("함께 되는 시간: 가장 많이 겹치는 곳만, 긴 것부터, 사람이 바뀌면 나눔", () => {
+  const p = (id: string, ...w: [number, number][]) => ({ id, bars: w.map(([start, end]) => ({ start: start * 60, end: end * 60 })) });
+  const all = mostOverlap([p("a", [0, 9], [13, 33]), p("b", [13, 27]), p("c", [0, 14], [17, 25]), p("d", [0, 24])]);
+  assert.deepEqual(all.map((o) => [o.start / 60, o.end / 60, o.ids.length]), [[17, 24, 4], [13, 14, 4]]);
+  const two = mostOverlap([p("a", [10, 14]), p("b", [10, 12]), p("c", [12, 14])]);
+  assert.deepEqual(two.map((o) => o.ids), [["a", "b"], ["a", "c"]]);
+  assert.deepEqual(mostOverlap([p("a", [10, 12]), p("b", [12, 14])]), []);
+  assert.deepEqual(mostOverlap([]), []);
 });

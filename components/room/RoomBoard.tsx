@@ -6,7 +6,7 @@ import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import { STATUS_NAME, windowLabel } from "@/lib/avail";
-import { dayView, roomSpan, startText, type DaysSource } from "@/lib/roomDays";
+import { dayView, mostOverlap, roomSpan, startText, type DaysSource, type Overlap } from "@/lib/roomDays";
 import { dateLabel, durationLabel, endLabel, hhmm, monthStart, nowMin, TIMES, today, type DateStr } from "@/lib/time";
 import { CARD, Line, names, Note, Tag, type TagTone } from "./RoomParts";
 import { barsOf, dayFacts, type Board, type View } from "./useBoard";
@@ -225,63 +225,94 @@ export function StartChips({ b, date, value, onChange }: { b: Board; date: DateS
   );
 }
 
-/** 멤버별 가능 시간 띠. 이 방에 낸 시간만 보이고 일정 내용은 보이지 않음 */
-function Timeline({ b, me, date, ok, start }: { b: Board; me: string; date: DateStr; ok: string[]; start: number | null }) {
+/** 그날 가장 많은 사람이 함께 되는 시간. 혼자만 되는 시간은 치지 않음 */
+const togetherOn = (b: Board, date: DateStr) => mostOverlap(b.room.room_members.filter((m) => m.submitted_at).map((m) => ({ id: m.user_id, bars: barsOf(b, m.user_id, date) })));
+
+/** 멤버별 시간 위에 먼저 보이는 답: 언제 함께 되는지 */
+function Together({ b, spans }: { b: Board; spans: Overlap[] }) {
+  if (b.day.n < 2) return null;
+  if (!spans.length) return <p className="rounded-lg bg-fill px-3.5 py-3 text-sm font-semibold">두 명 이상 겹치는 시간이 없어요</p>;
+  const n = spans[0].ids.length;
+  const all = n === b.day.n;
+  const short = b.own === "time" && spans.every((s) => s.end - s.start < b.room.playtime_min);
+  return (
+    <div className="rounded-lg bg-lime px-3.5 py-3">
+      <p className="text-[13px] font-medium">{all ? (b.day.complete ? `${n}명 모두 되는 시간` : `응답한 ${n}명이 모두 되는 시간`) : `가장 많이 되는 시간 (${n}명)`}</p>
+      <ul className="mt-0.5 flex flex-wrap gap-x-5 gap-y-1">
+        {spans.slice(0, 3).map((s) => (
+          <li key={s.start}>
+            <span className="block whitespace-nowrap text-title2">{windowLabel(s.start, s.end)}</span>
+            {!all && <span className="block text-caption font-normal">어려운 멤버: {names(b.day, b.day.submitted.filter((u) => !s.ids.includes(u)))}</span>}
+          </li>
+        ))}
+      </ul>
+      {spans.length > 3 && <p className="text-caption font-normal">이 밖에 {spans.length - 3}번 더 있어요</p>}
+      {short && <p className="mt-0.5 text-caption font-normal">플레이 시간 {durationLabel(b.room.playtime_min)}보다 짧아요.</p>}
+    </div>
+  );
+}
+
+/** 멤버별 가능 시간 띠. 함께 되는 시간만 진하게. 이 방에 낸 시간만 보이고 일정 내용은 보이지 않음 */
+function Timeline({ b, me, date, spans, start }: { b: Board; me: string; date: DateStr; spans: Overlap[]; start: number | null }) {
   const rows = b.room.room_members.map((m) => ({ m, bars: m.submitted_at ? barsOf(b, m.user_id, date) : [] }));
   const all = rows.flatMap((r) => r.bars);
   const lo = Math.floor(Math.min(DAY_END, ...all.map((w) => w.start), start ?? DAY_END) / 60) * 60;
   const from = all.length ? lo : 0;
   const hi = Math.ceil(Math.max(from + 360, ...all.map((w) => w.end), all.length ? 0 : DAY_END) / 60) * 60;
-  const pc = (t: number) => `${((t - from) / (hi - from)) * 100}%`;
-  const counts: { a: number; b: number; n: number }[] = [];
-  for (let t = from; t < hi; t += 30) {
-    const n = rows.filter((r) => r.bars.some((w) => w.start <= t && w.end >= t + 30)).length;
-    const last = counts[counts.length - 1];
-    if (last?.n === n) last.b = t + 30;
-    else counts.push({ a: t, b: t + 30, n });
-  }
+  const at = (s: number, e: number) => ({ left: `${((s - from) / (hi - from)) * 100}%`, width: `${((e - s) / (hi - from)) * 100}%` });
   const step = hi - from > 960 ? 360 : hi - from > 540 ? 240 : 120;
   const ticks: number[] = [];
   for (let t = Math.ceil(from / step) * step; t < hi - 60; t += step) ticks.push(t);
   return (
-    <div className="flex flex-col gap-1.5">
-      {rows.map(({ m, bars }) => {
-        const name = b.day.names.get(m.user_id) ?? "멤버";
-        const none = !m.submitted_at ? "아직 응답 전" : b.day.isUnset(m.user_id, date) ? STATUS_NAME.unset : STATUS_NAME.none;
-        return (
-          <div key={m.user_id} role="img" aria-label={`${name} ${bars.length ? bars.map((w) => windowLabel(w.start, w.end)).join(", ") : none}`} className="flex items-center gap-2">
-            <span className="w-[66px] shrink-0 truncate text-[13px] font-semibold">{m.user_id === me ? `${name}(나)` : name}</span>
-            <span className="relative h-6 flex-1 overflow-hidden rounded-xs bg-fill">
-              {start !== null && <span className="absolute inset-y-0 bg-lime" style={{ left: pc(start), width: `${(b.room.playtime_min / (hi - from)) * 100}%` }} />}
-              {bars.map((w) => (
-                <span key={w.start} className={`absolute inset-y-[5px] rounded-2xs ${ok.includes(m.user_id) ? "bg-navy" : "bg-sky"}`} style={{ left: pc(w.start), width: `${((w.end - w.start) / (hi - from)) * 100}%` }} />
-              ))}
-              {!bars.length && <span className="absolute left-2 top-1 text-caption font-normal leading-4 text-gray-text">{none}</span>}
-            </span>
-          </div>
-        );
-      })}
-      <div className="flex items-center gap-2">
-        <span className="w-[66px] shrink-0 text-caption font-normal text-sub">가능 인원</span>
-        <span className="flex h-[22px] flex-1 overflow-hidden rounded-xs">
-          {counts.map((c) => {
-            const w = (c.b - c.a) / (hi - from);
-            const tone = c.n > 0 && c.n === b.day.n ? "bg-navy text-white" : c.n >= Math.max(2, b.day.n - 1) ? "bg-sky" : c.n ? "bg-sky-light" : "bg-fill";
-            return (
-              <span key={c.a} className={`flex items-center justify-center text-caption font-bold ${tone}`} style={{ width: `${w * 100}%` }}>
-                {w > 0.07 ? c.n : ""}
+    <div>
+      <div className="relative flex flex-col gap-1.5 py-1">
+        <div aria-hidden className="absolute inset-y-0 left-[74px] right-0">
+          {ticks.map((t) => (
+            <span key={t} className="absolute inset-y-0 w-px bg-line" style={{ left: at(t, t).left }} />
+          ))}
+          {spans.map((s) => (
+            <span key={s.start} className="absolute inset-y-0 rounded-xs bg-lime" style={at(s.start, s.end)} />
+          ))}
+        </div>
+        {rows.map(({ m, bars }) => {
+          const name = b.day.names.get(m.user_id) ?? "멤버";
+          const none = !m.submitted_at ? "아직 응답 전" : b.day.isUnset(m.user_id, date) ? STATUS_NAME.unset : STATUS_NAME.none;
+          return (
+            <div key={m.user_id} role="img" aria-label={`${name} ${bars.length ? bars.map((w) => windowLabel(w.start, w.end)).join(", ") : none}`} className="relative flex items-center gap-2">
+              <span className="w-[66px] shrink-0 truncate text-[13px] font-semibold">{m.user_id === me ? `${name}(나)` : name}</span>
+              <span className="relative h-6 flex-1">
+                {bars.map((w) => (
+                  <span key={w.start} className="absolute inset-y-[5px] rounded-2xs bg-sky" style={at(w.start, w.end)} />
+                ))}
+                {spans.map((s) => s.ids.includes(m.user_id) && <span key={s.start} className="absolute inset-y-[5px] bg-navy" style={at(s.start, s.end)} />)}
+                {!bars.length && <span className="absolute left-0 top-1 rounded-2xs bg-fill px-2 text-caption font-normal leading-4 text-gray-text">{none}</span>}
               </span>
-            );
-          })}
-        </span>
+            </div>
+          );
+        })}
+        {start !== null && (
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 left-[74px] right-0">
+            <span className="absolute inset-y-0 rounded-xs border-2 border-ink" style={at(start, start + b.room.playtime_min)} />
+          </div>
+        )}
       </div>
       <div aria-hidden className="relative ml-[74px] h-4">
         {ticks.map((t) => (
-          <span key={t} className="absolute whitespace-nowrap text-caption font-normal text-sub" style={{ left: pc(t) }}>
-            {t >= DAY_END ? `다음 날 ${(t - DAY_END) / 60}` : `${t / 60}시`}
+          <span key={t} className="absolute whitespace-nowrap text-caption font-normal text-sub" style={{ left: at(t, t).left }}>
+            {t === DAY_END ? "다음 날" : `${(t % DAY_END) / 60}시`}
           </span>
         ))}
       </div>
+      {all.length > 0 && (
+        <ul aria-label="시간 표시" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-caption font-normal text-sub">
+          {[...(spans.length ? [["bg-navy", spans[0].ids.length === b.day.n ? "모두 되는 시간" : "가장 많이 되는 시간"]] : []), ["bg-sky", "되는 시간"], ...(start !== null ? [["border-2 border-ink", "고른 시간"]] : [])].map(([c, l]) => (
+            <li key={l} className="flex items-center gap-1">
+              <span aria-hidden className={`size-3 rounded-2xs ${c}`} />
+              {l}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -290,6 +321,7 @@ const DAY_END = 1440;
 /** 그날 자세히: 되는 사람 → 시작 시간 → 멤버별 시간 → 내 응답 */
 export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title = true }: { b: Board; src: DaysSource; me: string; date: DateStr; start: number | null; onStart: (t: number) => void; onOff?: () => void; onEdit?: () => void; title?: boolean }) {
   const f = dayFacts(b, date, start);
+  const spans = togetherOn(b, date);
   const badge = badgeOf(b, f.ok.length);
   const pending = b.day.total - b.day.n;
   const over = b.view === "date" && b.own === "time" && f.best.length < f.byDay.length;
@@ -323,9 +355,10 @@ export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title
         )}
       </div>
       {b.view === "time" && f.start !== null && <StartChips key={date} b={b} date={date} value={f.start} onChange={onStart} />}
+      <Together b={b} spans={spans} />
       <div>
-        <p className="pb-2 text-[13px] font-semibold">멤버별 가능 시간</p>
-        <Timeline b={b} me={me} date={date} ok={f.ok} start={b.view === "time" ? f.start : null} />
+        <p className="pb-1 text-[13px] font-semibold">멤버별 가능 시간</p>
+        <Timeline b={b} me={me} date={date} spans={spans} start={b.view === "time" ? f.start : null} />
         <p className="mt-1.5 text-caption font-normal text-sub">이 모임에 낸 가능 시간만 보여요. 서로의 일정 내용은 보이지 않아요.</p>
       </div>
       {mine && (
