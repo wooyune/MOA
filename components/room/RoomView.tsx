@@ -17,6 +17,7 @@ import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { INVITE_FLAG } from "./CreateRoom";
+import { HOST_GUIDE } from "./HostGuide";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
 import RoomFlow from "./RoomFlow";
@@ -41,6 +42,7 @@ export default function RoomView({ id }: { id: string }) {
   /** 오프라인 플레이 가능 시간 안내에 이번에 답했는지. 거부는 user_settings.notify에 남아 다시 묻지 않음 */
   const [offlineAsked, setOfflineAsked] = useState(false);
   const [baseOpen, setBaseOpen] = useState(false);
+  const [guided, setGuided] = useState(false);
 
   // 방을 막 만들었으면 친구 불러오기 시트
   useEffect(() => {
@@ -103,9 +105,18 @@ export default function RoomView({ id }: { id: string }) {
     );
   }
 
+  const isHost = room.host_id === me;
+  const ended = !!room.ended_at;
+  // 방장 안내는 조율 중인 방에서 한 번만. 떠 있는 동안 다른 창은 기다림
+  const guiding = isHost && !ended && !room.confirmed_date && !!settings && settings.notify?.[HOST_GUIDE] !== false && !guided && !invite;
+  const endGuide = () => {
+    setGuided(true);
+    void patchSettings({ notify: { ...settings?.notify, [HOST_GUIDE]: false } }).catch(() => {});
+  };
+
   // 조율 중인 오프라인 모임인데 오프라인 플레이 가능 시간이 없으면 물음. 거부하면 어느 방에서도 다시 묻지 않음
   const offlineAsk =
-    room.meet_mode === "offline" && !room.confirmed_date && !room.ended_at && !!settings && !hasRoutine(settings.routine_offline) && settings.notify?.offline_routine !== false && !offlineAsked && !invite && nav.page === "room";
+    room.meet_mode === "offline" && !room.confirmed_date && !room.ended_at && !!settings && !hasRoutine(settings.routine_offline) && settings.notify?.offline_routine !== false && !offlineAsked && !invite && !guiding && nav.page === "room";
   const refuseOffline = () => {
     setOfflineAsked(true);
     patchSettings({ notify: { ...settings?.notify, offline_routine: false } }).then(
@@ -114,8 +125,6 @@ export default function RoomView({ id }: { id: string }) {
     );
   };
 
-  const isHost = room.host_id === me;
-  const ended = !!room.ended_at;
   const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
   const guestKick = room.room_members.some(m => m.user_id === kick?.id && m.guest);
 
@@ -145,6 +154,7 @@ export default function RoomView({ id }: { id: string }) {
         onTransfer={() => setAsk("transfer")}
         onLeave={() => setAsk("leave")}
         onDelete={() => setAsk("delete")}
+        onGuideDone={guiding ? endGuide : undefined}
       />
       <MemberSheet
         member={room.room_members.find((m) => m.user_id === memberId) ?? null}
@@ -229,7 +239,7 @@ export default function RoomView({ id }: { id: string }) {
       {baseOpen && <BaseSheet mode="offline" onClose={() => setBaseOpen(false)} onSaved={() => void reload()} />}
 
       <Modal
-        open={pushAsk && !invite && !offlineAsk && !baseOpen}
+        open={pushAsk && !invite && !guiding && !offlineAsk && !baseOpen}
         title="모임 소식을 알림으로 받을까요?"
         description="확정, 변경 요청, 시작 전 알림 같은 소식을 알려드려요."
         cancelLabel="나중에"

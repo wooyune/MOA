@@ -58,7 +58,7 @@ export function Recs({ b, isHost, selected, onView, onDay, onAlts, onDirect }: {
   const best = [...b.calc.stats.values()].filter((s) => s.date >= today()).reduce<{ date: DateStr; best: number } | null>((a, s) => (s.best > (a?.best ?? 0) ? s : a), null);
   const noFull = b.day.n > 0 && !list.some((c) => c.status === "all");
   return (
-    <section aria-label="추천 일정" className="flex flex-col gap-2">
+    <section data-guide="recs" aria-label="추천 일정" className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <h2 className="text-subtitle font-bold">추천 일정</h2>
