@@ -107,7 +107,10 @@ test("홈에도 넣을지 묻는 날: 홈과 달라지는 날만, [홈 기준]·
 
 test("그날 시간이 어디서 왔는지", () => {
   const s = src({ submitted: false });
-  assert.match(sourceText(s, true, {}, d(1)), /평소 시작 가능한 시간\(20:00~23:00\)에 플레이타임 3시간/);
+  assert.match(sourceText(s, true, {}, d(1)), /시작 가능 시간\(20:00~23:00\)에 플레이타임 3시간/);
+  const now = { ...s, home: home({ routine: { online: everyday.map((r) => ({ ...r, active: true as const })), offline: null } }) };
+  assert.match(sourceText(now, true, {}, d(1)), /평소 플레이 가능 시간\(20:00~23:00\) 그대로/);
+  assert.deepEqual(dayView(now, {}, d(1)).free, [{ start: 1200, end: 1380 }]);
   assert.match(sourceText(s, true, { [d(1)]: { kind: "off", time: null, keep: [] } }, d(1)), /저장 전/);
   assert.match(sourceText(src({ submitted: true, avail: [row(1, 600, 900)] }), false, {}, d(1)), /예전에 낸 응답/);
 });

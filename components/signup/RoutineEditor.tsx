@@ -163,15 +163,13 @@ export default function RoutineEditor({ state, showPresets = true }: { state: Ro
                 );
               })}
             </div>
-            <p className="text-caption text-sub">게임을 시작할 수 있는 시간대예요. 이 사이 언제든 시작할 수 있어요.</p>
+            <p className="text-caption text-sub">이 시간 안에 시작해서 끝나는 모임을 추천받아요.</p>
             <TimeRangePicker
               start={edit.start}
               end={edit.end}
-              hideDuration
-              labels={["이때부터 시작 가능", "이때까지 시작 가능"]}
               onChange={(s, e) => setEdit({ ...edit, start: s, end: e })}
             />
-            {edit.end - edit.start >= DAY && <p className="text-caption text-sub">하루 종일(24시간) 언제든 시작할 수 있어요</p>}
+            {edit.end - edit.start >= DAY && <p className="text-caption text-sub">하루 종일(24시간) 플레이할 수 있어요</p>}
             {edit.days.length === 0 && <p className="text-caption text-sub">요일을 모두 끄면 이 줄이 지워져요.</p>}
           </div>
         )}

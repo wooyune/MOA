@@ -21,7 +21,7 @@ fresh() { # $1 = DB 이름, $2 = 이 번호부터는 적용하지 않음
 }
 fresh moa_all 9999 & a=$!; fresh moa_before 0037 & b=$!; wait $a; wait $b; echo "마이그레이션 전체 적용 ok"
 pids=()
-for t in avail_days period_events room_redesign; do
+for t in avail_days period_events room_redesign routine_active; do
   $P -d postgres -c "set client_min_messages=error" -c "drop database if exists moa_$t with (force)" -c "create database moa_$t template moa_before"
   (MOA_TEST_DB=moa_$t JITI_ALIAS="{\"@\":\"$PWD\"}" NEXT_PUBLIC_SUPABASE_URL=http://localhost NEXT_PUBLIC_SUPABASE_ANON_KEY=x node --import ./node_modules/jiti/lib/jiti-register.mjs --test --test-reporter=spec "supabase/tests/$t.test.ts" | grep -vE '^\s+at |^ℹ (suites|cancelled|skipped|todo|duration)' >/tmp/moa-$t.log; exit ${PIPESTATUS[0]}) & pids+=($!)
 done
@@ -29,4 +29,4 @@ for f in supabase/tests/*.sql; do
   [ "$(basename "$f")" = stub.sql ] && continue
   if PGOPTIONS="-c client_min_messages=error" $P -d moa_all -f "$f" >/dev/null 2>/tmp/moa-sql.log; then echo "ok   $f"; else echo "실패 $f"; head -3 /tmp/moa-sql.log; fi
 done
-ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done; cat /tmp/moa-{avail_days,period_events,room_redesign}.log; exit $ok
+ok=0; for p in "${pids[@]}"; do wait "$p" || ok=1; done; cat /tmp/moa-{avail_days,period_events,room_redesign,routine_active}.log; exit $ok

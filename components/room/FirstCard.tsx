@@ -5,8 +5,8 @@ import BaseSheet from "@/components/avail/BaseSheet";
 import Button from "@/components/common/Button";
 import Skeleton from "@/components/common/Skeleton";
 import { hasHome, hasRoutine, MODE_NAME, STATUS_NAME, windowLabel, type HomeAvail } from "@/lib/avail";
-import { countDays, dayView, roomSpan, type DaysSource } from "@/lib/roomDays";
-import { dateLabel } from "@/lib/time";
+import { countDays, dayView, fitStarts, roomSpan, type DaysSource, type DayView } from "@/lib/roomDays";
+import { dateLabel, durationLabel } from "@/lib/time";
 
 export type FirstKind = "home" | "partial" | "direct";
 
@@ -57,7 +57,7 @@ export default function FirstCard({ src, home, failed, onRetry, onEdit }: { src:
           <p className="text-[13px] text-sub">다음 {name} 모임에도 쓰려면</p>
           <div className="flex flex-col items-start">
             <button type="button" onClick={() => setBase("edit")} className="h-11 text-sm font-bold text-navy">
-              평소 {name} 시작 시간 설정
+              평소 {name} 플레이 가능 시간 설정
             </button>
             {paste && (
               <button type="button" onClick={() => setBase("paste")} className="h-11 text-sm font-bold text-navy">
@@ -91,7 +91,11 @@ export default function FirstCard({ src, home, failed, onRetry, onEdit }: { src:
       </section>
     );
   }
-  const n = countDays((d) => dayView(src, {}, d), span);
+  // 플레이타임보다 짧은 날은 추천에 들어가지 않으니 불가능으로 셈
+  const short = (v: DayView) => v.free.length > 0 && !fitStarts(v.free, room.playtime_min).length;
+  const views = new Map(span.map((d) => [d, dayView(src, {}, d)]));
+  const tight = [...views.values()].filter(short).length;
+  const n = countDays((d) => (short(views.get(d)!) ? { ...views.get(d)!, status: "none" } : views.get(d)!), span);
   return (
     <section className={card}>
       {head(`내 ${name} 가능일을 불러왔어요`, `이 모임 날짜 안에서 ${home.applyEvents ? "내 일정을" : "확정 모임을"} 빼고 계산했어요. 다른 멤버에게는 일정 내용이 보이지 않아요.`)}
@@ -102,6 +106,7 @@ export default function FirstCard({ src, home, failed, onRetry, onEdit }: { src:
           ["bg-fill", `${n.none}일`, "불가능"],
         ]}
       />
+      {tight > 0 && <p className="text-[13px] leading-normal text-sub">이 중 {tight}일은 되는 시간이 플레이타임 {durationLabel(room.playtime_min)}보다 짧아서 불가능으로 셌어요.</p>}
       <Button variant="soft" onClick={onEdit}>
         내 가능일 확인하고 수정하기
       </Button>

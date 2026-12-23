@@ -9,9 +9,9 @@ import type { Profile } from "@/lib/room";
 
 export type Settings = {
   user_id: string;
-  /** 평소 시작 가능한 시간 (온라인) */
+  /** 평소 플레이 가능 시간 (온라인) */
   routine: Routine | null;
-  /** 평소 시작 가능한 시간 (오프라인) */
+  /** 평소 플레이 가능 시간 (오프라인) */
   routine_offline: Routine | null;
   /** 개인 일정 자동 반영. 확정 모임은 이 값과 상관없이 늘 빠짐 */
   apply_events: boolean;

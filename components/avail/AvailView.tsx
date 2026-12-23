@@ -36,7 +36,7 @@ import { setHomeDays, undoChange } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
 import { eventColor } from "@/lib/eventColors";
 import type { RoomWithMembers } from "@/lib/rooms";
-import { marksOn, routineByDay, type EventRow, type Occupied } from "@/lib/schedule";
+import { isActive, marksOn, routineByDay, type EventRow, type Occupied } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { DAY, dateLabel, hhmm, monthStart, shortDate, today, weekday, type DateStr } from "@/lib/time";
 import AutoApply from "./AutoApply";
@@ -272,12 +272,12 @@ export default function AvailView({
       {needBase && !picked && (
         <div className="flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
           <div>
-            <p className="text-sm font-bold">{MODE_NAME[mode]} 시작 가능한 시간이 아직 없어요</p>
+            <p className="text-sm font-bold">평소 {MODE_NAME[mode]} 플레이 가능 시간이 아직 없어요</p>
             <p className="mt-0.5 text-[13px] leading-normal text-sub">정하기 전에는 자동으로 제출하지 않아요. 날짜만 골라 정하거나 모임방에서 그때그때 입력해도 돼요.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button className="flex-auto !px-3" onClick={() => setBase({ mode })}>
-              평소 시간 설정하기
+              평소 플레이 가능 시간 설정하기
             </Button>
             {canPaste && (
               <Button variant="soft" className="flex-auto !px-3" onClick={() => setBase({ mode, paste: true })}>
@@ -462,7 +462,7 @@ const hint = (info: DayInfo, mode: Mode) =>
     : info.why === "week"
       ? `평소 ${MODE_NAME[mode]} 모임이 어려운 요일이에요.`
       : info.why === "unset"
-        ? "평소 시작 시간을 정하거나 이날만 바꿀 수 있어요."
+        ? "평소 플레이 가능 시간을 정하거나 이날만 바꿀 수 있어요."
         : info.why === "full"
           ? "일정이 있어서 비는 시간이 없어요."
           : info.why === "lock"
@@ -503,7 +503,7 @@ function DaySection({
   const o = dayInfo(home, events, other, date);
   const hits = [...info.cut, ...info.skip].sort((a, b) => a.from - b.from);
   const usual = hasRoutine(home.routine[mode]) ? routineByDay(home.routine[mode]!)[weekday(date)] : null;
-  const otherText = o.set === "off" ? "불가능으로 설정되어 있어요" : o.status === "unset" ? "아직 정하지 않았어요" : o.status === "none" ? "이날 불가능이에요" : `${freeLabel(o)} ${o.set ? "가능해요" : "시작할 수 있어요"}`;
+  const otherText = o.set === "off" ? "불가능으로 설정되어 있어요" : o.status === "unset" ? "아직 정하지 않았어요" : o.status === "none" ? "이날 불가능이에요" : `${freeLabel(o)} ${o.startOnly ? "시작할 수 있어요" : "가능해요"}`;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -513,7 +513,7 @@ function DaySection({
       <div className="-mt-1">
         {info.free.length > 0 && (
           <p className="text-body font-bold">
-            {freeLabel(info)} {info.set ? "가능" : "시작 가능"}
+            {freeLabel(info)} {info.startOnly ? "시작 가능" : "가능"}
           </p>
         )}
         <p className="text-[13px] leading-normal text-sub">{hint(info, mode)}</p>
@@ -563,9 +563,9 @@ function DaySection({
       </p>
       <button type="button" onClick={onBase} className="flex min-h-[52px] items-center gap-2 border-t border-line pt-1 text-left">
         <span className="min-w-0 flex-1">
-          <span className="block text-sm font-bold">평소 시작 가능한 시간</span>
+          <span className="block text-sm font-bold">평소 플레이 가능 시간</span>
           <span className="block text-caption font-normal text-sub">
-            {!hasRoutine(home.routine[mode]) ? "아직 정하지 않았어요" : usual ? `${"일월화수목금토"[weekday(date)]}요일 ${windowLabel(usual.start, usual.end)}` : `${"일월화수목금토"[weekday(date)]}요일은 안 돼요`}
+            {!hasRoutine(home.routine[mode]) ? "아직 정하지 않았어요" : usual ? `${"일월화수목금토"[weekday(date)]}요일 ${windowLabel(usual.start, usual.end)}${isActive(home.routine[mode]) ? "" : " 사이에 시작"}` : `${"일월화수목금토"[weekday(date)]}요일은 안 돼요`}
           </span>
         </span>
         <Icon name="forward" size={18} className="text-sub" />

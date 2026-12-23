@@ -754,7 +754,7 @@ function Legend() {
     [f([], { selected: true }), "선택한 날"],
     [f([], { off: true }), "모임 불가능으로 정한 날"],
     [f([flowerColor("blue")], { off: true }), "모임 불가능인데 일정도 있는 날"],
-    [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "평소 온라인 시작 시간 (시간표 배경)"],
+    [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "평소 온라인 플레이 가능 시간 (시간표 배경)"],
     [<TodoDot key="t" />, "남은 할 일이 있어요 (반복 할 일은 오늘만 세요)"],
   ];
   return (
