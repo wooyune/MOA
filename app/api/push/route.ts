@@ -20,6 +20,7 @@ const KEY_OF: Record<string, string> = {
   deadline_host: "room_news",
   record_request: "record_request",
   friend_request: "friend_request",
+  offline_routine: "offline_routine",
 };
 
 const LABEL: Record<string, string> = {
@@ -37,6 +38,7 @@ const LABEL: Record<string, string> = {
   deadline_host: "2주 지남",
   record_request: "기록 요청",
   friend_request: "친구 요청",
+  offline_routine: "오프라인 시간 등록",
 };
 
 type Noti = { id: number; user_id: string; type: string; room_id: string | null; data: Record<string, unknown> };
@@ -60,6 +62,8 @@ function body(n: Noti): string {
       return "아직 가능 시간을 제출하지 않았어요.";
     case "room_invite":
       return `${actor}님이 모임에 초대했어요.`;
+    case "offline_routine":
+      return "평소 오프라인 모임을 시작할 수 있는 시간을 등록해 주세요.";
     case "member_left":
       return `${actor}님이 모임방을 나갔어요.`;
     case "became_host":

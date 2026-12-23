@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import BaseSheet from "@/components/avail/BaseSheet";
 import Button from "@/components/common/Button";
 import EmptyState from "@/components/common/EmptyState";
 import Modal from "@/components/common/Modal";
 import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
+import { hasRoutine } from "@/lib/avail";
 import { errorText } from "@/lib/data";
 import { memberName, whenLabel } from "@/lib/room";
 import { askPush } from "@/lib/push";
@@ -36,6 +38,9 @@ export default function RoomView({ id }: { id: string }) {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
   const [seen, setSeen] = useState(false);
+  /** 오프라인 시작 시간 안내에 이번에 답했는지. 거부는 user_settings.notify에 남아 다시 묻지 않음 */
+  const [offlineAsked, setOfflineAsked] = useState(false);
+  const [baseOpen, setBaseOpen] = useState(false);
 
   // 방을 막 만들었으면 친구 불러오기 시트
   useEffect(() => {
@@ -98,6 +103,17 @@ export default function RoomView({ id }: { id: string }) {
     );
   }
 
+  // 조율 중인 오프라인 모임인데 오프라인 평소 시작 시간이 없으면 물음. 거부하면 어느 방에서도 다시 묻지 않음
+  const offlineAsk =
+    room.meet_mode === "offline" && !room.confirmed_date && !room.ended_at && !!settings && !hasRoutine(settings.routine_offline) && settings.notify?.offline_routine !== false && !offlineAsked && !invite && nav.page === "room";
+  const refuseOffline = () => {
+    setOfflineAsked(true);
+    patchSettings({ notify: { ...settings?.notify, offline_routine: false } }).then(
+      () => toast("다시 묻지 않을게요. 내 정보에서 언제든 등록할 수 있어요"),
+      (e) => toast(errorText(e)),
+    );
+  };
+
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
   const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
@@ -122,6 +138,7 @@ export default function RoomView({ id }: { id: string }) {
         me={me}
         nav={nav}
         reload={reload}
+        hold={offlineAsk || baseOpen}
         onInvite={() => setInvite("menu")}
         onMember={setMemberId}
         onKick={(uid, name) => setKick({ id: uid, name })}
@@ -187,7 +204,32 @@ export default function RoomView({ id }: { id: string }) {
       />
 
       <Modal
-        open={pushAsk && !invite}
+        open={offlineAsk}
+        title="오프라인 시작 시간을 등록해 주세요"
+        description={
+          <>
+            이 모임은 오프라인이에요. 평소 오프라인 모임을 시작할 수 있는 시간을 등록해 두면 다음 오프라인 모임에서도 바로 쓸 수 있어요.
+            <span className="mt-2 block">
+              {!mine.submitted_at ? "등록해도 [응답 제출]을 누르기 전에는 제출되지 않아요." : mine.linked_at ? "홈 가능일과 연결된 이 모임의 응답에도 바로 반영돼요." : "이미 낸 응답은 바뀌지 않아요."}
+            </span>
+          </>
+        }
+        cancelLabel="괜찮아요"
+        actions={[
+          {
+            label: "등록하기",
+            onClick: () => {
+              setOfflineAsked(true);
+              setBaseOpen(true);
+            },
+          },
+        ]}
+        onClose={refuseOffline}
+      />
+      {baseOpen && <BaseSheet mode="offline" onClose={() => setBaseOpen(false)} onSaved={() => void reload()} />}
+
+      <Modal
+        open={pushAsk && !invite && !offlineAsk && !baseOpen}
         title="모임 소식을 알림으로 받을까요?"
         description="확정, 변경 요청, 시작 전 알림 같은 소식을 알려드려요."
         cancelLabel="나중에"

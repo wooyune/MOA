@@ -44,6 +44,8 @@ type Props = {
   /** 게스트 화면의 ⋯ 메뉴와 안내 */
   right?: ReactNode;
   top?: ReactNode;
+  /** 다른 창을 먼저 보여 주는 중이라 묻는 창을 미룸 */
+  hold?: boolean;
   onInvite?: () => void;
   onMember?: (id: string) => void;
   onKick?: (id: string, name: string) => void;
@@ -56,7 +58,7 @@ type Props = {
  * 모임방 상세. 회원과 게스트가 같이 씀.
  * 모바일은 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정, PC는 왼쪽 달력 · 오른쪽 추천 · 아래 고른 날.
  */
-export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, onInvite, onMember, onKick, onTransfer, onLeave, onDelete }: Props) {
+export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, hold, onInvite, onMember, onKick, onTransfer, onLeave, onDelete }: Props) {
   const { room } = data;
   const toast = useToast();
   const pc = useIsPC();
@@ -590,7 +592,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
         onClose={() => setAsk(null)}
       />
       <Modal
-        open={unasked.length > 0}
+        open={unasked.length > 0 && !hold}
         title="바꾼 날을 그대로 유지할까요?"
         description={`${dayNames(unasked)}은 내 일정을 가능한 시간에 포함해서 되는 날로 바꿨어요. 유지하면 이 방에서는 고른 일정을 빼지 않고 계산해요.`}
         actions={[
