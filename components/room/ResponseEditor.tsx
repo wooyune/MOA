@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { KindButton, MeetingMark } from "@/components/avail/AvailView";
+import EventEditor, { type EditorTarget } from "@/components/calendar/EventEditor";
 import OverlapAsk from "@/components/avail/OverlapAsk";
 import { PickDaysButton, PickedMark } from "@/components/avail/PickDays";
 import TimeSheet from "@/components/avail/TimeSheet";
@@ -14,14 +15,15 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import { clock, STATUS_NAME, windowLabel, type DayStatus, type Keep } from "@/lib/avail";
 import { isDateOnly } from "@/lib/room";
-import { askHits, countDays, dayView, fitStarts, roomSpan, trimDraft, type DayEdit, type DaysSource, type Draft, type EditKind, type Win } from "@/lib/roomDays";
+import { askHits, countDays, dayView, fitStarts, homeDiff, roomSpan, sourceText, trimDraft, type DayEdit, type DaysSource, type Draft, type EditKind, type Win } from "@/lib/roomDays";
 import type { Occupied } from "@/lib/schedule";
-import { dateLabel, durationLabel, monthStart, shortDate, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+import { DAY, dateLabel, durationLabel, monthStart, shortDate, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+import HomeAsk from "./HomeAsk";
 import { BottomBar, CARD, Line, Note, Tag, type TagTone } from "./RoomParts";
 
 const TONE: Record<DayStatus, TagTone> = { ok: "lime", part: "sky", none: "gray", unset: "line" };
 const plain = (d: DateStr) => dateLabel(d).replace(/ \(.\)$/, "");
-const range = (wins: Win[]) => wins.map((w) => windowLabel(w.start, w.end)).join(", ");
+const range = (wins: Win[]) => wins.map((w) => (w.start === 0 && w.end >= DAY ? "하루 종일" : windowLabel(w.start, w.end))).join(", ");
 
 type Props = {
   src: DaysSource;
@@ -32,16 +34,18 @@ type Props = {
   /** 다른 기기에서 먼저 바뀌었을 때 등 */
   notice?: ReactNode;
   pc: boolean;
-  /** 끝나면 화면을 닫는 것은 부르는 쪽 */
-  onSave: (draft: Draft) => Promise<void>;
+  /** 끝나면 화면을 닫는 것은 부르는 쪽. home = 홈 모임 가능일에도 넣을 변경 */
+  onSave: (draft: Draft, home: Draft) => Promise<void>;
+  /** 여기서 내 일정을 추가한 뒤 */
+  onEvent: () => void;
   onClose: () => void;
   setGuard: (fn: (() => boolean) | null) => void;
   /** 위쪽 바의 닫기 버튼이 부를 함수를 넘겨줌 */
   bindClose: (fn: () => void) => void;
 };
 
-/** 내 응답 수정: 달력에서 날을 누르고 가능 / 시간 지정 / 불가능 / 복원. [저장]을 눌러야 이 모임방에만 반영 */
-export default function ResponseEditor({ src, linked, first, day, notice, pc, onSave, onClose, setGuard, bindClose }: Props) {
+/** 내 응답 수정: 달력에서 날을 누르고 가능 / 시간 지정 / 불가능. 방식(날짜만 / 시간까지)과 상관없이 같은 화면. [저장]을 눌러야 이 모임방에만 반영 */
+export default function ResponseEditor({ src, linked, first, day, notice, pc, onSave, onEvent, onClose, setGuard, bindClose }: Props) {
   const toast = useToast();
   const { room, guest } = src;
   const span = useMemo(() => roomSpan(room), [room]);
@@ -60,6 +64,9 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
   const [direct, setDirect] = useState(false);
   const [askBase, setAskBase] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** 홈에도 넣을지 묻는 중인 변경 */
+  const [homeAsk, setHomeAsk] = useState<Draft | null>(null);
+  const [event, setEvent] = useState<EditorTarget | null>(null);
 
   const view = (d: DateStr) => dayView(src, draft, d);
   const changes = trimDraft(src, linked, draft);
@@ -103,10 +110,13 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
     if (list.length) return setAsk({ kind, time, days: open, list });
     put(kind, open, time);
   };
-  const save = async () => {
+  const save = async (home: Draft | null = null) => {
+    const diff = homeDiff(src, changes);
+    if (!home && Object.keys(diff).length) return setHomeAsk(diff);
+    setHomeAsk(null);
     setSaving(true);
     try {
-      await onSave(changes);
+      await onSave(changes, home ?? {});
     } finally {
       setSaving(false);
     }
@@ -116,6 +126,7 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
   const edit = draft[sel];
   const kindOf = edit ? edit.kind : e.set;
   const own = span.filter((d) => view(d).own);
+  const source = sourceText(src, linked, draft, sel);
   const play = durationLabel(room.playtime_min);
   const fits = fitStarts(e.free, room.playtime_min);
   const fit =
@@ -128,11 +139,17 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
   const kinds = (on: EditKind | null, go: (k: EditKind) => void, time: Win | null) => (
     <div role="group" aria-label="바꾸기" className="flex gap-1.5">
       <KindButton label="가능" sub="하루 종일" on={on === "all"} disabled={saving} onClick={() => go("all")} />
-      {!dateOnly && <KindButton label="시간 지정" sub={on === "time" && time ? windowLabel(time.start, time.end).replace("다음 날 ", "+") : "시작~종료"} on={on === "time"} disabled={saving} onClick={() => setTiming(true)} />}
+      <KindButton label="시간 지정" sub={on === "time" && time ? windowLabel(time.start, time.end).replace("다음 날 ", "+") : "시작~종료"} on={on === "time"} disabled={saving} onClick={() => setTiming(true)} />
       <KindButton label="불가능" sub="하루 전체" on={on === "off"} disabled={saving} onClick={() => go("off")} />
-      <KindButton label={noHome ? "비우기" : "복원"} sub={noHome ? "안 정함" : "홈 기준"} name={noHome ? "비우기" : "홈 기준으로 되돌리기"} on={on === "base"} disabled={saving || (!guest && !src.home)} onClick={() => go("base")} />
     </div>
   );
+  /** 되돌리기는 매번 쓰는 버튼이 아니라 글자 버튼으로 */
+  const back = (on: boolean, go: () => void) => (
+    <button type="button" aria-pressed={picks ? on : undefined} disabled={saving || (!guest && !src.home)} onClick={go} className={`h-11 rounded-lg px-2 text-[13px] font-bold disabled:text-faint ${on ? "bg-sky-light" : "text-navy"}`}>
+      {noHome ? "비우기" : "홈 기준으로 되돌리기"}
+    </button>
+  );
+  const canBack = edit ? edit.kind !== "base" : e.own || (src.submitted && !linked && !noHome);
 
   const calendar = (
     <div>
@@ -195,8 +212,9 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
           <Tag tone={TONE[e.status]}>{STATUS_NAME[e.status]}</Tag>
         </div>
         <p className="mt-1 text-body font-semibold">
-          {e.lock ? "다른 확정 모임이 있어요" : e.status === "none" ? (e.cut.length ? "일정이 있어서 비는 시간이 없어요" : "이 모임에 참여하지 않는 날이에요") : e.status === "unset" ? "되는지 골라 주세요" : dateOnly && kindOf !== "time" ? "참여 가능한 날" : `참여 가능한 시간 ${range(e.free)}`}
+          {e.lock ? "다른 확정 모임이 있어요" : e.status === "none" ? (e.cut.length ? "일정이 있어서 비는 시간이 없어요" : "이 모임에 참여하지 않는 날이에요") : e.status === "unset" ? "되는지 골라 주세요" : range(e.free)}
         </p>
+        {source && <p className="mt-0.5 text-[13px] leading-normal text-sub">{source}</p>}
         {fit && !e.lock && <p className="text-[13px] leading-normal text-sub">{fit}</p>}
       </div>
       {e.lock ? (
@@ -217,7 +235,17 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
           나에게만 보여요.
         </p>
       )}
-      {e.own && !guest && <p className="text-[13px] text-sub">이 모임에서 직접 고친 날이에요.</p>}
+      {(canBack || !guest) && (
+        <div className="-mx-2 -mb-2 flex flex-wrap items-center">
+          {!guest && (
+            <button type="button" disabled={saving} onClick={() => setEvent({ mode: "new", date: sel, start: 19 * 60, end: 22 * 60 })} className="flex h-11 items-center gap-1 rounded-lg px-2 text-[13px] font-bold text-navy disabled:text-faint">
+              <Icon name="plus" size={16} />
+              이날 내 일정 추가
+            </button>
+          )}
+          {canBack && !e.lock && back(false, () => request("base", [sel]))}
+        </div>
+      )}
     </div>
   );
 
@@ -270,6 +298,7 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
       )}
       <span className="text-[13px] font-semibold">어떻게 바꿀까요?</span>
       {kinds(stage?.kind ?? null, (kind) => setStage({ kind, time: null }), stage?.time ?? null)}
+      <div className="-mx-2 -my-1.5">{back(stage?.kind === "base", () => setStage({ kind: "base", time: null }))}</div>
       <p aria-live="polite" className="text-[13px] leading-normal text-sub">
         {!picks.length
           ? "달을 넘겨도 고른 날은 그대로 있어요."
@@ -302,7 +331,7 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
   return (
     <div className="flex flex-1 flex-col gap-3 pb-4 pt-1">
       {notice}
-      <Note>{guest ? "이 모임에만 쓰이는 응답이에요. 고르지 않은 날은 안 되는 날로 계산해요." : first === "direct" ? "이 모임방에만 적용돼요. 고르지 않은 날은 아직 안 정함으로 보여요." : "이 모임방에만 적용돼요. 홈의 가능일과 개인 일정은 그대로 유지돼요."}</Note>
+      <Note>{guest ? "이 모임에만 쓰이는 응답이에요. 고르지 않은 날은 안 되는 날로 계산해요." : first === "direct" ? "이 모임방에만 적용돼요. 고르지 않은 날은 아직 안 정함으로 보여요." : "이 모임방에만 적용돼요. 홈 가능일에도 반영할지는 저장할 때 물어봐요."}</Note>
       <div className="flex flex-col gap-3 md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-start md:gap-5">
         <div className="min-w-0 md:rounded-card md:bg-surface md:p-5 md:shadow-[0_0_0_1px_var(--color-line)]">{calendar}</div>
         <div className="flex min-w-0 flex-col gap-3">
@@ -332,6 +361,8 @@ export default function ResponseEditor({ src, linked, first, day, notice, pc, on
           }}
         />
       )}
+      {homeAsk && <HomeAsk room={room} me={src.me} draft={homeAsk} onPick={(yes) => void save(yes ? homeAsk : {})} onClose={() => setHomeAsk(null)} />}
+      <EventEditor target={event} onClose={() => setEvent(null)} onSaved={onEvent} />
       {ask && (
         <OverlapAsk
           scope="room"
