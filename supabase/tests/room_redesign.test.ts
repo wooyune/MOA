@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { test } from "node:test";
 import { computeRoom, type AvailRow, type BusyRow, type MemberRow, type RoomRow } from "../../lib/room";
-import { as, bad, day, DB, file, psql, q, t } from "./helpers";
+import { as, bad, day, DB, file, psql, q } from "./helpers";
 const conn = ["-h", process.env.PGHOST ?? "/tmp", "-p", process.env.PGPORT ?? "5499", "-U", "postgres", "-d", DB, "-AtqX", "-v", "ON_ERROR_STOP=1"];
 const U = (n: number) => `b0390000-0000-0000-0000-00000000000${n}`;
 const [A, B, C, D] = [1, 2, 3, 4].map(U);
@@ -39,7 +39,7 @@ test("0039를 적용해도 모든 값과 추천이 그대로", () => {
   assert.equal(all39(" - 'response_rev'"), h);
   const n = rows(r); assert.deepEqual([true, false].map((x) => calc(n, JSON.parse(q(A, `select room_busy('${r}')`)), x)), before);
   // 예전 화면도 그대로: 시작 시간만 넘겨 확정
-  assert.equal(psql(`select pronargdefaults from pg_proc where proname='confirm_room'`), "1");
+  assert.equal(psql(`select pronargdefaults from pg_proc where proname='confirm_room'`), "2");
   q(A, `select delete_room('${r}')`); psql(`delete from events; delete from notifications`);
 });
 
@@ -105,6 +105,20 @@ test("응답 요청·확정: 방장만, 하루 한 번, 모두 응답해야 확�
   q(A, `select confirm_room('${r}','${day(3)}',0)`); q(A, `select confirm_room('${r}','${day(3)}',0)`);
   assert.equal(cnt(`events where meeting_room_id='${r}'`), 3); assert.equal(psql(`select use_time from rooms where id='${r}'`), "f"); bad(A, `select confirm_room('${r}','${day(4)}',0)`, /이미 확정/);
   bad(C, `select save_room_response('${r}','[{"days":["${day(3)}"],"kind":"off"}]',${rev(r, C)})`, /이미 확정/);
+});
+
+test("방장이 직접 정하기: 추천·응답·기간과 상관없이 확정, 응답은 그대로, 방장만, 지난 날·혼자는 안 됨", () => {
+  const r = mk(3, true); const go = (d: string, x = "1200,false") => `select confirm_room('${r}','${d}',${x},true)`;
+  bad(A, go(day(3)), /참여자가 들어온/); join(r, B); join(r, C);
+  save(r, A, [{ days: allDays, kind: "all" }]); save(r, B, [{ days: [day(5)], kind: "all" }]);
+  const h = () => psql(`select md5(string_agg(to_jsonb(a)::text,'|' order by id)) from availability a where room_id='${r}'`), h0 = h();
+  bad(B, go(day(3)), /host only/); bad(A, go(day(-1)), /날짜를 확인/); bad(A, go(day(500)), /날짜를 확인/); bad(A, go(day(3), "1205,false"), /bad start/); bad(A, `select confirm_room('${r}','${day(3)}',1200,false)`, /모두 응답/);
+  assert.equal(psql(`select confirmed_date is null and use_time from rooms where id='${r}'`), "t");
+  q(A, go(day(20)));
+  assert.equal(psql(`select string_agg(date||':'||start_min||'-'||end_min, ',') from events where meeting_room_id='${r}'`), Array(3).fill(`${day(20)}:1200-1440`).join(","));
+  assert.equal(cnt(`notifications where room_id='${r}' and type='confirmed'`), 2); assert.equal(h(), h0);
+  q(A, `select cancel_confirm('${r}')`); assert.equal(h(), h0); q(A, go(day(3), "0,true"));
+  assert.equal(psql(`select string_agg(distinct date||':'||all_day, ',') from events where meeting_room_id='${r}'`), `${day(3)}:true`);
 });
 
 test("확정: 날짜만 방에서 시간 고르기, 시간 방에서 시간은 나중에, 실패하면 방 설정 그대로", () => {

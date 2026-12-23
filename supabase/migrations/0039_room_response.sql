@@ -149,7 +149,7 @@ create function public._room_complete(r public.rooms) returns boolean language s
     select submitted_at s from public.room_members where room_id = r.id union all select submitted_at from public.room_guests where room_id = r.id) x
 $$;
 alter function public.confirm_room(uuid, date, int) rename to _confirm_room;
-create function public.confirm_room(p_room uuid, p_date date, p_start int, p_date_only boolean default null) returns void
+create function public.confirm_room(p_room uuid, p_date date, p_start int, p_date_only boolean default null, p_direct boolean default false) returns void
 language plpgsql security definer set search_path = '' as $$
 declare r public.rooms;
 begin
@@ -159,8 +159,14 @@ begin
     if r.confirmed_date = p_date and (r.confirmed_start = p_start or not r.use_time) then return; end if;
     raise exception '이미 확정된 모임이에요';
   end if;
-  if not public._room_complete(r) then raise exception '모두 응답하면 확정할 수 있어요'; end if;
-  if p_date is null or p_date not between greatest(r.range_start, public.kst_today()) and r.range_end then raise exception '날짜를 확인해 주세요'; end if;
+  -- 방장이 직접 정한 날(p_direct): 추천·응답·조율 기간과 상관없이 오늘부터 1년 안. 혼자인 방은 안 됨(확정하면 새로 못 들어옴)
+  if p_direct then
+    if (select count(*) from public.room_members where room_id = p_room) + (select count(*) from public.room_guests where room_id = p_room) < 2 then raise exception '참여자가 들어온 뒤에 확정할 수 있어요'; end if;
+    if p_date is null or p_date not between public.kst_today() and public.kst_today() + 366 then raise exception '날짜를 확인해 주세요'; end if;
+  else
+    if not public._room_complete(r) then raise exception '모두 응답하면 확정할 수 있어요'; end if;
+    if p_date is null or p_date not between greatest(r.range_start, public.kst_today()) and r.range_end then raise exception '날짜를 확인해 주세요'; end if;
+  end if;
   -- null = 방 설정 그대로(예전 화면), true = 시간은 나중에, false = 고른 시작 시간으로
   if p_date_only is not null then update public.rooms set use_time = not p_date_only where id = p_room and use_time = p_date_only; end if;
   perform public._confirm_room(p_room, p_date, p_start);
@@ -169,6 +175,6 @@ end $$;
 do $$ declare f text; begin
   foreach f in array array['_busy_mr(uuid,uuid,boolean)','_avail_mr(uuid,uuid)','_busy_masked(uuid,uuid)','_room_complete(public.rooms)','_confirm_room(uuid,date,int)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated, service_role'; end loop;
-  foreach f in array array['save_room_response(uuid,jsonb,int)','link_room_home(uuid)','undo_link(uuid)','ask_response(uuid)','confirm_room(uuid,date,int,boolean)','room_busy(uuid)'] loop
+  foreach f in array array['save_room_response(uuid,jsonb,int)','link_room_home(uuid)','undo_link(uuid)','ask_response(uuid)','confirm_room(uuid,date,int,boolean,boolean)','room_busy(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated'; end loop;
 end $$;

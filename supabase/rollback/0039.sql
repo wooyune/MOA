@@ -1,5 +1,5 @@
 -- 0039 되돌리기: 함수만 이전으로. response_rev 칸, 초대·게스트 화면에 더한 값, 모든 응답은 남겨 둠
-drop function public.confirm_room(uuid, date, int, boolean);
+drop function public.confirm_room(uuid, date, int, boolean, boolean);
 alter function public._confirm_room(uuid, date, int) rename to confirm_room;
 revoke all on function public.confirm_room(uuid, date, int) from public, anon; grant execute on function public.confirm_room(uuid, date, int) to authenticated;
 drop function public.ask_response(uuid); drop function public.link_room_home(uuid); drop function public.undo_link(uuid); drop function public.save_room_response(uuid, jsonb, int);
