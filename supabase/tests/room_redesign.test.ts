@@ -117,6 +117,21 @@ test("확정: 날짜만 방에서 시간 고르기, 시간 방에서 시간은 �
   const n = cnt(`availability where room_id='${b}'`); q(A, `select cancel_confirm('${b}')`); assert.equal(cnt(`availability where room_id='${b}'`), n); assert.equal(cnt(`events where meeting_room_id='${b}'`), 0);
 });
 
+test("개편 전 응답을 홈과 연결하기: 고친 날은 그대로, 바로 되돌리면 한 줄도 안 달라짐", () => {
+  const r = mk(2, true); join(r, D);
+  q(D, `select submit_room_times('${r}','${JSON.stringify([2, 3, 5, 8].flatMap((d) => [{ date: day(d), start_min: 1080, end_min: 1440 }, { date: day(d + 1), start_min: 0, end_min: 120 }]))}'::jsonb)`);
+  q(D, `select save_room_days('${r}',array['${day(5)}']::date[],'time',600,900,'[]')`);
+  bad(D, `select link_room_home('${r}')`, /모임 가능일을 정해/); bad(C, `select link_room_home('${r}')`, /not a member/);
+  psql(`update user_settings set routine='[{"days":[0,1,2,3,4,5,6],"start":780,"end":1320}]', apply_events=false where user_id='${D}'`);
+  const snap = () => psql(`select concat((select json_agg(json_build_array(date,start_min,end_min,kind) order by date,start_min) from availability where room_id='${r}' and user_id='${D}'),(select json_agg(x order by date) from response_days x where room_id='${r}' and user_id='${D}'),(select json_build_array(linked_at,apply_events) from room_members where room_id='${r}' and user_id='${D}'))`);
+  const s0 = snap(); let id = q(D, `select link_room_home('${r}')`);
+  assert.ok(can(r, D, day(6), 780, 240)); assert.ok(can(r, D, day(5), 600, 240) && !can(r, D, day(5), 1080, 240));
+  bad(D, `select link_room_home('${r}')`, /이미/); bad(C, `select undo_link('${id}')`, /되돌릴 수 없/);
+  q(D, `select undo_link('${id}')`); assert.equal(snap(), s0);
+  id = q(D, `select link_room_home('${r}')`); save(r, D, [{ days: [day(7)], kind: "off" }]); const s1 = snap();
+  bad(D, `select undo_link('${id}')`, /다시 바뀐/); assert.equal(snap(), s1);
+});
+
 test("되돌려도 응답이 그대로 남고 예전 확정이 다시 됨", () => {
   const sum = () => psql(`select md5(concat((select json_agg(a order by id) from availability a),(select json_agg(r order by room_id,user_id,date) from response_days r),(select json_agg(m order by room_id,user_id) from room_members m),(select json_agg(e order by id) from events e)))`);
   const s = sum(); for (const f of ["rollback/0039.sql"]) file(f);

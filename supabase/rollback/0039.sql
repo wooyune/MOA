@@ -1,8 +1,8 @@
--- 0039 되돌리기: 함수만 이전으로. response_rev 칸과 모든 응답은 남겨 둠
+-- 0039 되돌리기: 함수만 이전으로. response_rev 칸, 초대·게스트 화면에 더한 값, 모든 응답은 남겨 둠
 drop function public.confirm_room(uuid, date, int, boolean);
 alter function public._confirm_room(uuid, date, int) rename to confirm_room;
 revoke all on function public.confirm_room(uuid, date, int) from public, anon; grant execute on function public.confirm_room(uuid, date, int) to authenticated;
-drop function public.ask_response(uuid); drop function public.save_room_response(uuid, jsonb, int);
+drop function public.ask_response(uuid); drop function public.link_room_home(uuid); drop function public.undo_link(uuid); drop function public.save_room_response(uuid, jsonb, int);
 create or replace function public.room_busy(p_room uuid) returns json language plpgsql stable security definer set search_path = public as $$
 begin
   if not is_member(p_room) then raise exception 'not a member'; end if;

@@ -98,6 +98,38 @@ do $$ declare f text := pg_get_functiondef('public.invite_preview(text)'::regpro
   g := replace(f, '''use_time'',r.use_time,', '''use_time'',r.use_time,''meet_mode'',r.meet_mode,');
   if g = f then raise exception 'invite_preview가 바뀌어서 고치지 못함'; end if; execute g; end $$;
 
+-- 게스트 화면에도 진행 방식과 방장이 누구인지 (계정 id는 app/api/guest가 가림)
+do $$ declare f text := pg_get_functiondef('public.guest_access(text,text,text,text,jsonb)'::regprocedure); g text; h text; begin
+  g := replace(f, '''use_time'',r.use_time,', '''use_time'',r.use_time,''meet_mode'',r.meet_mode,');
+  h := replace(g, '''submitted'',m.submitted_at is not null,', '''submitted'',m.submitted_at is not null,''host'',m.user_id=r.host_id,');
+  if g = f or h = g then raise exception 'guest_access가 바뀌어서 고치지 못함'; end if; execute h; end $$;
+
+-- 개편 전 응답을 홈 가능일과 연결하기. 바로 되돌릴 수 있게 연결 전 응답을 통째로 적어 둠 (방에서 고친 날은 그대로)
+create function public.link_room_home(p_room uuid) returns uuid language plpgsql security definer set search_path = '' as $$
+declare me uuid := auth.uid(); r public.rooms; m public.room_members; ds date[]; cid uuid;
+begin
+  perform 1 from public.user_settings where user_id = me for update;
+  select * into r from public.rooms where id = p_room and confirmed_date is null and ended_at is null for update;
+  select * into m from public.room_members where room_id = p_room and user_id = me and submitted_at is not null for update;
+  if r.id is null or m.user_id is null then raise exception 'not a member'; end if;
+  if m.linked_at is not null then raise exception '이미 홈 가능일과 연결된 응답이에요'; end if;
+  ds := array(select g::date from generate_series(greatest(r.range_start, public.kst_today()) - 1, r.range_end + 1, interval '1 day') g);
+  insert into public.avail_changes (user_id, days, rooms, home, before) values (me, ds, array[p_room], false,
+    public._snap(me, ds, array[p_room], false) || jsonb_build_object('apply', m.apply_events)) returning id into cid;
+  perform public.restore_room_days(p_room, null, false);
+  perform public._touch_response(me, array[p_room]);
+  update public.avail_changes set after = public._snap(me, ds, array[p_room], false) where id = cid;
+  return cid;
+end $$;
+create function public.undo_link(p_id uuid) returns void language plpgsql security definer set search_path = '' as $$
+declare c public.avail_changes;
+begin
+  select * into c from public.avail_changes where id = p_id and user_id = auth.uid() and before ? 'apply';
+  if c.id is null then raise exception '되돌릴 수 없어요'; end if;
+  update public.room_members set linked_at = null, apply_events = (c.before->>'apply')::boolean where room_id = c.rooms[1] and user_id = c.user_id;
+  perform public.undo_avail_change(p_id);  -- 그사이 응답이 바뀌었으면 여기서 멈추고 전부 취소됨
+end $$;
+
 -- 5) 미응답자에게 응답 요청: 방장만, 사람마다 하루 한 번. 이미 낸 사람은 건너뜀
 create function public.ask_response(p_room uuid) returns int language plpgsql security definer set search_path = '' as $$
 declare u uuid; n int := 0;
@@ -137,6 +169,6 @@ end $$;
 do $$ declare f text; begin
   foreach f in array array['_busy_mr(uuid,uuid,boolean)','_avail_mr(uuid,uuid)','_busy_masked(uuid,uuid)','_room_complete(public.rooms)','_confirm_room(uuid,date,int)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated, service_role'; end loop;
-  foreach f in array array['save_room_response(uuid,jsonb,int)','ask_response(uuid)','confirm_room(uuid,date,int,boolean)','room_busy(uuid)'] loop
+  foreach f in array array['save_room_response(uuid,jsonb,int)','link_room_home(uuid)','undo_link(uuid)','ask_response(uuid)','confirm_room(uuid,date,int,boolean)','room_busy(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon'; execute 'grant execute on function public.' || f || ' to authenticated'; end loop;
 end $$;
