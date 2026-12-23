@@ -68,11 +68,11 @@ export function PrefField({ pref, setPref }: { pref: string; setPref: (key: stri
 }
 
 /** 진행 방식. 멤버는 그 방식으로 정해 둔 모임 가능일로 응답함 */
-export function ModeField({ mode, setMode, hint, disabled = false }: { mode: Mode | null; setMode: (m: Mode) => void; hint?: string; disabled?: boolean }) {
+export function ModeField({ mode, setMode, hint, required = false, disabled = false }: { mode: Mode | null; setMode: (m: Mode) => void; hint?: string; required?: boolean; disabled?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-semibold">진행 방식</span>
-      <div role="radiogroup" aria-label="진행 방식" className="grid grid-cols-2 gap-1.5">
+      <span className="text-[13px] font-semibold">진행 방식{required && " (필수)"}</span>
+      <div role="radiogroup" aria-label="진행 방식" aria-required={required || undefined} className="grid grid-cols-2 gap-1.5">
         {(["online", "offline"] as const).map((m) => (
           <button
             key={m}
