@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import Button from "@/components/common/Button";
 import { nextRoom } from "@/lib/records/roomDraft";
-import { PREF_OPTIONS } from "@/lib/room";
+import { isDateOnly, PREF_OPTIONS } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 
 export default function RepeatRoom({ room, me }: { room: RoomWithMembers; me: string }) {
@@ -11,6 +11,7 @@ export default function RepeatRoom({ room, me }: { room: RoomWithMembers; me: st
     const ids = room.room_members.filter((m) => m.user_id !== me && !m.guest).map((m) => m.user_id);
     router.push(
       nextRoom(me, ids, room.game, {
+        time: !isDateOnly(room),
         play: room.playtime_min,
         capacity: room.capacity ?? Math.max(2, room.room_members.length),
         pref: PREF_OPTIONS.find((p) => p.start === room.pref_start && p.end === room.pref_end)?.key,

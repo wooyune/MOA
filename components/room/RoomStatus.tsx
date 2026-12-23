@@ -9,24 +9,38 @@ import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import { errorText } from "@/lib/data";
-import { prefLabel, startRangeLabel, windowsOn, type Candidate, type DayStat } from "@/lib/room";
+import { isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat, type RoomCalc } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
-import { dateLabel, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
+import { dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
+import { setDay as markDay } from "./dayMap";
 import { BottomBar, MinusBadge, type PaneProps } from "./RoomParts";
+import { RoomTimeLine, RoomTimeToggle } from "./RoomTimeToggle";
 import { myAvailMap, saveMyAvail } from "./useRoomData";
 import { SlotMap } from "@/lib/schedule";
 
+type StatusProps = PaneProps & {
+  onEdit: () => void;
+  onInvite?: () => void;
+  /** 시간까지 넣은 계산 (날짜만 볼 때도 날짜 창에 씀) */
+  timed: RoomCalc;
+  roomDateOnly: boolean;
+  /** 멤버·게스트가 방 설정과 다르게 보는 중 */
+  preview: boolean;
+  onView: (on: boolean) => void;
+};
+
 /** 모임방 상세(확정 전): 제출한 시간으로 계산된 추천 후보 + 날짜별 캘린더. 멤버는 안 되는 후보만 [안 돼요] */
-export default function RoomStatus(props: PaneProps & { onEdit: () => void; onInvite?: () => void }) {
-  const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave } = props;
+export default function RoomStatus(props: StatusProps) {
+  const { data, calc, me, isHost, reload, onEdit, onInvite, guestSave, timed, roomDateOnly, preview, onView } = props;
   const { room } = data;
   const t = today();
   const [month, setMonth] = useState(monthStart(room.range_start > t ? room.range_start : t <= room.range_end ? t : room.range_start));
   const [day, setDay] = useState<DateStr | null>(null);
-  const [confirm, setConfirm] = useState<{ date: DateStr; start: number } | null>(null);
+  const [confirm, setConfirm] = useState<{ date: DateStr; start: number | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const toast = useToast();
 
+  const dateOnly = isDateOnly(room);
   const members = room.room_members;
   const allIn = calc.complete;
   const waitingJoin = calc.total - members.length; // 아직 안 들어온 자리
@@ -35,8 +49,16 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
 
   const doConfirm = async () => {
     if (!confirm) return;
+    // 날짜만 추천받던 방도 시작 시간을 골랐으면 시간 있는 모임으로 확정
+    const addTime = roomDateOnly && confirm.start !== null;
     try {
-      await rpc("confirm_room", { p_room: room.id, p_date: confirm.date, p_start: confirm.start });
+      if (addTime) await rpc("set_room_time", { p_room: room.id, p_use_time: true });
+      try {
+        await rpc("confirm_room", { p_room: room.id, p_date: confirm.date, p_start: confirm.start ?? 0 });
+      } catch (e) {
+        if (addTime) await rpc("set_room_time", { p_room: room.id, p_use_time: false }).catch(() => {});
+        throw e;
+      }
       setConfirm(null);
       setDay(null);
       toast("모임을 확정했어요");
@@ -53,14 +75,28 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
     const map = myAvailMap(room, data.avail, me);
     const before = new SlotMap(map.base, map.days);
     before.bits.set(map.bits);
-    map.set(c.date, c.start, c.start + room.playtime_min, 0);
+    // 날짜만 맞추는 방은 그날을 통째로 뺌 (직접 "돼요"로 고른 표시도)
+    const picked = myAvailMap(room, data.avail, me, "start");
+    const pickedBefore = dateOnly && picked.segmentsOn(c.date).length ? picked.clone() : null;
+    if (dateOnly) markDay(map, c.date, false);
+    else map.set(c.date, c.start, c.start + room.playtime_min, 0);
+    if (pickedBefore) picked.set(c.date, 0, DAY, 0);
     try {
       if (guestSave) await guestSave(map);
-      else { await saveMyAvail(room.id, me, map); await reload(); }
-      toast(`${shortDate(c.date)} ${hhmm(c.start)}은 안 되는 걸로 바꿨어요`, {
+      else {
+        await saveMyAvail(room.id, me, map);
+        if (pickedBefore) await saveMyAvail(room.id, me, picked, "start");
+        await reload();
+      }
+      toast(`${whenLabel(room, c.date, c.start, { short: true, end: false })}은 안 되는 걸로 바꿨어요`, {
         label: "되돌리기",
         onClick: async () => {
-          await (guestSave ? guestSave(before) : saveMyAvail(room.id, me, before)).catch(() => toast("되돌리지 못했어요. 다시 시도해주세요."));
+          const undo = async () => {
+            if (guestSave) return guestSave(before);
+            await saveMyAvail(room.id, me, before);
+            if (pickedBefore) await saveMyAvail(room.id, me, pickedBefore, "start");
+          };
+          await undo().catch(() => toast("되돌리지 못했어요. 다시 시도해주세요."));
           await reload();
         },
       });
@@ -71,25 +107,29 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
     }
   };
 
-  const pick = (c: Candidate) => (isHost && allIn ? setConfirm(c) : setDay(c.date));
+  const pick = (c: Candidate) => (isHost && allIn && !dateOnly ? setConfirm(c) : setDay(c.date));
 
   const candidates = (
     <section aria-label="추천 후보" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-subtitle font-bold">{allIn ? "추천 후보" : `임시 후보 · 지금 ${calc.n}명 기준`}</h2>
-        <span className="shrink-0 text-caption font-normal text-sub">선호 {prefLabel(room)}</span>
+        <RoomTimeToggle room={room} isHost={isHost} reload={reload} onView={onView} />
       </div>
+      {!dateOnly && <RoomTimeLine room={room} isHost={isHost} reload={reload} />}
       <p className="text-caption font-normal leading-normal text-sub">
-        {allIn
-          ? isHost
-            ? "후보를 누르면 그 시간으로 확정해요. 안 되는 후보는 [안 돼요]를 눌러 주세요."
-            : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."
-          : "응답한 사람의 시간만 반영했어요. 모두 제출하면 방장이 확정할 수 있어요."}
+        {preview
+          ? "나에게만 이렇게 보여요. 다른 사람 화면은 그대로예요."
+          : !allIn
+            ? `응답한 사람의 시간만 반영했어요. 모두 제출하면 방장이 확정할 수 있어요.`
+            : isHost
+              ? `후보를 누르면 ${dateOnly ? "시작 시간을 골라 확정할 수 있어요" : "그 시간으로 확정해요"}. 안 되는 후보는 [안 돼요]를 눌러 주세요.`
+              : "안 되는 후보만 [안 돼요]를 눌러 주세요. 확정은 방장이 해요."}
       </p>
       {allIn && !calc.candidates.some(c=>c.status==="all") && <Alternatives {...props} onDay={setDay}/>}
       {calc.candidates.length === 0 ? (
         <p className="rounded-xl bg-fill p-4 text-caption font-normal leading-normal text-gray-text">
-          선호 시간대({prefLabel(room)})에 {allIn ? "모두" : "지금 응답한 사람이 모두"} 되는 시간이 없어요. 아래 캘린더에서 날짜를 눌러 보거나 내 시간을 고쳐 보세요.
+          {dateOnly ? "" : `선호 시간대(${prefLabel(room)})에 `}
+          {allIn ? "모두" : "지금 응답한 사람이 모두"} 되거나 1명만 안 되는 {dateOnly ? "날이" : "시간이"} 없어요. 아래 캘린더에서 날짜를 눌러 보거나 내 시간을 고쳐 보세요.
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -103,7 +143,12 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
               >
                 <button type="button" onClick={() => pick(c)} className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left">
                   <span className="flex flex-wrap items-center gap-1.5 text-sm font-bold min-[370px]:text-body">
-                    <span>{shortDate(c.date)}</span><span className="whitespace-nowrap">{hhmm(c.start)} ~ {endLabel(c.start + room.playtime_min, { short: true })}</span>
+                    <span>{dateOnly ? dateLabel(c.date) : shortDate(c.date)}</span>
+                    {!dateOnly && (
+                      <span className="whitespace-nowrap">
+                        {hhmm(c.start)} ~ {endLabel(c.start + room.playtime_min, { short: true })}
+                      </span>
+                    )}
                     {allIn && (c.status === "all" ? <span className="shrink-0 rounded-full bg-navy px-2 py-0.5 text-[11px] font-extrabold text-white">전원 가능</span> : <MinusBadge />)}
                   </span>
                   <span className="break-all text-caption font-normal text-sub">
@@ -178,7 +223,9 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
           <Legend complete={allIn} />
           {allGray && (
             <p className="mt-3 rounded-xl bg-fill p-3 text-caption font-normal leading-normal text-gray-text">
-              선호 시간대에 플레이타임({durationLabel(room.playtime_min)})만큼 겹치는 시간이 아직 없어요. 내 시간을 늘리거나 최소 인원을 줄여 보세요.
+              {dateOnly
+                ? "함께 되는 날이 아직 부족해요. 내 시간을 늘리거나 최소 인원을 줄여 보세요."
+                : `선호 시간대에 플레이타임(${durationLabel(room.playtime_min)})만큼 겹치는 시간이 아직 없어요. 내 시간을 늘리거나 최소 인원을 줄여 보세요.`}
             </p>
           )}
         </section>
@@ -186,15 +233,15 @@ export default function RoomStatus(props: PaneProps & { onEdit: () => void; onIn
 
       <BottomBar>
         <Button size="lg" variant="soft" block onClick={onEdit} className="md:max-w-[320px]">
-          <Icon name="pen" size={16} /> 자세히 보기 · 가능 시간 수정
+          <Icon name="pen" size={16} /> {dateOnly ? "내가 되는 날 고치기" : "자세히 보기 · 가능 시간 수정"}
         </Button>
       </BottomBar>
 
-      {day && <DaySheet date={day} {...props} onClose={() => setDay(null)} onConfirm={(start) => setConfirm({ date: day, start })} />}
+      {day && <DaySheet date={day} {...props} timed={timed} onClose={() => setDay(null)} onConfirm={(start) => setConfirm({ date: day, start })} />}
 
       <Modal
         open={!!confirm}
-        title={confirm ? `${dateLabel(confirm.date)} ${hhmm(confirm.start)} ~ ${endLabel(confirm.start + room.playtime_min, { short: true })}로 확정할까요?` : ""}
+        title={confirm ? `${whenLabel({ ...room, use_time: confirm.start !== null }, confirm.date, confirm.start ?? 0)}로 확정할까요?` : ""}
         description={`회원 ${members.filter(m => !m.guest).length}명의 캘린더에 저장하고 알림을 보내요.${members.some(m=>m.guest) ? " 게스트는 링크에서 확인해요." : ""}`}
         actions={[{ label: "확정", onClick: doConfirm }]}
         onClose={() => setConfirm(null)}
@@ -245,18 +292,23 @@ function Legend({ complete }: { complete: boolean }) {
 }
 
 
-function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & { date: DateStr; onClose: () => void; onConfirm: (start: number) => void }) {
+/** 그날 창. 날짜만 볼 때도 시작할 수 있는 시간(timed)을 보여주고, 방장은 시작 시간을 골라 확정 */
+function DaySheet({ date, data, calc, timed, isHost, onClose, onConfirm }: PaneProps & { date: DateStr; timed: RoomCalc; onClose: () => void; onConfirm: (start: number | null) => void }) {
   const { room } = data;
+  const dateOnly = isDateOnly(room);
   const [picking, setPicking] = useState(false);
   const [start, setStart] = useState<number | null>(null);
   const s = calc.stats.get(date)!;
-  const wins = windowsOn(calc, date, room.playtime_min);
-  const starts = calc.startsOn(date);
+  const best = timed.stats.get(date)!;
+  const wins = windowsOn(timed, date, room.playtime_min);
+  const starts = timed.startsOn(date);
   const t = today();
   const now = new Date().getHours() * 60 + new Date().getMinutes();
   const okAt = (st: number | null) => (st === null ? [] : starts.find((x) => x.start === st)?.ok ?? []);
-  const shownStart = start ?? s.start;
-  const ok = okAt(shownStart);
+  const shownStart = start ?? best.start;
+  // 날짜만 볼 때는 추천 카드와 같은 기준(그날 되는 사람)
+  const byDay = dateOnly && !picking;
+  const ok = byDay ? calc.startsOn(date)[0].ok : okAt(shownStart);
   const okNames = ok.map((u) => calc.names.get(u)!);
   const noNames = calc.submitted.filter((u) => !ok.includes(u)).map((u) => calc.names.get(u)!);
   const badge = calc.complete && s.status === "all" ? "전원 가능" : `${calc.complete ? "" : "임시 · "}${s.best}/${calc.total}명 가능`;
@@ -284,9 +336,16 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
               </div>
             </div>
           ) : (
-            <Button block onClick={() => setPicking(true)}>
-              이 날로 확정
-            </Button>
+            <div className="flex flex-col gap-2">
+              <Button block onClick={() => setPicking(true)}>
+                이 날로 확정
+              </Button>
+              {dateOnly && (
+                <Button block variant="ghost" onClick={() => onConfirm(null)}>
+                  시간 없이 날짜만 확정
+                </Button>
+              )}
+            </div>
           )
         ) : undefined
       }
@@ -297,7 +356,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
           <div className="grid grid-cols-4 gap-1.5">
             {TIMES.filter((m) => !(date === t && m < now)).map((m) => {
               const n = okAt(m).length;
-              const best = n > 0 && n === s.best;
+              const most = n > 0 && n === best.best;
               const on = start === m;
               return (
                 <button
@@ -305,7 +364,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
                   type="button"
                   aria-pressed={on}
                   onClick={() => setStart(m)}
-                  className={`h-11 rounded-md text-sm ${on ? "bg-navy font-bold text-white" : best ? "bg-sky-light font-bold" : "bg-fill font-medium text-faint"}`}
+                  className={`h-11 rounded-md text-sm ${on ? "bg-navy font-bold text-white" : most ? "bg-sky-light font-bold" : "bg-fill font-medium text-faint"}`}
                 >
                   {hhmm(m)}
                 </button>
@@ -341,7 +400,7 @@ function DaySheet({ date, data, calc, isHost, onClose, onConfirm }: PaneProps & 
             )}
           </section>
           <section className="flex flex-col gap-1.5 text-sm">
-            {shownStart !== null && <p className="text-caption text-sub">{hhmm(shownStart)} 시작 기준</p>}
+            {!byDay && shownStart !== null && <p className="text-caption text-sub">{hhmm(shownStart)} 시작 기준</p>}
             <p>
               <b>되는 사람</b> <span className="text-sub">{okNames.join(", ") || "없음"}</span>
             </p>

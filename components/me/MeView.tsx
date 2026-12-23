@@ -21,7 +21,7 @@ import { disableRecords } from "@/lib/records/api";
 import { myAvailMap, saveMyAvail } from "@/components/room/useRoomData";
 import { formatPhone, RECOVERY_QUESTIONS, signOut } from "@/lib/auth";
 import { fullName } from "@/lib/friends";
-import { memberName, roomDays } from "@/lib/room";
+import { memberName, playLabel, roomDays, whenLabel } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
 import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
 import { askPush, sendTestPush } from "@/lib/push";
@@ -30,7 +30,7 @@ import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { removeAllCovers } from "@/lib/records/cover";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
-import { dateLabel, durationLabel, endLabel, hhmm, today } from "@/lib/time";
+import { today } from "@/lib/time";
 
 /** 알림 설정 스위치 (끄면 웹 푸시만 끊기고 알림창에는 남음). key는 user_settings.notify */
 export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string; types: string[] }[] }[] = [
@@ -38,7 +38,7 @@ export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string
     group: "모임",
     items: [
       { key: "confirm", label: "모임 확정 · 확정 취소", types: ["confirmed", "confirm_canceled"] },
-      { key: "reminder", label: "30분 전 알림", types: ["reminder"] },
+      { key: "reminder", label: "모임 시작 전 알림", types: ["reminder"] },
       { key: "all_submitted", label: "모두 모여 후보가 나왔을 때", types: ["all_submitted"] },
       { key: "change", label: "변경 요청", types: ["change_request", "change_kept"] },
     ],
@@ -73,6 +73,12 @@ async function applyRoutine(rooms: RoomWithMembers[], me: string, routine: Routi
     for (let i = 0; i < cut; i++) fresh.bits[i] = m.bits[i];
     for (const row of prefillRows(routine, from, r.range_end, r.playtime_min)) fresh.set(row.date, row.start_min, row.end_min, 1);
     await saveMyAvail(r.id, me, fresh);
+    // 직접 푼 칸·"하루 종일 가능"으로 정한 날도 오늘부터는 지움
+    const picked = myAvailMap(r, (data ?? []) as never, me, "start");
+    if (picked.bits.some((b, i) => b && i >= cut)) {
+      picked.bits.fill(0, cut);
+      await saveMyAvail(r.id, me, picked, "start");
+    }
   }
 }
 
@@ -590,10 +596,10 @@ function PastSheet({ rooms, me, onClose }: { rooms: RoomWithMembers[]; me: strin
         <div className="rounded-card bg-fill p-4 text-gray-text">
           <p className="text-caption font-bold">끝난 모임</p>
           <p className="pt-1 text-subtitle font-bold text-ink">
-            {dateLabel(open.confirmed_date!)} {hhmm(open.confirmed_start!)} ~ {endLabel(open.confirmed_start! + open.playtime_min, { short: true })}
+            {whenLabel(open, open.confirmed_date!, open.confirmed_start!)}
           </p>
           <p className="text-sm">
-            {open.game} · {durationLabel(open.playtime_min)}
+            {open.game} · {playLabel(open)}
           </p>
         </div>
         <RepeatRoom room={open} me={me}/>
@@ -627,7 +633,7 @@ function PastSheet({ rooms, me, onClose }: { rooms: RoomWithMembers[]; me: strin
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-bold">{r.name}</span>
                       <span className="block text-caption font-normal text-sub">
-                        {r.game} · {r.confirmed_date ? `${dateLabel(r.confirmed_date)} ${hhmm(r.confirmed_start!)}` : ""} · {r.room_members.length}명
+                        {r.game} · {r.confirmed_date ? whenLabel(r, r.confirmed_date, r.confirmed_start!, { end: false }) : ""} · {r.room_members.length}명
                       </span>
                     </span>
                   </button>

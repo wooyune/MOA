@@ -6,14 +6,14 @@ import Button from "@/components/common/Button";
 import Modal from "@/components/common/Modal";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
-import RoomInput from "@/components/room/RoomInput";
-import RoomStatus from "@/components/room/RoomStatus";
+import DayPicker from "@/components/room/DayPicker";
+import RoomTalk from "@/components/room/RoomTalk";
 import RoutineEditor, { useRoutineState } from "@/components/signup/RoutineEditor";
-import { computeRoom, type AvailRow } from "@/lib/room";
+import { computeRoom, isDateOnly, playLabel, whenLabel, type AvailRow } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { slotRows, type Slot } from "@/lib/roomGuests";
 import { prefillRows, type SlotMap } from "@/lib/schedule";
-import { dateLabel, durationLabel, endLabel, hhmm, shortDate, today } from "@/lib/time";
+import { DAY, shortDate, today, type DateStr } from "@/lib/time";
 
 type View = { me: string; room: RoomWithMembers; avail: AvailRow[]; recovery?: string };
 const errors: Record<string, string> = {
@@ -37,6 +37,7 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
   const [message, say] = useState("");
   const [leaving, leave] = useState(false);
   const choice = useRoutineState(null);
+  const [days, setDays] = useState<DateStr[]>([]);
   const toast = useToast();
   const serial = useRef(0);
   const request = useCallback(
@@ -159,7 +160,8 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
     );
   const { room, me, avail } = view;
   const mine = room.room_members.find((m) => m.user_id === me)!;
-  const slots = choice.empty ? [] : prefillRows(choice.rules, room.range_start > today() ? room.range_start : today(), room.range_end, room.playtime_min);
+  const dateOnly = isDateOnly(room);
+  const slots = dateOnly ? days.map((date) => ({ date, start_min: 0, end_min: DAY })) : choice.empty ? [] : prefillRows(choice.rules, room.range_start > today() ? room.range_start : today(), room.range_end, room.playtime_min);
   const save = async (rows: Slot[]) => {
     await request("save", { slots: rows });
   };
@@ -189,7 +191,7 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         </Button>
       </header>
       <p className="text-sm text-sub">
-        {room.game} · {durationLabel(room.playtime_min)} · {shortDate(room.range_start)} ~ {shortDate(room.range_end)}
+        {room.game} · {playLabel(room)} · {shortDate(room.range_start)} ~ {shortDate(room.range_end)}
       </p>
       <details className="rounded-xl bg-surface px-4 py-3 text-sm">
         <summary className="cursor-pointer font-semibold">
@@ -239,7 +241,7 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         <section className="space-y-3 rounded-card bg-navy p-5 text-white">
           <p>모임이 확정됐어요</p>
           <h2 className="text-title2">
-            {dateLabel(room.confirmed_date)} · {hhmm(room.confirmed_start!)} ~ {endLabel(room.confirmed_start! + room.playtime_min)}
+            {whenLabel(room, room.confirmed_date, room.confirmed_start!)}
           </h2>
           <p className="text-sm">이번 게스트 일정은 개인 캘린더나 기록에 자동 저장되지 않아요. 가입하면 다음 모임부터 기록을 모을 수 있어요.</p>
           <Link href="/login?mode=signup" className="inline-block rounded-full bg-lime px-4 py-2 font-bold text-ink">
@@ -248,18 +250,16 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         </section>
       ) : !mine.submitted_at ? (
         <section className="mx-auto w-full max-w-lg space-y-4 pb-10">
-          <h2 className="text-title2">언제 시작할 수 있나요?</h2>
-          <p className="text-sm text-sub">가능한 시작 시간을 고른 뒤 날짜별로 수정할 수 있어요.</p>
-          <RoutineEditor state={choice} />
-          {!choice.empty && !slots.length && <p className="text-sm text-danger-text">모임 기간에 해당하는 요일을 선택해 주세요.</p>}
+          <h2 className="text-title2">{dateOnly ? "어느 날이 되나요?" : "언제 시작할 수 있나요?"}</h2>
+          <p className="text-sm text-sub">{dateOnly ? "되는 날을 모두 골라 주세요. 요일을 누르면 한꺼번에 골라져요." : "가능한 시작 시간을 고른 뒤 날짜별로 수정할 수 있어요."}</p>
+          {dateOnly ? <DayPicker room={room} value={days} onChange={setDays} /> : <RoutineEditor state={choice} />}
+          {!dateOnly && !choice.empty && !slots.length && <p className="text-sm text-danger-text">모임 기간에 해당하는 요일을 선택해 주세요.</p>}
           <Button block disabled={!slots.length} loading={busy} onClick={() => run("save", { slots })}>
-            내 가능 시간 제출
+            {!dateOnly ? "내 가능 시간 제출" : days.length ? `${days.length}일 제출` : "되는 날을 골라 주세요"}
           </Button>
         </section>
-      ) : editing ? (
-        <RoomInput {...pane} onDone={() => changeMode(false)} />
       ) : (
-        <RoomStatus {...pane} onEdit={() => changeMode(true)} />
+        <RoomTalk {...pane} editing={editing} onEditing={changeMode} />
       )}
       <Modal
         open={leaving}

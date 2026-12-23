@@ -1,5 +1,5 @@
 import { busyMap, SlotMap, type EventRow } from "./schedule";
-import { addDays, diffDays, hhmm, range, today, nowMin, type DateStr } from "./time";
+import { addDays, dateLabel, DAY, diffDays, durationLabel, endLabel, hhmm, range, shortDate, today, nowMin, type DateStr } from "./time";
 
 export type Profile = { id: string; nickname: string | null; tag: string | null; avatar_url: string | null; kakao_nickname?: string | null };
 
@@ -25,7 +25,22 @@ export type RoomRow = {
   /** 선호 시작 시간대(분). 끝이 1440을 넘으면 다음 날 새벽까지. 둘 다 null이면 상관없음 */
   pref_start: number | null;
   pref_end: number | null;
+  /** false면 추천을 날짜만으로 보여줌. 시간 입력·시간표는 그대로. 확정된 방이면 시간 없이 날짜만 정한 모임 */
+  use_time?: boolean;
 };
+
+/** 추천을 날짜만으로 보는 방인지 (확정 뒤에는 시간 없이 확정했는지) */
+export const isDateOnly = (room: Pick<RoomRow, "use_time">) => room.use_time === false;
+
+/** 방 요약에 쓰는 "4시간". 시간 없이 확정한 모임만 "날짜만" */
+export const playLabel = (room: Pick<RoomRow, "use_time" | "playtime_min" | "confirmed_date">) => (room.confirmed_date && isDateOnly(room) ? "날짜만" : durationLabel(room.playtime_min));
+
+/** 모임 날짜(와 시간). 날짜만 맞추는 방은 날짜만 */
+export function whenLabel(room: Pick<RoomRow, "use_time" | "playtime_min">, date: DateStr, start: number, { short = false, end = true } = {}) {
+  const day = short ? shortDate(date) : dateLabel(date);
+  if (isDateOnly(room)) return day;
+  return `${day} ${hhmm(start)}${end ? ` ~ ${endLabel(start + room.playtime_min, { short: true })}` : ""}`;
+}
 
 export type MemberRow = {
   guest?: boolean;
@@ -67,7 +82,8 @@ export function prefLabel(room: Pick<RoomRow, "pref_start" | "pref_end">) {
 }
 
 /** 후보로 볼 시작 시각(그날 0~1410분)을 선호 순서대로. 시간대가 없으면 이른 순 전부 */
-export function prefStarts(room: Pick<RoomRow, "pref_start" | "pref_end">): number[] {
+export function prefStarts(room: Pick<RoomRow, "pref_start" | "pref_end" | "use_time">): number[] {
+  if (isDateOnly(room)) return [0];
   if (room.pref_start === null || room.pref_end === null) return Array.from({ length: 48 }, (_, k) => k * 30);
   const out: number[] = [];
   for (let t = room.pref_start; t < room.pref_end; t += 30) out.push(t % 1440);
@@ -88,29 +104,63 @@ export function roomDays(room: RoomRow) {
   return diffDays(room.range_start, room.range_end) + 2;
 }
 
-/** 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정 */
+/** 내 일정이 있어도 넣기로 한 날의 줄(kind=start, 0~24시). 그날은 내 일정을 무시하고 이 방에 넣은 시간 그대로 봄 */
+const ignoresBusy = (a: AvailRow) => !isFree(a) && a.start_min === 0 && a.end_min === DAY;
+
+/** 그날 0~24시가 모두 칠해져 있는지 (kind=start 지도면 내 일정을 무시하기로 한 날) */
+export function isAllDayOk(start: SlotMap, date: DateStr) {
+  const s = start.segmentsOn(date)[0];
+  return !!s && s.start === 0 && s.end === DAY;
+}
+
+/**
+ * 멤버별 "실제로 되는" 칸 = 가능한 시간 − 내 일정. 일정이 있어도 넣기로 한 날은 일정을 빼지 않음.
+ * 추천을 날짜만으로 볼 때는 그날 비는 시간이 조금이라도 있으면 하루 전체를 되는 날로 봄.
+ */
 export function freeMaps(room: RoomRow, avail: AvailRow[], busy: BusyRow[]) {
   const days = roomDays(room);
   const maps = new Map<string, SlotMap>();
   const busyBy = new Map(busy.map((b) => [b.user_id, busyMap(room.range_start, days, b.events, b.day_offs)]));
+  for (const a of avail) if (ignoresBusy(a)) busyBy.get(a.user_id)?.set(a.date, 0, DAY, 0);
   for (const a of avail) {
     if (!isFree(a)) continue;
     let m = maps.get(a.user_id);
     if (!m) maps.set(a.user_id, (m = new SlotMap(room.range_start, days)));
     m.set(a.date, a.start_min, a.end_min, 1);
   }
+  if (isDateOnly(room)) for (const m of maps.values()) clearDawn(m);
   for (const [uid, m] of maps) {
     const b = busyBy.get(uid);
     if (b) for (let i = 0; i < m.bits.length; i++) if (b.bits[i]) m.bits[i] = 0;
   }
-  return maps;
+  if (!isDateOnly(room)) return maps;
+  const out = new Map<string, SlotMap>();
+  for (const [uid, free] of maps) {
+    const m = new SlotMap(room.range_start, days);
+    for (const date of range(room.range_start, room.range_end)) if (free.segmentsOn(date).length) m.set(date, 0, DAY, 1);
+    out.set(uid, m);
+  }
+  return out;
+}
+
+/** 전날 밤에서 이어져 정오 전에 끝나는 새벽 시간. 전날 모임이 넘어온 것이라 "그날 되는 시간"이 아님. 없으면 0 */
+export function dawnEnd(m: SlotMap, date: DateStr) {
+  if (!m.get(m.index(date, 0) - 1)) return 0;
+  const first = m.segmentsOn(date)[0];
+  return first && first.start === 0 && first.end <= DAY / 2 ? first.end : 0;
+}
+
+/** 날짜만 볼 때: 루틴(+플레이 시간)이 자정을 넘어 다음 날도 되는 날로 보이지 않게 새벽을 뺌 */
+function clearDawn(m: SlotMap) {
+  const dawn = Array.from({ length: m.days }, (_, i) => addDays(m.base, i)).map((d) => [d, dawnEnd(m, d)] as const);
+  for (const [d, end] of dawn) if (end) m.set(d, 0, end, 0);
 }
 
 /** 멤버별 "빗금을 풀어 시작해도 되는" 칸 */
 export function startOkMaps(room: RoomRow, avail: AvailRow[]) {
   const maps = new Map<string, SlotMap>();
   for (const a of avail) {
-    if (isFree(a)) continue;
+    if (isFree(a) || ignoresBusy(a)) continue;
     let m = maps.get(a.user_id);
     if (!m) maps.set(a.user_id, (m = new SlotMap(room.range_start, roomDays(room))));
     m.set(a.date, a.start_min, a.end_min, 1);
@@ -121,6 +171,10 @@ export function startOkMaps(room: RoomRow, avail: AvailRow[]) {
 /** i 칸에서 시작할 수 있나: 플레이 시간만큼 이어서 비었거나, 비어 있고 직접 풀어 둔 칸 */
 export const canStart = (free: SlotMap | undefined, ok: SlotMap | undefined, i: number, len: number) =>
   !!free && (free.run(i, len) || (!!free.bits[i] && !!ok?.bits[i]));
+
+/** 추천 후보 수: 전원 가능 / 1명만 안 됨 */
+export const MAX_ALL = 3;
+export const MAX_MINUS1 = 2;
 
 export type RoomCalc = ReturnType<typeof computeRoom>;
 
@@ -145,7 +199,8 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   /** 총원이 다 들어와 모두 등록함. 그 전에는 "지금 등록한 사람 기준" 임시 후보 */
   const complete = roomComplete(room, members);
   const need = room.min_members ?? total;
-  const len = room.playtime_min / 30;
+  const dateOnly = isDateOnly(room);
+  const len = dateOnly ? 1 : room.playtime_min / 30;
   const t = today();
   const now = nowMin();
   const order = prefStarts(room);
@@ -166,7 +221,7 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
     let start: number | null = null;
     // 선호 시간대 안에서, 되는 사람이 가장 많은 시각(같으면 선호 순서가 앞선 것)
     for (const st of order) {
-      if (date === t && st < now) continue; // 오늘 지난 시각은 빼기
+      if (!dateOnly && date === t && st < now) continue; // 오늘 지난 시각은 빼기
       const c = starts[st / 30].ok.length;
       if (c > best) {
         best = c;
@@ -187,14 +242,12 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
   const okAt = (s: DayStat) => startsOn(s.date)[s.start! / 30].ok;
   const candidates: Candidate[] = [];
   const future = [...stats.values()].filter((s) => s.date >= t && s.start !== null);
-  for (const s of future) if (candidates.length < 5 && s.status === "all") candidates.push({ date: s.date, start: s.start!, status: "all", missing: [], ok: okAt(s) });
-  for (const s of future) {
-    if (candidates.length >= 5) break;
-    if (s.status !== "minus1") continue;
+  // 전원 가능한 날 3개, 1명만 안 되는 날 2개까지. 각각 가까운 날짜순
+  for (const s of future.filter((x) => x.status === "all").slice(0, MAX_ALL)) candidates.push({ date: s.date, start: s.start!, status: "all", missing: [], ok: okAt(s) });
+  for (const s of future.filter((x) => x.status === "minus1").slice(0, MAX_MINUS1)) {
     const ok = okAt(s);
     candidates.push({ date: s.date, start: s.start!, status: "minus1", missing: submitted.filter((u) => !ok.includes(u)).map((u) => names.get(u)!), ok });
   }
-  candidates.sort((a, b) => (a.status === b.status ? a.date.localeCompare(b.date) : a.status === "all" ? -1 : 1));
 
   /** 아직 가능 시간을 제출하지 않은 사람 */
   const unseen = members.filter((m) => !isRegistered(m)).map((m) => memberName(m.profiles));

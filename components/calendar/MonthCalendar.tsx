@@ -15,6 +15,8 @@ export type CellLook = {
   corner?: ReactNode;
   disabled?: boolean;
   label?: string;
+  /** 여러 날을 고를 때: 고른 날 테두리 (selected 하나 대신) */
+  picked?: boolean;
   /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능 */
   flower?: { colors: string[]; off?: boolean };
 };
@@ -137,7 +139,7 @@ export default function MonthCalendar({
         {days.map((d) => {
           const inMonth = d.slice(0, 7) === m.slice(0, 7);
           const l = look?.(d) ?? {};
-          const isSel = selected === d;
+          const isSel = l.picked ?? selected === d;
           const isToday = d === t;
           const sunday = weekday(d) === 0;
           if (hideOutside && !inMonth) return <span key={d} />;
