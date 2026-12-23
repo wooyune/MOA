@@ -134,7 +134,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             <button key={m} type="button" onClick={() => setBase(m)} className="flex min-h-[56px] w-full items-center gap-2 border-b border-line py-2 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{MODE_NAME[m]}</span>
-                <span className="block text-caption font-normal text-sub">{hasRoutine(r) ? `${routineSummary(r)}${isActive(r) ? "" : " 사이에 시작 (예전 값)"}` : "아직 정하지 않았어요"}</span>
+                <span className="block text-caption font-normal text-sub">{hasRoutine(r) ? `${routineSummary(r)}${isActive(r) ? "" : " 사이에 시작"}` : "아직 정하지 않았어요"}</span>
               </span>
               <Icon name="forward" size={16} className="text-sub" />
             </button>
