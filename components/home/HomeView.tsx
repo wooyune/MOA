@@ -19,15 +19,17 @@ import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import WeekView from "@/components/calendar/WeekView";
 import TodoEditor, { type TodoTarget } from "./TodoEditor";
 import TodoList from "./TodoList";
-import DayList from "./DayList";
+import AvailView from "@/components/avail/AvailView";
+import DayList, { periodText } from "./DayList";
 import DayPanel from "./DayPanel";
-import DayOffBar, { PickDaysButton, PickedMark } from "./DayOffPicker";
-import { deleteEvent, errorText, fetchDayOffs, fetchMyEvents, setDayOff, setDayOffs as saveDayOffs } from "@/lib/data";
+import { offBoth, type HomeAvail } from "@/lib/avail";
+import { fetchAvail } from "@/lib/availApi";
+import { deleteEvent, errorText, fetchMyEvents } from "@/lib/data";
 import { createTodo, deleteTodo, fetchTodos, moveTodos, setTodoDone, TodoBook, type Todo, type TodoCheck, type TodoItem } from "@/lib/todos";
-import { routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
+import { elapsedLabel, lengthOf, marksOn, periodLines, periodOn, routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { useIsPC } from "@/lib/useMedia";
-import { addDays, addMonths, dateLabel, dday, durationLabel, endLabel, hhmm, monthStart, parseDate, rangeLabel, shortDate, today, weekStart, type DateStr } from "@/lib/time";
+import { addDays, addMonths, DAY, dateLabel, dday, durationLabel, endLabel, hhmm, monthStart, parseDate, rangeLabel, shortDate, today, weekStart, type DateStr } from "@/lib/time";
 
 /** "토익"을 / "과제"를 */
 const eulReul = (w: string) => {
@@ -35,9 +37,12 @@ const eulReul = (w: string) => {
   return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "을" : "를";
 };
 const OVERDUE_KEY = "moa:overdue-hidden";
+/** "하루 종일 불가능이 옮겨졌어요" 안내를 닫았는지 */
+const MOVED_KEY = "moa:off-moved-hidden";
 
 /**
- * H-01 홈: 큰 월 캘린더 + 24시간 안 모임 카드 + 그날 칸.
+ * H-01 홈: 위 두 탭 [내 일정 | 모임 가능일]. 모임 가능일은 components/avail/AvailView.tsx.
+ * 내 일정: 큰 월 캘린더 + 24시간 안 모임 카드 + 그날 칸.
  * 모바일은 캘린더 아래 그날 [일정 N | 할 일 N] 목록, [시간표 보기]는 전체 화면 칸(DayPanel). PC는 캘린더 | 시간표 나란히.
  */
 export default function HomeView() {
@@ -50,10 +55,11 @@ export default function HomeView() {
   const [selected, setSelected] = useState<DateStr>(t);
   const [panel, setPanel] = useState(false);
   const [events, setEvents] = useState<EventRow[] | null>(null);
-  const [dayOffs, setDayOffs] = useState<DateStr[]>([]);
-  /** 여러 날 선택 중이면 고른 날들, 아니면 null */
-  const [picked, setPicked] = useState<DateStr[] | null>(null);
-  const [saving, setSaving] = useState<"off" | "on" | null>(null);
+  const [avail, setAvail] = useState<Pick<HomeAvail, "days" | "offs"> | null>(null);
+  const [main, setMain] = useState<"plan" | "avail">("plan");
+  const [movedHidden, setMovedHidden] = useState(() => typeof window === "undefined" || !!localStorage.getItem(MOVED_KEY));
+  /** 시간표 위 기간 일정 줄 펼침 */
+  const [stripOpen, setStripOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [meeting, setMeeting] = useState<Segment | null>(null);
@@ -84,9 +90,9 @@ export default function HomeView() {
 
   const load = useCallback(async () => {
     try {
-      const [e, d] = await Promise.all([fetchMyEvents(), fetchDayOffs()]);
+      const [e, a] = await Promise.all([fetchMyEvents(), fetchAvail()]);
       setEvents(e);
-      setDayOffs(d);
+      setAvail(a);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -120,74 +126,10 @@ export default function HomeView() {
   const minMonth = addMonths(monthStart(t), -12);
   const maxMonth = addMonths(monthStart(t), 12);
 
-  const putDayOffs = (dates: DateStr[], on: boolean) => setDayOffs((d) => (on ? [...new Set([...d, ...dates])] : d.filter((x) => !dates.includes(x))));
-  const toggleDayOff = async (date: DateStr) => {
-    if (!events) return; // 불러오는 중에는 바꾸지 않음
-    const on = !dayOffs.includes(date);
-    setDayOffs((d) => (on ? [...d, date] : d.filter((x) => x !== date)));
-    try {
-      await setDayOff(date, on);
-      const day = Number(date.slice(8));
-      toast(on ? `${day}일을 종일 불가능으로 바꿨어요` : `${day}일 종일 불가능을 풀었어요`, {
-        label: "되돌리기",
-        onClick: async () => {
-          putDayOffs([date], !on);
-          try {
-            await setDayOff(date, !on);
-          } catch {
-            putDayOffs([date], on);
-            toast("되돌리지 못했어요. 다시 시도해주세요.");
-          }
-        },
-      });
-    } catch {
-      setDayOffs((d) => (on ? d.filter((x) => x !== date) : [...d, date]));
-      toast("저장하지 못했어요. 다시 시도해주세요.");
-    }
-  };
-
-  // 여러 날 선택: 달력에서 고른 날을 한 번에 종일 불가능으로 바꾸거나 풀기 (일정은 건드리지 않음)
-  const startPicking = () => {
-    setView("month");
-    setMonth(monthStart(selected)); // 주 보기에서 눌러도 보던 달로
-    setPicked([]);
-  };
-  const stopPicking = () => {
-    setPicked(null);
-    // 고르는 동안 달을 넘겼으면 그날 칸도 보고 있는 달로
-    if (selected.slice(0, 7) !== month.slice(0, 7)) setSelected(month === monthStart(t) ? t : month);
-  };
-  const applyPicked = async (on: boolean) => {
-    if (!picked?.length || saving) return;
-    const changed = picked.filter((d) => dayOffs.includes(d) !== on);
-    if (!changed.length) {
-      toast(on ? "이미 종일 불가능인 날이에요" : "종일 불가능으로 바꾼 날이 없어요");
-      return;
-    }
-    setSaving(on ? "off" : "on");
-    try {
-      await saveDayOffs(changed, on);
-      putDayOffs(changed, on);
-      stopPicking();
-      toast(on ? `날짜 ${changed.length}개를 종일 불가능으로 바꿨어요` : `날짜 ${changed.length}개의 종일 불가능을 풀었어요`, {
-        label: "되돌리기",
-        // 원래 그 상태였던 날은 빼고, 이번에 바뀐 날만
-        onClick: async () => {
-          putDayOffs(changed, !on);
-          try {
-            await saveDayOffs(changed, !on);
-          } catch {
-            putDayOffs(changed, on);
-            toast("되돌리지 못했어요. 다시 시도해주세요.");
-          }
-        },
-      });
-    } catch {
-      toast("저장하지 못했어요. 다시 시도해주세요.");
-    } finally {
-      setSaving(null);
-    }
-  };
+  const home = useMemo<HomeAvail | null>(
+    () => avail && settings && { ...avail, routine: { online: settings.routine, offline: settings.routine_offline }, applyEvents: settings.apply_events },
+    [avail, settings],
+  );
 
   // 할 일
   const book = useMemo(() => (todoData ? new TodoBook(todoData.todos, todoData.checks) : null), [todoData]);
@@ -269,23 +211,32 @@ export default function HomeView() {
 
   const segs = segmentsOn(list, selected);
   const untimed = untimedOn(list, selected);
-  const isOff = dayOffs.includes(selected);
-  const meetings = [...segs.map((s) => s.event), ...untimed].filter((e) => e.kind === "meeting").length;
-  const mine = segs.length + untimed.length - meetings;
+  // 개수는 달력과 같이 셈: 시간이 있는 일정은 시작한 날에만. 전날에서 이어진 것은 따로
+  const marks = marksOn(list, selected);
+  const carried = segs.filter((s) => s.continued).length;
+  const isOff = !!home && offBoth(home, selected);
+  const meetings = marks.filter((e) => e.kind === "meeting").length;
+  const mine = marks.length - meetings;
   const todoLeft = dayItems.filter((i) => !i.done).length;
   const todoPart = dayItems.length ? (todoLeft ? `할 일 ${todoLeft}개 남음` : "할 일 다 함") : null;
-  // 종일 불가능이어도 그날 일정은 그대로 세서 보여줌
   const summary = [
     selected === t ? "오늘" : null,
-    isOff ? "종일 불가능" : null,
+    isOff ? "모임 불가능" : null,
     meetings ? `모임 ${meetings}개` : null,
     mine ? `${meetings ? "내 " : ""}일정 ${mine}개` : null,
-    todoPart || (meetings + mine || isOff ? null : "일정 없음"),
+    carried ? `이어지는 일정 ${carried}개` : null,
+    todoPart || (marks.length + carried || isOff ? null : "일정 없음"),
   ]
     .filter(Boolean)
     .join(" · ");
 
   const openSeg = (s: Segment) => (s.event.kind === "meeting" ? setMeeting(s) : setEditor({ mode: "edit", event: s.event, occurrence: s.occurrence }));
+  /** 기간 일정이 하루를 다 덮는 조각: 시간표를 가리지 않게 위 줄로 뺌 */
+  const fullPeriod = (s: Segment) => !!s.event.period_end_min && s.start === 0 && s.end === DAY;
+  const blocksOn = (d: DateStr) =>
+    segmentsOn(list, d)
+      .filter((s) => !fullPeriod(s))
+      .map(toBlock);
   const toBlock = (s: Segment): TBlock => ({
     key: `${s.event.id}-${s.occurrence}-${s.start}`,
     start: s.start,
@@ -293,20 +244,17 @@ export default function HomeView() {
     tone: s.event.kind === "meeting" ? "meeting" : "mine",
     className: s.event.kind === "meeting" ? undefined : `${eventColor(s.event.color).block} ${eventColor(s.event.color).line} text-ink`,
     // 제목 앞에 시작 시간: [14:00] 오버워치
-    title: `[${hhmm(s.event.start_min)}] ${s.event.title ?? ""}`,
-    sub: `~ ${endLabel(s.event.end_min, { short: true })} · ${durationLabel(s.event.end_min - s.event.start_min)}`,
+    ...(s.event.period_end_min
+      ? { title: s.event.title ?? "", sub: s.continued ? `~ ${hhmm(s.end)} 끝` : `${hhmm(s.start)} 시작 · ${elapsedLabel(lengthOf(s.event))}`, side: true }
+      : { title: `[${hhmm(s.event.start_min)}] ${s.event.title ?? ""}`, sub: `~ ${endLabel(s.event.end_min, { short: true })} · ${durationLabel(s.event.end_min - s.event.start_min)}` }),
     continued: s.continued,
     onClick: () => openSeg(s),
   });
 
   const next = addDays(selected, 1);
 
-  // 달력 제목 줄이 좁으면(1024 미만) 달력 아래로 내림
   const calendarControls = (
-    <>
-      <PickDaysButton onClick={startPicking} disabled={!events} className="hidden lg:flex" />
-      <ViewToggle view={view} onChange={setView} />
-    </>
+    <ViewToggle view={view} onChange={setView} />
   );
   /** 날짜를 옮기면 월 보기의 달도 같이 (주 보기에서 넘긴 뒤 월로 바꿔도 그 달이 보이게). 달력이 넘어가는 범위 안에서만 */
   const maxDay = addDays(addMonths(maxMonth, 1), -1);
@@ -322,54 +270,42 @@ export default function HomeView() {
           month={month}
           onMonthChange={(m) => {
             setMonth(m);
-            if (picked) return; // 고르는 중에는 달만 넘김
             setSelected(m === monthStart(t) ? t : m);
           }}
           minMonth={minMonth}
           maxMonth={maxMonth}
           selected={selected}
           onSelect={(d) => {
-            if (picked) {
-              if (!saving) setPicked(picked.includes(d) ? picked.filter((x) => x !== d) : [...picked, d]);
-              return;
-            }
             setSelected(d);
             if (d.slice(0, 7) !== month.slice(0, 7)) setMonth(monthStart(d));
           }}
-          onLongPress={picked ? undefined : toggleDayOff}
+          lines={(w) => periodLines(list, w)}
           onToday={() => {
             setMonth(monthStart(t));
-            if (!picked) setSelected(t);
+            setSelected(t);
           }}
           titleAside={<LegendButton onClick={() => setLegend(true)} />}
-          controls={picked ? undefined : calendarControls}
+          controls={calendarControls}
           look={(d) => {
             if (!events) return { flower: { colors: [] } };
-            const off = dayOffs.includes(d);
-            const ss = [...segmentsOn(list, d).map((s) => s.event), ...untimedOn(list, d)];
+            const off = !!home && offBoth(home, d);
+            const ss = marksOn(list, d);
             // 꽃 색: 확정 모임(남색) 먼저, 그다음 카테고리 색을 나온 순서대로 (같은 색은 한 번만)
             const keys = [...new Set(ss.map((e) => (e.kind === "meeting" ? "meeting" : (e.color ?? "gray"))))].sort((a, b) => Number(b === "meeting") - Number(a === "meeting"));
+            const spans = ss.flatMap((e) => (e.period_end_min && e.all_day ? [`${e.title} ${periodOn(e, d)!.nth}일차`] : []));
             const b = book && d.slice(0, 7) === month.slice(0, 7) ? book.badge(d, t) : { left: 0, total: 0 };
             return {
               flower: {
                 colors: keys.map((k) => flowerColor(k === "gray" ? null : k)),
                 off,
               },
-              label: [off ? "종일 불가능" : null, ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
-              corner: picked?.includes(d) ? <PickedMark /> : b.left ? <TodoDot /> : undefined,
-              picked: picked ? picked.includes(d) : undefined,
+              label: [off ? "모임 불가능" : null, ...spans, ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
+              corner: b.left ? <TodoDot /> : undefined,
             };
           }}
         />
       ) : (
-        <WeekCalendar selected={selected} setSelected={goToDay} min={minMonth} max={maxDay} events={list} dayOffs={dayOffs} onLegend={() => setLegend(true)} toggle={calendarControls} />
-      )}
-      {picked ? (
-        <div className="pt-2">
-          <DayOffBar count={picked.length} saving={saving} onApply={applyPicked} onCancel={stopPicking} />
-        </div>
-      ) : (
-        <PickDaysButton onClick={startPicking} disabled={!events} className="ml-auto flex lg:hidden" />
+        <WeekCalendar selected={selected} setSelected={goToDay} min={minMonth} max={maxDay} events={list} isOff={(d) => !!home && offBoth(home, d)} onLegend={() => setLegend(true)} toggle={calendarControls} />
       )}
     </div>
   );
@@ -413,22 +349,10 @@ export default function HomeView() {
     </>
   );
   const timeButtons = (
-    <>
-      <button
-        type="button"
-        aria-pressed={isOff}
-        disabled={!events}
-        onClick={() => toggleDayOff(selected)}
-        className={`flex h-9 shrink-0 items-center gap-1 rounded-full px-3 text-[13px] font-bold disabled:text-faint ${isOff ? "bg-gray-text text-white" : "bg-fill text-ink"}`}
-      >
-        {isOff && <Icon name="check" size={14} />}
-        종일 불가능
-      </button>
-      <Button size="sm" onClick={addEvent}>
-        <Icon name="plus" size={16} className="text-lime" />
-        일정 추가
-      </Button>
-    </>
+    <Button size="sm" onClick={addEvent}>
+      <Icon name="plus" size={16} className="text-lime" />
+      일정 추가
+    </Button>
   );
   const selectionBar = selection ? (
     <div className="flex gap-2">
@@ -448,22 +372,53 @@ export default function HomeView() {
   ) : undefined;
   const openUntimed = (ev: EventRow) =>
     ev.kind === "meeting"
-      ? setMeeting({ event: ev, occurrence: selected, start: ev.start_min, end: ev.end_min, continued: false })
-      : setEditor({ mode: "edit", event: ev, occurrence: selected });
-  const untimedStrip = untimed.length > 0 && (
-    <div className="mb-2 flex flex-wrap gap-1.5" aria-label="시간 없는 일정">
-      {untimed.map((ev) => (
-        <button
-          key={ev.id}
-          type="button"
-          onClick={() => openUntimed(ev)}
-          className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${ev.kind === "meeting" ? "bg-navy text-white" : eventColor(ev.color).chip}`}
-        >
-          <span className="truncate">{ev.title}</span>
-          {ev.kind === "meeting" ? <span className="shrink-0 text-caption text-white/80">· 모임</span> : ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 하루 종일 안 돼요</span>}
-        </button>
-      ))}
-    </div>
+      ? setMeeting({ event: ev, occurrence: ev.date, start: ev.start_min, end: ev.end_min, continued: false })
+      : setEditor({ mode: "edit", event: ev, occurrence: ev.period_end_min ? ev.date : selected });
+  const spans = [...untimed.filter((ev) => ev.period_end_min), ...segs.filter(fullPeriod).map((s) => s.event)];
+  const untimedDay = untimed.filter((ev) => !ev.period_end_min);
+  const untimedStrip = (
+    <>
+      {untimedDay.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5" aria-label="시간 없는 일정">
+          {untimedDay.map((ev) => (
+            <button
+              key={ev.id}
+              type="button"
+              onClick={() => openUntimed(ev)}
+              className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${ev.kind === "meeting" ? "bg-navy text-white" : eventColor(ev.color).chip}`}
+            >
+              <span className="truncate">{ev.title}</span>
+              {ev.kind === "meeting" ? <span className="shrink-0 text-caption text-white/80">· 모임</span> : ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 모임 불가능</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {spans.length > 0 && (
+        <div className="mb-3 rounded-lg bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+          <button type="button" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[13px] font-bold">
+            <span className="flex shrink-0 gap-1" aria-hidden>
+              {spans.slice(0, 3).map((ev) => (
+                <span key={ev.id} className={`size-2 rounded-full ${eventColor(ev.color).dot}`} />
+              ))}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{spans.length === 1 && !stripOpen ? spans[0].title : `기간 일정 ${spans.length}개`}</span>
+            <span className="shrink-0 text-caption text-sub">{stripOpen ? "접기" : "펼치기"}</span>
+          </button>
+          {stripOpen && (
+            <ul className="border-t border-line px-1.5 py-1">
+              {spans.map((ev) => (
+                <li key={ev.id}>
+                  <button type="button" onClick={() => openUntimed(ev)} className={`my-1 flex min-h-11 w-full flex-col justify-center rounded-sm px-3 py-1 text-left ${eventColor(ev.color).block} ${eventColor(ev.color).line}`}>
+                    <span className="max-w-full truncate text-[13px] font-bold">{ev.title}</span>
+                    <span className="text-caption font-normal text-sub">{periodText(ev, selected)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </>
   );
   const timetable = !events ? (
     <div className="flex flex-col gap-2 pt-2">
@@ -477,16 +432,16 @@ export default function HomeView() {
         resetKey={selected}
         focusEvents={pc}
         untimedCount={untimed.length}
-        blocks={segs.map(toBlock)}
+        blocks={blocksOn(selected)}
         routine={routineSegments(settings?.routine, selected)}
-        dayOff={isOff}
+        dayOff={false}
         selection={selection}
         onSelectionChange={setSelection}
         onEmptyClick={(min) => setEditor({ mode: "new", date: selected, start: min, end: min + 30 })}
         emptyHint="빈칸을 눌러 일정을 추가해보세요."
         nextDay={{
           label: `다음날 ${shortDate(next)}`,
-          blocks: segmentsOn(list, next).map(toBlock),
+          blocks: blocksOn(next),
         }}
       />
     </>
@@ -508,7 +463,7 @@ export default function HomeView() {
     />
   );
 
-  const tabs = <DayTabs tab={tab} onChange={setTab} counts={{ time: segs.length + untimed.length, todo: todoLeft }} pc={pc} />;
+  const tabs = <DayTabs tab={tab} onChange={setTab} counts={{ time: marks.length, todo: todoLeft }} pc={pc} />;
   const editors = (
     <>
       <EventEditor
@@ -551,10 +506,59 @@ export default function HomeView() {
     </>
   );
 
+  const mainTabs = <MainTabs tab={main} onChange={setMain} />;
+  if (main === "avail")
+    return (
+      <div className="mx-auto flex w-full flex-col gap-3 px-4 pb-6 pt-2 md:max-w-6xl md:gap-5 md:px-6 md:pt-6">
+        {mainTabs}
+        <AvailView
+          home={home}
+          events={events}
+          below={failed ? below : undefined}
+          selected={selected}
+          onSelect={setSelected}
+          month={month}
+          onMonth={setMonth}
+          minMonth={monthStart(t)}
+          maxMonth={maxMonth}
+          maxDay={maxDay}
+          reload={load}
+          pc={pc}
+        />
+      </div>
+    );
+  // 예전에 표시해 둔 "하루 종일 불가능"이 있는 사람에게만 한 번
+  const moved = !movedHidden && !!avail?.offs.length && (
+    <div className="flex items-center gap-1 rounded-xl bg-routine py-1 pl-4 pr-1">
+      <p className="min-w-0 flex-1 py-2 text-[13px] leading-normal">
+        <b>하루 종일 불가능은 [모임 가능일]로 옮겼어요</b>
+        <br />
+        <span className="text-sub">표시해 둔 날은 그대로 있어요.</span>
+      </p>
+      <button type="button" onClick={() => setMain("avail")} className="h-11 shrink-0 px-2 text-[13px] font-bold text-navy">
+        보기
+      </button>
+      <button
+        type="button"
+        aria-label="안내 닫기"
+        onClick={() => {
+          localStorage.setItem(MOVED_KEY, "1");
+          setMovedHidden(true);
+        }}
+        className="flex size-11 shrink-0 items-center justify-center text-sub"
+      >
+        <Icon name="close" size={18} />
+      </button>
+    </div>
+  );
+
   if (pc)
     return (
-      <div className="mx-auto w-full max-w-6xl px-6 pt-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 pt-6">
+        {mainTabs}
+        {moved}
         <CalendarLayout
+          pcHeight="calc(100dvh - 240px)"
           calendar={calendar}
           below={below}
           header={
@@ -576,6 +580,8 @@ export default function HomeView() {
 
   return (
     <div className="mx-auto flex w-full flex-col gap-4 px-4 pb-6 pt-2">
+      {mainTabs}
+      {moved}
       {calendar}
       {below}
       <section aria-label="그날" className="flex flex-col gap-3">
@@ -587,14 +593,13 @@ export default function HomeView() {
           <Skeleton className="h-14 w-full rounded-xl" />
         ) : (
           <DayList
+            date={selected}
             segs={segs}
             untimed={untimed}
             onOpenUntimed={openUntimed}
-            off={isOff}
             onOpen={openSeg}
             onAdd={addEvent}
             onTimetable={() => setPanel(true)}
-            onToggleOff={() => toggleDayOff(selected)}
           />
         )}
       </section>
@@ -614,6 +619,26 @@ export default function HomeView() {
         {timetable}
       </DayPanel>
       {editors}
+    </div>
+  );
+}
+
+/** 홈 맨 위 두 탭 */
+function MainTabs({ tab, onChange }: { tab: "plan" | "avail"; onChange: (t: "plan" | "avail") => void }) {
+  return (
+    <div role="tablist" aria-label="홈 보기" className="flex h-11 border-b border-line md:w-[320px]">
+      {(["plan", "avail"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          role="tab"
+          aria-selected={tab === v}
+          onClick={() => onChange(v)}
+          className={`-mb-px flex-1 border-b-2 text-body font-bold ${tab === v ? "border-navy text-ink" : "border-transparent text-sub"}`}
+        >
+          {v === "plan" ? "내 일정" : "모임 가능일"}
+        </button>
+      ))}
     </div>
   );
 }
@@ -653,7 +678,7 @@ function WeekCalendar({
   min,
   max,
   events,
-  dayOffs,
+  isOff,
   onLegend,
   toggle,
 }: {
@@ -663,7 +688,7 @@ function WeekCalendar({
   min: DateStr;
   max: DateStr;
   events: EventRow[];
-  dayOffs: DateStr[];
+  isOff: (d: DateStr) => boolean;
   onLegend: () => void;
   toggle: React.ReactNode;
 }) {
@@ -687,7 +712,7 @@ function WeekCalendar({
           </button>
         </div>
       </div>
-      <WeekView start={start} events={events} dayOffs={dayOffs} selected={selected} onSelect={setSelected} />
+      <WeekView start={start} events={events} isOff={isOff} selected={selected} onSelect={setSelected} />
     </div>
   );
 }
@@ -729,11 +754,12 @@ function Legend() {
     [f([flowerColor("meeting")]), "확정된 모임 (남색)"],
     [f([flowerColor("red")]), "내 일정 (카테고리 색, 기본은 회색)"],
     [f([flowerColor("meeting"), flowerColor("blue"), flowerColor("green")]), "여러 일정이면 꽃잎을 나눠 섞어요"],
+    [<span key="p" className="h-[3px] w-6 rounded-full bg-ev-green" />, "여러 날 이어지는 일정"],
     [f([], { today: true }), "오늘 (가운데 라임)"],
     [f([], { selected: true }), "선택한 날"],
-    [f([], { off: true }), "종일 불가능"],
-    [f([flowerColor("blue")], { off: true }), "종일 불가능인데 일정도 있는 날"],
-    [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "루틴 시간 (시간표 배경)"],
+    [f([], { off: true }), "모임 불가능으로 정한 날"],
+    [f([flowerColor("blue")], { off: true }), "모임 불가능인데 일정도 있는 날"],
+    [<span key="r" className="size-5 rounded-xs bg-routine shadow-[inset_0_0_0_1px_var(--color-line)]" />, "평소 온라인 시작 시간 (시간표 배경)"],
     [<TodoDot key="t" />, "남은 할 일이 있어요 (반복 할 일은 오늘만 세요)"],
   ];
   return (
@@ -744,7 +770,7 @@ function Legend() {
           {label}
         </div>
       ))}
-      <p className="mt-1 text-caption font-normal text-sub">날짜를 길게 누르면 종일 불가능으로 바뀌어요. 여러 날은 [여러 날 선택]으로 한 번에 바꿔요.</p>
+      <p className="mt-1 text-caption font-normal text-sub">시간이 있는 일정은 시작한 날에만 색이 보여요. 되는 날과 안 되는 날은 [모임 가능일]에서 정해요.</p>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { MODE_NAME, type Mode } from "@/lib/avail";
 import { PREF_OPTIONS } from "@/lib/room";
 import { durationLabel } from "@/lib/time";
 
@@ -62,6 +63,31 @@ export function PrefField({ pref, setPref }: { pref: string; setPref: (key: stri
         ))}
       </div>
       <p className="text-caption font-normal text-sub">추천 후보는 이 시간대에 시작하는 것만 골라요.</p>
+    </div>
+  );
+}
+
+/** 진행 방식. 멤버는 그 방식으로 정해 둔 모임 가능일로 응답함 */
+export function ModeField({ mode, setMode, hint, disabled = false }: { mode: Mode | null; setMode: (m: Mode) => void; hint?: string; disabled?: boolean }) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-semibold">진행 방식</span>
+      <div role="radiogroup" aria-label="진행 방식" className="grid grid-cols-2 gap-1.5">
+        {(["online", "offline"] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="radio"
+            aria-checked={mode === m}
+            disabled={disabled}
+            onClick={() => setMode(m)}
+            className={`h-11 rounded-lg text-sm font-bold ${mode === m ? "bg-navy text-white" : "bg-fill text-ink"} disabled:opacity-60`}
+          >
+            {MODE_NAME[m]}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="text-caption font-normal text-sub">{hint}</p>}
     </div>
   );
 }

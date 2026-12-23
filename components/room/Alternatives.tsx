@@ -19,6 +19,7 @@ export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProp
     router.push(
       nextRoom(me, ids, room.game, {
         time: !isDateOnly(room),
+        mode: room.meet_mode,
         play: room.playtime_min,
         capacity: calc.total,
         pref: PREF_OPTIONS.find((p) => p.start === room.pref_start && p.end === room.pref_end)?.key,

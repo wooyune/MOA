@@ -8,15 +8,16 @@ import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
+import { declineRoomTime, saveRoomDays, undoChange } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
 import { isDateOnly, prefLabel, startRangeLabel, whenLabel, windowsOn, type Candidate, type DayStat, type RoomCalc } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
-import { dateLabel, DAY, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
+import { dateLabel, durationLabel, endLabel, hhmm, monthStart, shortDate, today, TIMES, type DateStr } from "@/lib/time";
 import { setDay as markDay } from "./dayMap";
 import { BottomBar, MinusBadge, type PaneProps } from "./RoomParts";
 import { RoomTimeLine, RoomTimeToggle } from "./RoomTimeToggle";
-import { myAvailMap, saveMyAvail } from "./useRoomData";
-import { SlotMap } from "@/lib/schedule";
+import MyResponse from "./MyResponse";
+import { myAvailMap } from "./useRoomData";
 
 type StatusProps = PaneProps & {
   onEdit: () => void;
@@ -72,34 +73,28 @@ export default function RoomStatus(props: StatusProps) {
   const decline = async (c: Candidate) => {
     const key = `${c.date}-${c.start}`;
     setBusy(key);
-    const map = myAvailMap(room, data.avail, me);
-    const before = new SlotMap(map.base, map.days);
-    before.bits.set(map.bits);
-    // 날짜만 맞추는 방은 그날을 통째로 뺌 (직접 "돼요"로 고른 표시도)
-    const picked = myAvailMap(room, data.avail, me, "start");
-    const pickedBefore = dateOnly && picked.segmentsOn(c.date).length ? picked.clone() : null;
-    if (dateOnly) markDay(map, c.date, false);
-    else map.set(c.date, c.start, c.start + room.playtime_min, 0);
-    if (pickedBefore) picked.set(c.date, 0, DAY, 0);
-    try {
-      if (guestSave) await guestSave(map);
-      else {
-        await saveMyAvail(room.id, me, map);
-        if (pickedBefore) await saveMyAvail(room.id, me, picked, "start");
+    const label = `${whenLabel(room, c.date, c.start, { short: true, end: false })}은 안 되는 걸로 바꿨어요`;
+    const undoWith = (fn: () => Promise<unknown>) => ({
+      label: "되돌리기",
+      onClick: async () => {
+        await fn().catch((e) => toast(errorText(e, "되돌리지 못했어요. 다시 시도해주세요.")));
         await reload();
+      },
+    });
+    try {
+      if (guestSave) {
+        const map = myAvailMap(room, data.avail, me);
+        const before = map.clone();
+        // 날짜만 맞추는 방은 그날을 통째로 뺌
+        if (dateOnly) markDay(map, c.date, false);
+        else map.set(c.date, c.start, c.start + room.playtime_min, 0);
+        await guestSave(map);
+        toast(label, undoWith(() => guestSave(before)));
+      } else {
+        const id = dateOnly ? await saveRoomDays(room.id, [c.date], "off") : await declineRoomTime(room.id, c.date, c.start);
+        await reload();
+        toast(label, undoWith(() => undoChange(id)));
       }
-      toast(`${whenLabel(room, c.date, c.start, { short: true, end: false })}은 안 되는 걸로 바꿨어요`, {
-        label: "되돌리기",
-        onClick: async () => {
-          const undo = async () => {
-            if (guestSave) return guestSave(before);
-            await saveMyAvail(room.id, me, before);
-            if (pickedBefore) await saveMyAvail(room.id, me, pickedBefore, "start");
-          };
-          await undo().catch(() => toast("되돌리지 못했어요. 다시 시도해주세요."));
-          await reload();
-        },
-      });
     } catch (e) {
       toast(errorText(e, "저장하지 못했어요. 다시 시도해주세요."));
     } finally {
@@ -156,6 +151,7 @@ export default function RoomStatus(props: StatusProps) {
                     {calc.unseen.length > 0 && ` · ${calc.unseen.length}명 미응답`}
                     {waitingJoin > 0 && ` · 빈자리 ${waitingJoin}명`}
                     {c.missing.length > 0 && <span className="block">못 오는 사람 · {c.missing.join(", ")}</span>}
+                    {c.unset.length > 0 && <span className="block">아직 안 정함 · {c.unset.join(", ")}</span>}
                   </span>
                 </button>
                 {mineOk ? (
@@ -197,6 +193,8 @@ export default function RoomStatus(props: StatusProps) {
           )}
         </div>
       )}
+
+      {!guestSave && <MyResponse {...props} />}
 
       <div className="flex flex-col gap-6 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6">
         {candidates}
@@ -310,7 +308,8 @@ function DaySheet({ date, data, calc, timed, isHost, onClose, onConfirm }: PaneP
   const byDay = dateOnly && !picking;
   const ok = byDay ? calc.startsOn(date)[0].ok : okAt(shownStart);
   const okNames = ok.map((u) => calc.names.get(u)!);
-  const noNames = calc.submitted.filter((u) => !ok.includes(u)).map((u) => calc.names.get(u)!);
+  const noNames = calc.submitted.filter((u) => !ok.includes(u) && !calc.isUnset(u, date)).map((u) => calc.names.get(u)!);
+  const unsetNames = calc.submitted.filter((u) => !ok.includes(u) && calc.isUnset(u, date)).map((u) => calc.names.get(u)!);
   const badge = calc.complete && s.status === "all" ? "전원 가능" : `${calc.complete ? "" : "임시 · "}${s.best}/${calc.total}명 가능`;
 
   return (
@@ -323,8 +322,8 @@ function DaySheet({ date, data, calc, timed, isHost, onClose, onConfirm }: PaneP
         isHost && calc.complete ? (
           picking ? (
             <div className="flex flex-col gap-2">
-              {start !== null && noNames.length > 0 && (
-                <p className="rounded-lg bg-fill px-3 py-2 text-caption font-semibold text-danger-text">못 오는 사람: {noNames.join(", ")} · 그래도 확정할 수 있어요</p>
+              {start !== null && noNames.length + unsetNames.length > 0 && (
+                <p className="rounded-lg bg-fill px-3 py-2 text-caption font-semibold text-danger-text">{[noNames.length ? `못 오는 사람: ${noNames.join(", ")}` : "", unsetNames.length ? `아직 안 정한 사람: ${unsetNames.join(", ")}` : ""].filter(Boolean).join(" · ")} · 그래도 확정할 수 있어요</p>
               )}
               <div className="flex gap-2">
                 <Button variant="ghost" onClick={() => setPicking(false)}>
@@ -407,6 +406,11 @@ function DaySheet({ date, data, calc, timed, isHost, onClose, onConfirm }: PaneP
             <p>
               <b>안 되는 사람</b> <span className="text-sub">{noNames.join(", ") || "없음"}</span>
             </p>
+            {unsetNames.length > 0 && (
+              <p>
+                <b>아직 안 정함</b> <span className="text-sub">{unsetNames.join(", ")}</span>
+              </p>
+            )}
             {calc.unseen.length > 0 && (
               <p>
                 <b>미응답</b> <span className="text-sub">{calc.unseen.join(", ")} ({calc.unseen.length}명, 계산에 안 들어감)</span>

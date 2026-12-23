@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import type { DayStatus } from "@/lib/avail";
 import { SCALLOP_PATH } from "@/lib/icons";
 
 /** 꽃 색: 일정 색 키(red…) → CSS 변수. null = 회색 기본, "meeting" = 확정 모임 */
@@ -13,17 +14,54 @@ export const flowerColor = (c: string | null | undefined) =>
  */
 export default function Flower({
   colors,
+  status,
   today,
   selected,
   off,
   size = 40,
 }: {
   colors: string[];
+  /** 홈 [모임 가능일]: 일정 색 대신 그날 상태 */
+  status?: DayStatus;
   today?: boolean;
   selected?: boolean;
   off?: boolean;
   size?: number;
 }) {
+  if (status) return <StatusFlower status={status} today={today} selected={selected} size={size} />;
+  return <ColorFlower colors={colors} today={today} selected={selected} off={off} size={size} />;
+}
+
+const BOX = "pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2";
+
+/** 모임 가능일 상태 꽃: 가능 라임 / 일부 가능 반반 하늘 / 불가능 점선 회색 + ✕ / 아직 안 정함 흰색 테두리 */
+export function StatusFlower({ status, today, selected, size = 40 }: { status: DayStatus; today?: boolean; selected?: boolean; size?: number }) {
+  const id = useId();
+  const fill = { ok: "var(--color-lime)", part: "var(--color-sky-light)", none: "var(--color-fill)", unset: "var(--color-surface)" }[status];
+  return (
+    <svg viewBox="-1.5 -1.5 27 27" width={size} height={size} aria-hidden className={BOX}>
+      <path
+        d={SCALLOP_PATH}
+        fill={fill}
+        {...(status === "none" && { stroke: "var(--color-gray-strong)", strokeWidth: 0.9, strokeDasharray: "1.6 1.2" })}
+        {...(status === "unset" && { stroke: "var(--color-border)", strokeWidth: 0.9 })}
+      />
+      {status === "part" && (
+        <>
+          <clipPath id={id}>
+            <rect x="0" y="0" width="12" height="24" />
+          </clipPath>
+          <path d={SCALLOP_PATH} fill="var(--color-sky)" clipPath={`url(#${id})`} />
+        </>
+      )}
+      {today && <circle cx="12" cy="12" r="5.6" fill="var(--color-surface)" />}
+      {status === "none" && <path d="M10.6 17.6l2.8 2.8m0-2.8l-2.8 2.8" stroke="var(--color-gray-text)" strokeWidth="0.9" strokeLinecap="round" />}
+      {selected && <path d={SCALLOP_PATH} fill="none" stroke="var(--color-ink)" strokeWidth="1.3" />}
+    </svg>
+  );
+}
+
+function ColorFlower({ colors, today, selected, off, size = 40 }: { colors: string[]; today?: boolean; selected?: boolean; off?: boolean; size?: number }) {
   const list = colors.slice(0, 4);
   const id = useId();
   const n = list.length;
@@ -34,7 +72,7 @@ export default function Flower({
     return `M12 12 L${p(a0)} A20 20 0 0 1 ${p(a1)} Z`;
   };
   return (
-    <svg viewBox="-1.5 -1.5 27 27" width={size} height={size} aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
+    <svg viewBox="-1.5 -1.5 27 27" width={size} height={size} aria-hidden className={BOX}>
       {(off || n === 0) && <path d={SCALLOP_PATH} fill="var(--color-fill)" {...(off && { stroke: "var(--color-gray-strong)", strokeWidth: 0.8, strokeDasharray: "1.6 1.2" })} />}
       {n > 0 && (
         // 종일 불가능인 날은 점선 꽃 안에 작은 꽃으로: 일정이 사라져 보이지 않게

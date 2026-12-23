@@ -81,7 +81,7 @@ export default function RoomTalk({ editing, onEditing, onInvite, ...props }: Pro
       <Modal
         open={unasked.length > 0}
         title="바꾼 날을 그대로 유지할까요?"
-        description={`${dayNames(unasked)}은 내 일정이 있지만 되는 날로 바꿨어요. 유지하면 이 방에서는 그날 아무 때나 가능한 걸로 계산해요.`}
+        description={`${dayNames(unasked)}은 내 일정을 가능한 시간에 포함해서 되는 날로 바꿨어요. 유지하면 이 방에서는 고른 일정을 빼지 않고 계산해요.`}
         actions={[
           { label: "유지하기", onClick: keep },
           { label: "내 일정 반영하기", soft: true, onClick: restore },

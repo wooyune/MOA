@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
@@ -13,24 +13,24 @@ import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameForm";
-import RoutineEditor, { useRoutineState, WeekBars } from "@/components/signup/RoutineEditor";
 import TermsViewer from "@/components/signup/TermsViewer";
 import RepeatRoom from "@/components/room/RepeatRoom";
 import RecordsOnboarding from "@/components/records/RecordsOnboarding";
 import { disableRecords } from "@/lib/records/api";
-import { myAvailMap, saveMyAvail } from "@/components/room/useRoomData";
+import AutoApply from "@/components/avail/AutoApply";
+import BaseSheet from "@/components/avail/BaseSheet";
+import { hasRoutine, MODE_NAME, type Mode } from "@/lib/avail";
 import { formatPhone, RECOVERY_QUESTIONS, signOut } from "@/lib/auth";
 import { fullName } from "@/lib/friends";
-import { memberName, playLabel, roomDays, whenLabel } from "@/lib/room";
+import { memberName, playLabel, whenLabel } from "@/lib/room";
 import { fetchMyRooms, type RoomWithMembers } from "@/lib/rooms";
-import { prefillRows, routineByDay, routineSummary, SlotMap, type Routine } from "@/lib/schedule";
+import { routineSummary } from "@/lib/schedule";
 import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { removeAllCovers } from "@/lib/records/cover";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
-import { today } from "@/lib/time";
 
 /** 알림 설정 스위치 (끄면 웹 푸시만 끊기고 알림창에는 남음). key는 user_settings.notify */
 export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string; types: string[] }[] }[] = [
@@ -59,29 +59,6 @@ const VIS: { v: Settings["visibility"]; label: string; desc: string }[] = [
   { v: "title", label: "제목까지 공개", desc: "일정 제목까지 보여요" },
 ];
 
-/** 루틴을 방들에 다시 채움: 오늘부터 남은 날의 내 가능한 시간을 새 루틴으로 바꿈 */
-async function applyRoutine(rooms: RoomWithMembers[], me: string, routine: Routine) {
-  const t = today();
-  for (const r of rooms) {
-    const from = r.range_start > t ? r.range_start : t;
-    if (from > r.range_end) continue;
-    const { data } = await sb().from("availability").select("id,user_id,date,start_min,end_min,kind").eq("room_id", r.id).eq("user_id", me);
-    const m = myAvailMap(r, (data ?? []) as never, me);
-    const fresh = new SlotMap(r.range_start, roomDays(r));
-    // 지난 날은 그대로 두고, 오늘부터는 루틴으로
-    const cut = m.index(from, 0);
-    for (let i = 0; i < cut; i++) fresh.bits[i] = m.bits[i];
-    for (const row of prefillRows(routine, from, r.range_end, r.playtime_min)) fresh.set(row.date, row.start_min, row.end_min, 1);
-    await saveMyAvail(r.id, me, fresh);
-    // 직접 푼 칸·"하루 종일 가능"으로 정한 날도 오늘부터는 지움
-    const picked = myAvailMap(r, (data ?? []) as never, me, "start");
-    if (picked.bits.some((b, i) => b && i >= cut)) {
-      picked.bits.fill(0, cut);
-      await saveMyAvail(r.id, me, picked, "start");
-    }
-  }
-}
-
 /** M-01 내 정보 */
 export default function MeView({ terms, privacy }: { terms: string; privacy: string }) {
   const router = useRouter();
@@ -89,15 +66,15 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const session = useSession();
   const { user, profile, settings, patchSettings } = session;
   const me = user!.id;
-  const [sheet, setSheet] = useState<"profile" | "routine" | "past" | "vis" | "recovery" | "install" | null>(null);
+  const [sheet, setSheet] = useState<"profile" | "past" | "vis" | "recovery" | "install" | null>(null);
   const install = useSyncExternalStore(subscribeInstall, installState, () => "manual" as InstallState);
   const [myQ, setMyQ] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 없음
   const [ask, setAsk] = useState<"logout" | "withdraw" | "records-off" | null>(null);
+  /** 평소 시작 가능한 시간 창 */
+  const [base, setBase] = useState<Mode | null>(null);
   const [recordsOn, setRecordsOn] = useState(false);
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
-  const [rooms, setRooms] = useState<RoomWithMembers[] | null>(null);
   const [past, setPast] = useState<RoomWithMembers[] | null>(null);
-  const [routineAsk, setRoutineAsk] = useState<{ routine: Routine; submitted: RoomWithMembers[] } | null>(null);
   const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
   const [perm, setPerm] = useState<NotificationPermission | "unsupported">("granted");
   const [testing, setTesting] = useState(false);
@@ -108,7 +85,6 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   };
 
   useEffect(() => {
-    fetchMyRooms().then(setRooms, () => setRooms([]));
     fetchMyRooms(true).then(setPast, () => setPast([]));
     rpc<string | null>("my_recovery_question").then(setMyQ, () => setMyQ(undefined));
     const t = setTimeout(() => {
@@ -116,29 +92,14 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
       const q = new URLSearchParams(window.location.search);
       if (q.has("withdraw")) void openWithdraw();
       if (q.has("routine")) {
-        setSheet("routine");
+        setBase("online");
         window.history.replaceState(null, "", "/me");
       }
     }, 0);
     return () => clearTimeout(t);
   }, []);
 
-  const byDay = useMemo(() => routineByDay(settings?.routine ?? []), [settings?.routine]);
-  const hasRoutine = !!settings?.routine?.length;
   const off = (key: string) => settings?.notify?.[key] === false;
-
-  const saveRoutine = async (routine: Routine) => {
-    try {
-      await patchSettings({ routine });
-      // 등록한(확정 전) 방은 루틴으로 계산돼 있으니, 다시 계산할지 묻는다. 등록 전인 방은 등록할 때 새 루틴이 쓰임
-      const submitted = (rooms ?? []).filter((r) => !r.confirmed_date && r.room_members.some((m) => m.user_id === me && !!m.submitted_at));
-      setSheet(null);
-      if (submitted.length) setRoutineAsk({ routine, submitted });
-      else toast("루틴을 저장했어요");
-    } catch {
-      toast("저장하지 못했어요. 다시 시도해주세요.");
-    }
-  };
 
   const row = (label: ReactNode, value: ReactNode, onClick: () => void) => (
     <button type="button" onClick={onClick} className="flex min-h-[52px] w-full items-center gap-2 border-b border-line text-left last:border-0">
@@ -164,21 +125,24 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
         </Button>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-card bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
-        <div className="flex items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-body font-bold">{hasRoutine ? "루틴 · 평소 게임 시간" : "루틴 · 아직 없어요"}</p>
-            <p className="text-caption font-normal text-sub">{hasRoutine ? routineSummary(settings?.routine) : "평소 게임 시간을 정해 두면 모임방에 미리 채워져요."}</p>
-          </div>
-          <Button size="sm" variant={hasRoutine ? "ghost" : "primary"} onClick={() => setSheet("routine")}>
-            {hasRoutine ? "바꾸기" : "설정하기"}
-          </Button>
+      <section aria-label="평소 시작 가능한 시간" className="rounded-card bg-surface px-4 pb-1 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
+        <h2 className="text-body font-bold">평소 시작 가능한 시간</h2>
+        <p className="pb-1 pt-1 text-caption font-normal leading-normal text-sub">정해 두면 모임방에 응답할 때 바로 쓸 수 있어요. 날짜별로는 홈의 [모임 가능일]에서 정해요.</p>
+        {(["online", "offline"] as const).map((m) => {
+          const r = m === "online" ? settings?.routine : settings?.routine_offline;
+          return (
+            <button key={m} type="button" onClick={() => setBase(m)} className="flex min-h-[56px] w-full items-center gap-2 border-b border-line py-2 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{MODE_NAME[m]}</span>
+                <span className="block text-caption font-normal text-sub">{hasRoutine(r) ? routineSummary(r) : "아직 정하지 않았어요"}</span>
+              </span>
+              <Icon name="forward" size={16} className="text-sub" />
+            </button>
+          );
+        })}
+        <div className="[&>div]:border-0">
+          <AutoApply />
         </div>
-        {hasRoutine && (
-          <div className="hidden md:block">
-            <WeekBars byDay={byDay} />
-          </div>
-        )}
       </section>
     </div>
   );
@@ -284,7 +248,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
       </div>
 
       {sheet === "profile" && profile && <ProfileSheet onClose={() => setSheet(null)} />}
-      {sheet === "routine" && <RoutineSheet initial={settings?.routine} onClose={() => setSheet(null)} onSave={saveRoutine} />}
+      {base && <BaseSheet mode={base} onClose={() => setBase(null)} />}
       {sheet === "recovery" && (
         <RecoverySheet
           current={myQ ?? null}
@@ -333,32 +297,6 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
 
       {doc && <TermsViewer title={doc === "terms" ? "이용약관" : "개인정보 처리방침"} source={doc === "terms" ? terms : privacy} onClose={() => setDoc(null)} />}
 
-      <Modal
-        open={!!routineAsk}
-        title={`참여 중인 방 ${routineAsk?.submitted.length ?? 0}개에도 적용할까요?`}
-        description={routineAsk?.submitted.map((r) => r.name).join(", ")}
-        actions={[
-          {
-            label: `${routineAsk?.submitted.length ?? 0}개 방에도 적용`,
-            onClick: async () => {
-              const a = routineAsk!;
-              setRoutineAsk(null);
-              await applyRoutine(a.submitted, me, a.routine).then(
-                () => toast(`루틴을 ${a.submitted.length}개 방에도 적용했어요`),
-                () => toast("일부 방에 적용하지 못했어요"),
-              );
-            },
-          },
-          {
-            label: "새로 들어갈 방에만",
-            onClick: () => {
-              setRoutineAsk(null);
-              toast("루틴을 저장했어요");
-            },
-          },
-        ]}
-        onClose={() => setRoutineAsk(null)}
-      />
       {recordsOn && <RecordsOnboarding onClose={() => setRecordsOn(false)} onDone={() => router.push("/records")} />}
       <Modal
         open={ask === "records-off"}
@@ -545,37 +483,6 @@ function ProfileSheet({ onClose }: { onClose: () => void }) {
       </div>
       <NicknameFields form={form} profile={p} />
       <p className="pt-3 text-caption font-normal leading-normal text-sub">태그를 바꾸면 예전 {fullName(p)}로는 더 이상 찾을 수 없어요.</p>
-    </Sheet>
-  );
-}
-
-function RoutineSheet({ initial, onClose, onSave }: { initial: Routine | null | undefined; onClose: () => void; onSave: (r: Routine) => Promise<void> }) {
-  const state = useRoutineState(initial);
-  const [busy, setBusy] = useState(false);
-  return (
-    <Sheet
-      open
-      wide
-      onClose={onClose}
-      title="평소 게임 시간"
-      footer={
-        <Button
-          block
-          size="lg"
-          disabled={state.empty}
-          loading={busy}
-          onClick={async () => {
-            setBusy(true);
-            await onSave(state.rules);
-            setBusy(false);
-          }}
-        >
-          저장
-        </Button>
-      }
-    >
-      <p className="pb-4 text-[13px] text-sub">고르는 시간은 <b className="font-semibold text-ink">게임을 시작할 수 있는 시간</b>이에요. 모임방에서는 그 방의 플레이 시간만큼 뒤까지 &apos;가능&apos;으로 채워져요.</p>
-      <RoutineEditor state={state} />
     </Sheet>
   );
 }

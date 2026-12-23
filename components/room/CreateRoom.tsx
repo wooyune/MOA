@@ -15,7 +15,8 @@ import TopBar from "@/components/layout/TopBar";
 import MiniCalendar from "@/components/calendar/MiniCalendar";
 import { errorText } from "@/lib/data";
 import { rpc, sb } from "@/lib/supabase/client";
-import { PlayField, PrefField } from "./TimeFields";
+import { ModeField, PlayField, PrefField } from "./TimeFields";
+import { hasRoutine, type Mode } from "@/lib/avail";
 import { PREF_OPTIONS } from "@/lib/room";
 import { addDays, addMonths, dateLabel, diffDays, monthEnd, today, type DateStr } from "@/lib/time";
 
@@ -53,6 +54,8 @@ export default function CreateRoom() {
     return () => { live = false; };
   }, [me, settings?.records_enabled]);
   const [play, setPlay] = useState<number | null>(null);
+  /** 진행 방식. 고르지 않으면 만들 수 없음 */
+  const [mode, setMode] = useState<Mode | null>(null);
   /** 추천에 시간까지 넣을지. 끄면 날짜만 추천 (시간 입력은 그대로) */
   const [useTime, setUseTime] = useState(true);
   const [start, setStart] = useState<DateStr>(t);
@@ -71,6 +74,7 @@ export default function CreateRoom() {
       setInvites(item.ids);
       if (item.start && item.end && item.start>=today()) {setStart(item.start);setEnd(item.end);}
       if (item.time === false) setUseTime(false);
+      if (item.mode) setMode(item.mode);
       if (item.play) setPlay(item.play);
       if (item.capacity) setCapRaw(item.capacity);
       if (item.pref) setPref(item.pref);
@@ -90,7 +94,7 @@ export default function CreateRoom() {
 
   const dirty = !!(name || game || play);
   const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
-  const ready = game.trim().length > 0 && !!play && !!cap;
+  const ready = game.trim().length > 0 && !!play && !!cap && !!mode;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -99,7 +103,7 @@ export default function CreateRoom() {
     if (!ready || busy) return;
     setBusy(true);
     try {
-      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, ...(useTime ? {} : { p_use_time: false }) });
+      const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, p_meet_mode: mode, ...(useTime ? {} : { p_use_time: false }) });
       if (me && invites.length) stage(me, id, invites);
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
@@ -207,7 +211,7 @@ export default function CreateRoom() {
         </span>
         <div>
           <p className="text-sm font-bold">가능 시간을 모아 후보를 찾아요</p>
-          <p className="text-caption font-normal leading-normal text-sub">{settings?.routine?.length ? "방을 만들면 내 루틴으로 가능 시간을 제출해요." : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
+          <p className="text-caption font-normal leading-normal text-sub">{mode && hasRoutine(mode === "offline" ? settings?.routine_offline : settings?.routine) ? `방을 만들면 내 ${mode === "offline" ? "오프라인" : "온라인"} 가능일로 제출해요.` : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -230,6 +234,7 @@ export default function CreateRoom() {
               {gameField}
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
               {nameField}
+              <ModeField mode={mode} setMode={setMode} hint="멤버마다 온라인과 오프라인 가능일을 따로 정해 둘 수 있어요." />
               {capField}
               <PlayField play={play} setPlay={setPlay} />
               <PrefField pref={pref} setPref={setPref} />

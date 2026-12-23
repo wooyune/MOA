@@ -21,13 +21,15 @@ type Props = {
   actions: Action[];
   cancelLabel?: string;
   onClose: () => void;
+  /** 버튼 이름이 길 때: 행동이 하나여도 세로로 쌓음 */
+  stack?: boolean;
 };
 
 /**
  * C-01 확인 팝업.
  * 규칙: 버튼은 [취소]와 동작 이름 버튼([삭제] [나가기] [확정] …). 위험한 동작은 빨간색.
  */
-export default function Modal({ open, title, description, actions, cancelLabel = "취소", onClose }: Props) {
+export default function Modal({ open, title, description, actions, cancelLabel = "취소", onClose, stack }: Props) {
   const titleId = useId();
   const boxRef = useRef<HTMLDivElement>(null);
 
@@ -39,7 +41,7 @@ export default function Modal({ open, title, description, actions, cancelLabel =
   }, [open]);
 
   if (!open) return null;
-  const stacked = actions.length > 1;
+  const stacked = stack || actions.length > 1;
 
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   // 확인 팝업은 늘 맨 위 (시트도 body로 빠지므로 z를 더 높게), 부모 끌기 동작으로 이벤트가 새지 않게
@@ -57,7 +59,7 @@ export default function Modal({ open, title, description, actions, cancelLabel =
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-[340px] rounded-card bg-cream px-[18px] pb-[18px] pt-[22px] shadow-[0_16px_40px_rgba(31,42,68,0.18)]"
+        className="max-h-[88dvh] w-full max-w-[340px] overflow-y-auto rounded-card bg-cream px-[18px] pb-[18px] pt-[22px] shadow-[0_16px_40px_rgba(31,42,68,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-subtitle font-bold">

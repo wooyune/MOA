@@ -10,7 +10,7 @@ declare
   slots jsonb := jsonb_build_array(jsonb_build_object('date',d,'start_min',0,'end_min',1440));
 begin
   assert not has_function_privilege('anon','public.set_room_time(uuid,boolean,int,int,int)','execute');
-  assert not has_function_privilege('anon','public.create_room(text,text,int,date,date,int,int,int,int,boolean)','execute');
+  assert not has_function_privilege('anon','public.create_room(text,text,int,date,date,int,int,int,int,boolean,text)','execute');
   perform set_config('request.jwt.claims',json_build_object('sub',a,'role','authenticated')::text,true);
 
   -- 예전 앱처럼 인자 없이 부르면 시간 포함
