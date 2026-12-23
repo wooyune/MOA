@@ -63,7 +63,7 @@ function body(n: Noti): string {
     case "room_invite":
       return `${actor}님이 모임에 초대했어요.`;
     case "offline_routine":
-      return "평소 오프라인 모임을 할 수 있는 시간을 등록해 주세요.";
+      return "오프라인 평소 플레이 가능 시간을 등록해 주세요.";
     case "member_left":
       return `${actor}님이 모임방을 나갔어요.`;
     case "became_host":

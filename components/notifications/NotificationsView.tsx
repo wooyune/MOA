@@ -92,7 +92,7 @@ function text(n: Noti): ReactNode {
         </>
       );
     case "offline_routine":
-      return <>{room} 모임은 오프라인이에요. 평소 오프라인 모임을 할 수 있는 시간을 등록해 주세요</>;
+      return <>{room} 모임은 오프라인이에요. 평소 플레이 가능 시간을 등록해 주세요</>;
     case "member_left":
       return <>{actor}님이 {room} 모임방을 나갔어요</>;
     case "became_host":

@@ -38,7 +38,7 @@ export default function RoomView({ id }: { id: string }) {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
   const [seen, setSeen] = useState(false);
-  /** 오프라인 활동 가능 시간 안내에 이번에 답했는지. 거부는 user_settings.notify에 남아 다시 묻지 않음 */
+  /** 오프라인 플레이 가능 시간 안내에 이번에 답했는지. 거부는 user_settings.notify에 남아 다시 묻지 않음 */
   const [offlineAsked, setOfflineAsked] = useState(false);
   const [baseOpen, setBaseOpen] = useState(false);
 
@@ -103,7 +103,7 @@ export default function RoomView({ id }: { id: string }) {
     );
   }
 
-  // 조율 중인 오프라인 모임인데 오프라인 활동 가능 시간이 없으면 물음. 거부하면 어느 방에서도 다시 묻지 않음
+  // 조율 중인 오프라인 모임인데 오프라인 플레이 가능 시간이 없으면 물음. 거부하면 어느 방에서도 다시 묻지 않음
   const offlineAsk =
     room.meet_mode === "offline" && !room.confirmed_date && !room.ended_at && !!settings && !hasRoutine(settings.routine_offline) && settings.notify?.offline_routine !== false && !offlineAsked && !invite && nav.page === "room";
   const refuseOffline = () => {
@@ -205,10 +205,10 @@ export default function RoomView({ id }: { id: string }) {
 
       <Modal
         open={offlineAsk}
-        title="오프라인 활동 가능 시간을 등록해 주세요"
+        title="오프라인 플레이 가능 시간을 등록해 주세요"
         description={
           <>
-            이 모임은 오프라인이에요. 평소 오프라인 모임을 할 수 있는 시간을 시작부터 끝까지 등록해 두면 다음 오프라인 모임에서도 바로 쓸 수 있어요.
+            이 모임은 오프라인이에요. 평소 플레이 가능 시간을 등록해 두면 다음 오프라인 모임에서도 바로 쓸 수 있어요.
             <span className="mt-2 block">
               {!mine.submitted_at ? "등록해도 [응답 제출]을 누르기 전에는 제출되지 않아요." : mine.linked_at ? "홈 가능일과 연결된 이 모임의 응답에도 바로 반영돼요." : "이미 낸 응답은 바뀌지 않아요."}
             </span>
