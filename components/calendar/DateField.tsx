@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Segmented from "@/components/common/Segmented";
@@ -51,7 +51,7 @@ export default function DateField({
         aria-expanded={open}
         className="flex min-h-[52px] items-center gap-2 rounded-lg bg-surface px-4 py-2 text-left text-base shadow-[inset_0_0_0_1.5px_var(--color-border)]"
       >
-        <span className="min-w-0 flex-1">{period ? `${label(period.from).replace(/ \(.\)$/, "")} ~ ${label(period.to).replace(/ \(.\)$/, "")}` : dateLabel(date)}</span>
+        <span className="min-w-0 flex-1">{period ? `${label(period.from).replace(/ \(.\)$/, "")} ~ ${period.from.slice(0, 4) === period.to.slice(0, 4) ? plain(period.to) : label(period.to).replace(/ \(.\)$/, "")}` : dateLabel(date)}</span>
         {badge && <span className="shrink-0 rounded-xs bg-sky-light px-2 py-0.5 text-caption font-bold">{badge}</span>}
         <Icon name="down" size={18} className="shrink-0 text-sub" />
       </button>
@@ -88,6 +88,11 @@ function Panel({ date, period, side, blocked, onClose, onDay, onPeriod }: { date
     setNext("end");
     setKeepEnd(false);
   };
+  // 두 날을 다 고르면 [선택한 기간 적용]이 보이게 (작은 폰은 달력 아래로 밀려 있음)
+  const foot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (mode === "period" && b) foot.current?.scrollIntoView({ block: "nearest" });
+  }, [mode, b]);
   const days = a && b ? diffDays(a, b) + 1 : 0;
   const guide = !a ? "시작일을 눌러 주세요" : !b ? "이제 종료일을 눌러 주세요" : keepEnd ? "새 시작일을 눌러 주세요" : next === "end" ? "새 종료일을 눌러 주세요" : days === 1 ? "하루 일정이에요" : `총 ${days}일`;
   const box = (k: Side, name: string, v: DateStr | null) => {
@@ -169,7 +174,7 @@ function Panel({ date, period, side, blocked, onClose, onDay, onPeriod }: { date
               </button>
             )}
           </div>
-          <div className="flex gap-2">
+          <div ref={foot} className="flex scroll-mb-3 gap-2">
             <Button variant="ghost" className="shrink-0" onClick={onClose}>
               취소
             </Button>

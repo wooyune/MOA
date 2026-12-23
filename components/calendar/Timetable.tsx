@@ -38,7 +38,6 @@ type Props = {
   /** 처음 스크롤 위치를 다시 맞출 때 바꾸는 값 (날짜) */
   resetKey?: string;
   focusEvents?: boolean;
-  untimedCount?: number;
   readOnly?: boolean;
 };
 
@@ -92,7 +91,7 @@ function lanes(blocks: TBlock[]) {
  * - 칸 위에서 끌면 스크롤. 빈 칸을 누르면 그 시각으로 입력창
  * - 홈은 0.5초 길게 누른 뒤 끌면 여러 칸 고르기
  */
-export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly, focusEvents = false, untimedCount = 0 }: Props) {
+export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly, focusEvents = false }: Props) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(0);
@@ -123,14 +122,14 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
         const offset = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
         scroller.scrollTop = offset + start / 30 * ROW - 40;
       } else {
-        scroller.scrollTop = focusEvents && untimedCount ? 0 : 24 * ROW - 8;
+        scroller.scrollTop = 24 * ROW - 8;
       }
     }
     if (!focusEvents) return;
     const update = () => {
       const top = scroller.getBoundingClientRect().top - grid.getBoundingClientRect().top;
       const bottom = top + scroller.clientHeight;
-      setAbove(blocks.filter((b) => hiddenAbove(b, top)).length + (top >= 0 ? untimedCount : 0));
+      setAbove(blocks.filter((b) => hiddenAbove(b, top)).length);
       setBelow(blocks.filter((b) => hiddenBelow(b, bottom)).length);
     };
     const observer = new ResizeObserver(update);
@@ -141,7 +140,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
       scroller.removeEventListener("scroll", update);
       observer.disconnect();
     };
-  }, [blocks, focusEvents, resetKey, untimedCount]);
+  }, [blocks, focusEvents, resetKey]);
 
   const jump = (up: boolean) => {
     const grid = gridRef.current;

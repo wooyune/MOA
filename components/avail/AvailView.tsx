@@ -638,7 +638,7 @@ function PickBar({
               {days.map((d) => (
                 <li key={d} className="flex min-h-11 items-center gap-2 border-b border-line text-[13px] last:border-0">
                   <b className="shrink-0">{dateLabel(d)}</b>
-                  <span className="min-w-0 flex-1 truncate text-sub">{state(d)}</span>
+                  <span className="min-w-0 flex-1 text-caption font-normal text-sub">{state(d)}</span>
                   <button type="button" aria-label={`${dateLabel(d)} 빼기`} onClick={() => onDays(days.filter((x) => x !== d))} className="flex size-11 shrink-0 items-center justify-center text-sub">
                     <Icon name="close" size={16} />
                   </button>

@@ -376,10 +376,11 @@ export default function HomeView() {
       : setEditor({ mode: "edit", event: ev, occurrence: ev.period_end_min ? ev.date : selected });
   const spans = [...untimed.filter((ev) => ev.period_end_min), ...segs.filter(fullPeriod).map((s) => s.event)];
   const untimedDay = untimed.filter((ev) => !ev.period_end_min);
-  const untimedStrip = (
-    <>
+  // 시간표와 같이 스크롤되면 안 보여서 머리에 붙여 둠
+  const untimedStrip = untimed.length + spans.length > 0 && (
+    <div className="max-h-[40dvh] overflow-y-auto p-px">
       {untimedDay.length > 0 && (
-        <div className="mb-2 flex flex-wrap gap-1.5" aria-label="시간 없는 일정">
+        <div className="flex flex-wrap gap-1.5" aria-label="시간 없는 일정">
           {untimedDay.map((ev) => (
             <button
               key={ev.id}
@@ -394,7 +395,7 @@ export default function HomeView() {
         </div>
       )}
       {spans.length > 0 && (
-        <div className="mb-3 rounded-lg bg-surface shadow-[0_0_0_1px_var(--color-line)]">
+        <div className={`rounded-lg bg-surface shadow-[0_0_0_1px_var(--color-line)] ${untimedDay.length ? "mt-2" : ""}`}>
           <button type="button" aria-expanded={stripOpen} onClick={() => setStripOpen(!stripOpen)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-[13px] font-bold">
             <span className="flex shrink-0 gap-1" aria-hidden>
               {spans.slice(0, 3).map((ev) => (
@@ -418,7 +419,7 @@ export default function HomeView() {
           )}
         </div>
       )}
-    </>
+    </div>
   );
   const timetable = !events ? (
     <div className="flex flex-col gap-2 pt-2">
@@ -426,12 +427,9 @@ export default function HomeView() {
       <Skeleton className="h-10 w-3/4" />
     </div>
   ) : (
-    <>
-      {untimedStrip}
       <Timetable
         resetKey={selected}
         focusEvents={pc}
-        untimedCount={untimed.length}
         blocks={blocksOn(selected)}
         routine={routineSegments(settings?.routine, selected)}
         dayOff={false}
@@ -444,7 +442,6 @@ export default function HomeView() {
           blocks: blocksOn(next),
         }}
       />
-    </>
   );
   const todoPane = !todoData ? (
     <div className="flex flex-col gap-2 pt-2">
@@ -568,6 +565,7 @@ export default function HomeView() {
                 {tab === "time" && timeButtons}
               </div>
               {tabs}
+              {tab === "time" && untimedStrip}
             </div>
           }
           footer={tab === "time" ? selectionBar : undefined}
@@ -609,11 +607,8 @@ export default function HomeView() {
           setPanel(false);
           setSelection(null);
         }}
-        header={
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">{dayTitle}</div>
-          </div>
-        }
+        header={dayTitle}
+        strip={untimedStrip}
         footer={selectionBar ?? <div className="flex justify-end gap-2">{timeButtons}</div>}
       >
         {timetable}
@@ -719,7 +714,7 @@ function WeekCalendar({
 
 function ViewToggle({ view, onChange }: { view: "month" | "week"; onChange: (v: "month" | "week") => void }) {
   return (
-    <div role="radiogroup" aria-label="보기" className="mr-1 flex h-8 rounded-full bg-fill p-0.5">
+    <div role="radiogroup" aria-label="보기" className="flex h-8 rounded-full bg-fill p-0.5">
       {(["month", "week"] as const).map((v) => (
         <button
           key={v}

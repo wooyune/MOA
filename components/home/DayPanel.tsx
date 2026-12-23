@@ -7,7 +7,7 @@ import Icon from "@/components/common/Icon";
  * H-01 모바일 상세 시간표: 홈 위에 덮는 전체 화면 칸.
  * 주소는 그대로 두고 history 한 칸을 쌓아서, 휴대폰 뒤로 가기로 닫혀요(홈의 날짜·스크롤은 그대로).
  */
-export default function DayPanel({ open, onClose, header, footer, children }: { open: boolean; onClose: () => void; header: ReactNode; footer?: ReactNode; children: ReactNode }) {
+export default function DayPanel({ open, onClose, header, strip, footer, children }: { open: boolean; onClose: () => void; header: ReactNode; /** 머리 아래 고정 줄 (기간·시간 없는 일정) */ strip?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   const closeRef = useRef(onClose);
   useEffect(() => {
     closeRef.current = onClose;
@@ -44,6 +44,7 @@ export default function DayPanel({ open, onClose, header, footer, children }: { 
         </button>
         <div className="min-w-0 flex-1 pt-1">{header}</div>
       </div>
+      {strip && <div className="shrink-0 border-b border-line px-4 py-2">{strip}</div>}
       <div data-scroll className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-2">
         {children}
       </div>

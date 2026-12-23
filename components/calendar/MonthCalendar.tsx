@@ -92,11 +92,11 @@ export default function MonthCalendar({
 
   return (
     <div className="select-none">
-      <div className="flex items-center gap-1.5 pb-2">
+      <div className="flex flex-wrap items-center gap-x-1.5 pb-2">
         <h2 className={size === "sm" ? "text-body font-bold" : "text-title2 font-extrabold tracking-[-0.02em]"}>
           {onMonthChange && !title ? (
             // 누르면 년·월 휠이 열려요
-            <button type="button" onClick={() => setPicking(true)} aria-label={`${monthLabel(m)}, 년·월 바꾸기`} className="-mx-1 flex min-h-9 items-center gap-0.5 rounded-md px-1 active:bg-fill">
+            <button type="button" onClick={() => setPicking(true)} aria-label={`${monthLabel(m)}, 년·월 바꾸기`} className="-mx-1 flex min-h-9 items-center gap-0.5 whitespace-nowrap rounded-md px-1 active:bg-fill">
               {monthLabel(m)}
               <Icon name="down" size={size === "sm" ? 16 : 20} className="text-sub" />
             </button>
@@ -106,7 +106,7 @@ export default function MonthCalendar({
         </h2>
         {titleAside}
         {showToday && onToday && monthStart(t) !== m && (
-          <button type="button" onClick={onToday} className="h-7 rounded-full bg-lime px-2.5 text-caption font-bold">
+          <button type="button" onClick={onToday} className="h-7 shrink-0 rounded-full bg-lime px-2.5 text-caption font-bold">
             오늘
           </button>
         )}
@@ -155,7 +155,7 @@ export default function MonthCalendar({
           if (hideOutside && !inMonth) return <span key={d} />;
           const fl = l.flower;
           const base = fl ? "" : l.className ?? (isToday ? "bg-lime" : "");
-          const flowerText = fl ? (fl.status ? (fl.status === "none" ? "text-gray-text" : sunday ? "text-danger-text" : "text-ink") : fl.off && !fl.colors.length ? "text-gray-text" : fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
+          const flowerText = fl ? (fl.status && inMonth ? (fl.status === "none" ? "text-gray-text" : sunday ? "text-danger-text" : "text-ink") : fl.off && !fl.colors.length ? "text-gray-text" : inMonth && fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
           return (
             <button
               key={d}
