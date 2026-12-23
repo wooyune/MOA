@@ -309,6 +309,18 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       )}
     </>
   );
+  /** 진행 방식을 아직 안 정한 예전 방: 방장에게만, 정하면 사라짐 */
+  const modeCard = talking && isHost && !room.meet_mode && (
+    <section data-guide="mode" className="flex flex-col gap-3 rounded-xl bg-lime px-4 py-3.5 md:flex-row md:items-center md:gap-4">
+      <div className="min-w-0 flex-1">
+        <p className="text-body font-bold">방장님은 방을 온라인/오프라인 중 하나로 정해 주세요</p>
+        <p className="mt-0.5 text-[13px] leading-normal text-sub">정해도 이미 낸 응답은 그대로예요.</p>
+      </div>
+      <Button variant="soft" onClick={() => setAsk("mode")}>
+        진행 방식 정하기
+      </Button>
+    </section>
+  );
   const status = !confirmed && (
     <>
       <section className={`${CARD} px-3.5`}>
@@ -337,15 +349,6 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
               홈 가능일과 연결하기
             </button>
           )}
-        </section>
-      )}
-      {talking && isHost && !room.meet_mode && (
-        <section data-guide="mode" className="rounded-xl bg-routine px-4 py-3.5">
-          <p className="text-sm font-bold">온라인인지 오프라인인지 아직 정하지 않았어요</p>
-          <p className="mt-0.5 text-[13px] leading-normal text-sub">정하지 않아도 지금처럼 쓸 수 있어요. 정해도 모두의 응답은 그대로예요.</p>
-          <button type="button" onClick={() => setAsk("mode")} className="h-11 text-sm font-bold text-navy">
-            진행 방식 정하기
-          </button>
         </section>
       )}
     </>
@@ -458,6 +461,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
               {tags}
               <p className="break-words text-sm text-sub">{info}</p>
             </div>
+            {modeCard}
             {confirmed ? (
               <div className="flex w-full flex-col gap-4 md:max-w-2xl">{cards}</div>
             ) : pc ? (

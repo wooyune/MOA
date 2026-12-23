@@ -94,7 +94,9 @@ export default function CreateRoom() {
 
   const dirty = !!(name || game || play);
   const prefOpt = PREF_OPTIONS.find((o) => o.key === pref) ?? PREF_OPTIONS[0];
-  const ready = game.trim().length > 0 && !!play && !!cap && !!mode;
+  /** 아직 안 정한 필수 항목. 화면에 나오는 순서 */
+  const missing = [!game.trim() && "작품명", !mode && "진행 방식", !cap && "총원", !play && "플레이타임"].filter(Boolean);
+  const ready = missing.length === 0;
   const deadline = addDays(t, 14);
 
   const back = () => (dirty ? setLeave(true) : router.push("/rooms"));
@@ -232,7 +234,7 @@ export default function CreateRoom() {
             <div className="flex min-w-0 flex-col gap-5">
               {gameField}
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
-              <ModeField mode={mode} setMode={setMode} hint="멤버마다 온라인과 오프라인 가능일을 따로 정해 둘 수 있어요." />
+              <ModeField required mode={mode} setMode={setMode} hint="온라인과 오프라인 중 하나를 골라야 만들 수 있어요. 멤버마다 온라인과 오프라인 가능일을 따로 정해 둘 수 있어요." />
               {timeField}
               {capField}
             </div>
@@ -258,13 +260,18 @@ export default function CreateRoom() {
               {notice}
             </div>
           </div>
-          <div className="sticky bottom-0 mt-6 bg-cream pb-[env(safe-area-inset-bottom)] pt-2 md:static md:flex md:justify-end md:gap-2 md:bg-transparent">
+          <div className="sticky bottom-0 mt-6 bg-cream pb-[env(safe-area-inset-bottom)] pt-2 md:static md:flex md:items-center md:justify-end md:gap-2 md:bg-transparent">
+            {!ready && (
+              <p id="create-missing" className="pb-1.5 text-center text-caption font-normal text-sub md:pb-0 md:pr-2">
+                아직 안 정한 것: {missing.join(" · ")}
+              </p>
+            )}
             <span className="hidden md:block">
               <Button variant="ghost" onClick={back}>
                 취소
               </Button>
             </span>
-            <Button size="lg" block disabled={!ready} loading={busy} onClick={submit} className="md:!h-11 md:!w-auto">
+            <Button size="lg" block disabled={!ready} aria-describedby={ready ? undefined : "create-missing"} loading={busy} onClick={submit} className="md:!h-11 md:!w-auto">
               모임 만들기
             </Button>
           </div>
