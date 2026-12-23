@@ -10,7 +10,7 @@ type Snapshot = {
   me: string;
   guests: Guest[];
   room: RoomRow;
-  members: { id: string; name: string; submitted: boolean }[];
+  members: { id: string; name: string; submitted: boolean; host?: boolean }[];
   busy: BusyRow[];
   avail: AvailRow[];
 };
@@ -38,7 +38,14 @@ function publicView({ me, guests, room, members, avail, busy, recovery }: Snapsh
     people.push(guestMember(room.id, g));
     for (const slot of g.slots ?? []) rows.push({ ...slot, user_id: g.id });
   }
-  return { me, recovery, room: { ...room, room_members: people }, avail: rows };
+  const host = members.findIndex((m) => m.host);
+  return {
+    me,
+    recovery,
+    // 방장은 계정 번호 대신 별칭으로만 알려 줌
+    room: { ...room, host_id: host < 0 ? null : "member-" + host, room_members: people },
+    avail: rows,
+  };
 }
 
 function reply(body: unknown, status = 200) {

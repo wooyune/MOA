@@ -1,19 +1,23 @@
 "use client";
+
 import { useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { alternatives } from "@/lib/alternatives";
-import { addDays, addMonths, monthEnd, shortDate, durationLabel, hhmm, today } from "@/lib/time";
-import { nextRoom } from "@/lib/records/roomDraft";
-import { isDateOnly, PREF_OPTIONS, whenLabel, type DayStat } from "@/lib/room";
-import type { PaneProps } from "./RoomParts";
 import Button from "@/components/common/Button";
+import Sheet from "@/components/common/Sheet";
+import { alternatives } from "@/lib/alternatives";
+import { nextRoom } from "@/lib/records/roomDraft";
+import { isDateOnly, PREF_OPTIONS, type DayStat } from "@/lib/room";
+import { addDays, addMonths, durationLabel, hhmm, monthEnd, shortDate, today, type DateStr } from "@/lib/time";
+import { Line } from "./RoomParts";
+import type { Board } from "./useBoard";
 
-export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProps & { onDay: (date: string) => void }) {
-  const { room, avail, busy } = data;
+/** 조건을 바꾸면: 선호 시간 밖 · 플레이타임 30분 줄이기 · 한 명 없이 · 기간을 늘려 새 모임. 보기만 하고 설정은 바꾸지 않음 */
+export default function Alternatives({ b, me, onDay, onSettings, onClose }: { b: Board; me: string; onDay: (d: DateStr) => void; onSettings: () => void; onClose: () => void }) {
+  const { room, data, calc } = b;
   const router = useRouter();
-  const result = useMemo(() => alternatives(room, calc, avail, busy), [room, calc, avail, busy]);
-  if (!result) return null;
+  const result = useMemo(() => alternatives({ ...room, use_time: b.view === "time" }, calc, data.avail, data.busy), [room, b.view, calc, data]);
   const nextEnd = addDays(room.range_end, 7);
+  const canExtend = nextEnd >= today() && nextEnd <= monthEnd(addMonths(today(), 12));
   const extend = () => {
     const ids = room.room_members.filter((m) => !m.guest && m.user_id !== me).map((m) => m.user_id);
     router.push(
@@ -28,47 +32,26 @@ export default function Alternatives({ data, calc, me, isHost, onDay }: PaneProp
       }),
     );
   };
-  const option = (label: string, days: DayStat[], preview = false) =>
-    days.length > 0 && (
-      <div className="mt-3">
-        <p className="font-bold">
-          {label} · {days.length}일
-        </p>
-        <ul className="flex flex-wrap gap-1.5 pt-1.5">
-          {days.slice(0, 3).map((d) => (
-            <li key={d.date}>
-              {preview ? (
-                <span className="block py-1 text-caption">
-                  {shortDate(d.date)} {hhmm(d.start!)} 시작
-                </span>
-              ) : (
-                <button type="button" onClick={() => onDay(d.date)} className="rounded-lg bg-surface px-2 py-2 font-semibold text-navy">
-                  {whenLabel(room, d.date, d.start!, { short: true, end: false })}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
+  const text = (days: DayStat[]) => `${days.slice(0, 3).map((d) => `${shortDate(d.date)}${b.view === "time" && d.start !== null ? ` ${hhmm(d.start)}` : ""}`).join(", ")}${days.length > 3 ? ` 외 ${days.length - 3}일` : ""}`;
+  const time = b.view === "time" && result;
+  const none = !result || (!result.flexible.length && !result.shorter.length);
   return (
-    <details className="rounded-xl bg-sky-light p-4 text-sm">
-      <summary className="cursor-pointer font-bold">모두 가능한 후보가 없어요 · 대안 보기</summary>
-      <p className="pt-2 text-caption text-sub">{isDateOnly(room) ? "제출된 날짜로" : "제출된 시간으로"} 계산한 미리보기예요. 방 설정은 바뀌지 않아요.</p>
-      {option("선호 시간 밖에서 전원 가능", result.flexible)}
-      {option(durationLabel(room.playtime_min - 30) + "으로 줄이면 전원 가능", result.shorter, true)}
-      {option(`${calc.total}명 중 ${calc.total - 1}명 가능`, result.fewer)}
-      {!result.flexible.length && !result.shorter.length && !result.fewer.length && (
-        <p className="mt-2">{isDateOnly(room) ? "인원" : "시간이나 인원"} 조건을 바꿔도 후보가 없어요. 각자 가능한 날짜를 더 추가해 보세요.</p>
-      )}
-      {isHost && nextEnd >= today() && nextEnd <= monthEnd(addMonths(today(), 12)) && (
-        <div className="mt-3">
-          <Button block variant="outline" onClick={extend}>
-            기간을 1주 늘려 새 모임 준비
-          </Button>
-          <p className="mt-2 text-caption text-sub">추가 기간은 새 방에서 다시 응답받아요. 친구 초대는 생성 후 확인해 주세요.</p>
-        </div>
-      )}
-    </details>
+    <Sheet
+      open
+      onClose={onClose}
+      title="조건을 바꾸면"
+      footer={
+        <Button size="lg" block variant="soft" onClick={onSettings}>
+          모임 설정에서 바꾸기
+        </Button>
+      }
+    >
+      {time && result.flexible.length > 0 && <Line title="선호 시작 시간대 밖이면" sub={`모두 되는 날이 ${result.flexible.length}일 있어요: ${text(result.flexible)}`} />}
+      {time && result.shorter.length > 0 && <Line title={`플레이타임을 ${durationLabel(room.playtime_min - 30)}으로 줄이면`} sub={`모두 되는 날이 ${result.shorter.length}일 있어요: ${text(result.shorter)}`} />}
+      {none && <p className="py-2 text-[13px] text-sub">시간 조건을 바꿔도 모두 되는 날은 없어요.</p>}
+      {result && result.fewer.length > 0 && <Line title="한 명 없이 진행하면" sub={`되는 날이 ${result.fewer.length}일 있어요: ${text(result.fewer)}`} label="한 명 없이 되는 첫 날 보기" onClick={() => onDay(result.fewer[0].date)} />}
+      {canExtend && <Line title="기간을 1주 늘려 새 모임 준비하기" sub="새 방에서 다시 응답받아요. 이 방은 그대로예요" onClick={extend} />}
+      <p className="pt-2 text-[13px] text-sub">여기서 보기만 해서는 설정이 바뀌지 않아요.</p>
+    </Sheet>
   );
 }

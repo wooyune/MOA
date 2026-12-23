@@ -1,0 +1,608 @@
+"use client";
+
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import Avatar from "@/components/common/Avatar";
+import Button from "@/components/common/Button";
+import Icon from "@/components/common/Icon";
+import Modal from "@/components/common/Modal";
+import Sheet from "@/components/common/Sheet";
+import { useToast } from "@/components/common/Toast";
+import TopBar from "@/components/layout/TopBar";
+import { hasHome, MODE_NAME, STATUS_NAME } from "@/lib/avail";
+import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, undoChange, undoLink } from "@/lib/availApi";
+import { errorText } from "@/lib/data";
+import { inviteUrl, isDateOnly, memberName, playLabel } from "@/lib/room";
+import { countDays, dayView, draftItems, guestMap, roomSpan, type Draft } from "@/lib/roomDays";
+import { rpc } from "@/lib/supabase/client";
+import { dateLabel, shortDate, type DateStr } from "@/lib/time";
+import type { SlotMap } from "@/lib/schedule";
+import { useIsPC } from "@/lib/useMedia";
+import Alternatives from "./Alternatives";
+import ConfirmSheet from "./ConfirmSheet";
+import { dayNames, forgetDays, rememberDays, restoreDays, unaskedDays } from "./dayMap";
+import DirectConfirm from "./DirectConfirm";
+import FirstCard, { firstKind } from "./FirstCard";
+import MembersSheet from "./MembersSheet";
+import ResponseEditor from "./ResponseEditor";
+import { baseText, DayAction, DayInfo, DayRow, Recs, RoomCalendar, ViewNote, ViewPill } from "./RoomBoard";
+import RoomConfirmed, { type ConfirmedOver } from "./RoomConfirmed";
+import { BottomBar, CARD, Line, Note, pendingOf, Tag } from "./RoomParts";
+import RoomSettings, { ModeAsk } from "./RoomSettings";
+import { useBoard, type View } from "./useBoard";
+import { useHomeAvail } from "./useHomeAvail";
+import type { PageNav } from "./usePage";
+import { daysSource, type RoomData } from "./useRoomData";
+
+type Props = {
+  data: RoomData;
+  me: string;
+  nav: PageNav;
+  reload: () => Promise<void>;
+  /** 게스트: 응답을 칸 전체로 저장 */
+  guestSave?: (map: SlotMap) => Promise<void>;
+  /** 게스트 화면의 ⋯ 메뉴와 안내 */
+  right?: ReactNode;
+  top?: ReactNode;
+  onInvite?: () => void;
+  onMember?: (id: string) => void;
+  onKick?: (id: string, name: string) => void;
+  onTransfer?: () => void;
+  onLeave?: () => void;
+  onDelete?: () => void;
+};
+
+/**
+ * 모임방 상세. 회원과 게스트가 같이 씀.
+ * 모바일은 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정, PC는 왼쪽 달력 · 오른쪽 추천 · 아래 고른 날.
+ */
+export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, onInvite, onMember, onKick, onTransfer, onLeave, onDelete }: Props) {
+  const { room } = data;
+  const toast = useToast();
+  const pc = useIsPC();
+  const guest = !!guestSave;
+  const isHost = room.host_id === me;
+  const ended = !!room.ended_at;
+  const confirmed = !!room.confirmed_date;
+  const talking = !confirmed && !ended;
+  const mine = room.room_members.find((m) => m.user_id === me)!;
+  const linked = !!mine.linked_at;
+
+  const [view, setView] = useState<View | null>(null);
+  const b = useBoard(data, view);
+  const { home, failed, reload: reloadHome } = useHomeAvail(!guest && talking);
+  const src = useMemo(() => daysSource(data, me, home), [data, me, home]);
+  const span = useMemo(() => roomSpan(room), [room]);
+
+  const [picked, setPicked] = useState<DateStr | null>(null);
+  const [start, setStart] = useState<number | null>(null);
+  const [over, setOver] = useState<"day" | "members" | "confirm" | "alts" | "direct" | null>(null);
+  const [done, setDone] = useState<ConfirmedOver>(null);
+  const [ask, setAsk] = useState<"link" | "mode" | null>(null);
+  const [busy, setBusy] = useState(false);
+  /** 고치기 시작할 때의 응답 번호. 저장할 때 다르면 다른 기기에서 먼저 바꾼 것 */
+  const [rev, setRev] = useState(0);
+  const [conflict, setConflict] = useState(false);
+  const closeEdit = useRef<() => void>(() => {});
+  const bindClose = useCallback((fn: () => void) => {
+    closeEdit.current = fn;
+  }, []);
+  const [later, setLater] = useState(false);
+
+  const day = picked && span.includes(picked) ? picked : (b.calc.candidates[0]?.date ?? span[0] ?? null);
+  const pick = (d: DateStr) => {
+    setPicked(d);
+    setStart(null);
+  };
+  const first = talking && !mine.submitted_at ? firstKind(src) : null;
+  const pending = pendingOf(room.room_members, me);
+  const joined = room.room_members.length;
+  const total = b.day.total;
+  const hostName = memberName(room.room_members.find((m) => m.user_id === room.host_id)?.profiles);
+  const countText = joined < total ? `참여 ${joined}/${total}명 · 응답 ${b.day.n}/${total}명` : `응답 ${b.day.n}/${total}명`;
+
+  const act = async (fn: () => Promise<void>, fallback = "처리하지 못했어요. 다시 시도해주세요.") => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast(errorText(e, fallback));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const undo = (fn: () => Promise<unknown>) => ({
+    label: "되돌리기",
+    onClick: async () => {
+      try {
+        await fn();
+      } catch (e) {
+        toast(errorText(e, "되돌리지 못했어요. 다시 시도해주세요."));
+      }
+      await reload();
+    },
+  });
+
+  /** 저장: 바꾼 날만. 처음이면 제출까지 */
+  const store = async (draft: Draft, useRev: number, message: string) => {
+    const wasFirst = !mine.submitted_at;
+    if (guestSave) {
+      const before = guestMap(src, {});
+      const next = guestMap(src, draft);
+      if (!next.bits.some(Boolean) && wasFirst) throw new Error("되는 날을 하나 이상 골라 주세요");
+      await guestSave(next);
+      toast(message, wasFirst ? undefined : undo(() => guestSave(before)));
+      return;
+    }
+    const remember = isDateOnly(room) ? rememberDays(data, me, draft) : () => forgetDays(room.id, me, Object.keys(draft));
+    const r = await saveRoomResponse(room.id, draftItems(draft), useRev);
+    remember();
+    await reload();
+    toast(message, r.change ? undo(() => undoChange(r.change!)) : undefined);
+  };
+  const openEdit = () => {
+    setRev(mine.response_rev ?? 0);
+    setConflict(false);
+    setOver(null);
+    nav.go("edit");
+  };
+  const saveEdit = async (draft: Draft) => {
+    try {
+      await store(draft, conflict ? (mine.response_rev ?? 0) : rev, mine.submitted_at ? "내 응답을 저장했어요" : "응답을 제출했어요");
+      nav.back();
+    } catch (e) {
+      if (isConflict(e)) {
+        await reload();
+        setConflict(true);
+        window.scrollTo(0, 0);
+      } else toast(errorText(e, "저장하지 못했어요. 다시 시도해주세요."));
+    }
+  };
+  const submitHome = () => act(() => store({}, mine.response_rev ?? 0, "응답을 제출했어요"), "제출하지 못했어요. 다시 시도해주세요.");
+  const offDay = (d: DateStr) =>
+    act(async () => {
+      await store({ [d]: { kind: "off", time: null, keep: [] } }, mine.response_rev ?? 0, `${dateLabel(d)}을 불가능으로 바꿨어요`);
+      // 시트 뒤에 가려지지 않게 닫고 [되돌리기]를 보여 줌
+      setOver(null);
+    }, "바꾸지 못했어요. 다시 시도해주세요.");
+  const askReply = () =>
+    act(async () => {
+      const n = await askResponse(room.id);
+      setOver(null);
+      await reload();
+      toast(n ? `${n}명에게 응답 요청을 보냈어요` : "오늘은 이미 요청을 보냈어요");
+    }, "요청을 보내지 못했어요. 다시 시도해주세요.");
+  const copy = () =>
+    navigator.clipboard.writeText(inviteUrl(room.invite_code)).then(
+      () => toast("초대 링크를 복사했어요"),
+      () => toast("복사하지 못했어요. 멤버 초대에서 링크를 길게 눌러 복사해 주세요."),
+    );
+  const confirm = async (at: number | null, date = day, direct = false) => {
+    if (!date) return;
+    try {
+      await confirmRoom(room.id, date, at, direct);
+      setOver(null);
+      await reload();
+      toast("일정을 확정했어요. 회원 모두의 캘린더에 넣었어요");
+    } catch (e) {
+      toast(errorText(e, "확정하지 못했어요. 다시 시도해주세요."));
+      await reload();
+    }
+  };
+
+  // 날짜만 맞출 때 일정을 포함해 되는 날로 바꿨으면, 시간까지 볼 때 유지할지 한 번 물음
+  const unasked = guest || !talking || b.view === "date" || later || busy || nav.page === "edit" ? [] : unaskedDays(data, me);
+
+  // ── 내 응답 요약
+  const mineView = (d: DateStr) => dayView(src, {}, d);
+  const n = countDays(mineView, span);
+  const own = guest ? 0 : span.filter((d) => mineView(d).own).length;
+  /** 직접 고른 날만 있는 응답이 아니라, 예전에 통째로 낸 응답 */
+  const legacy = !guest && !!mine.submitted_at && !linked && span.some((d) => !mineView(d).own && mineView(d).free.length > 0);
+  const sum = (c: typeof n) => [`가능 ${c.ok}일`, c.part ? `일부 가능 ${c.part}일` : "", c.unset ? `${STATUS_NAME.unset} ${c.unset}일` : ""].filter(Boolean).join(" · ");
+  const ownText = [guest ? "이 모임에서 직접 고른 응답이에요" : legacy ? "예전에 낸 응답 그대로예요" : !linked ? "이 모임에서만 쓰는 응답이에요" : own ? "" : "홈 가능일과 같아요", own ? `직접 고친 날 ${own}일` : ""].filter(Boolean).join(" · ");
+  const canLink = !!home && !!span[0] && hasHome(home, src.mode, span[0], room.range_end);
+  const after = ask === "link" ? countDays((d) => (mineView(d).own ? mineView(d) : dayView({ ...src, submitted: false }, {}, d)), span) : n;
+
+  // ── 상황별 주요 행동 하나
+  const full = b.calc.candidates.filter((c) => c.status === "all");
+  const main: { label: string; onClick: () => void; busy?: boolean } | null = ended
+    ? null
+    : confirmed
+      ? isHost
+        ? data.requests.length
+          ? { label: "변경 요청 확인", onClick: () => setDone("change") }
+          : { label: "일정 관리", onClick: () => setDone("manage") }
+        : guest
+          ? null
+          : { label: data.requests.some((r) => r.user_id === me) ? "변경 요청 다시 보내기" : "변경 요청", onClick: () => setDone("send") }
+      : first
+        ? guest
+          ? { label: "되는 날 고르기", onClick: openEdit }
+          : first === "direct" || !home
+            ? null
+            : { label: "응답 제출", onClick: () => void submitHome(), busy }
+        : !isHost
+          ? { label: "내 응답 수정", onClick: openEdit }
+          : joined < Math.max(2, total)
+            ? { label: "멤버 초대", onClick: () => onInvite?.() }
+            : pending.list.length
+              ? pending.fresh.length
+                ? { label: "미응답자에게 응답 요청", onClick: () => void askReply(), busy }
+                : { label: "응답 현황 보기", onClick: () => setOver("members") }
+              : b.calc.candidates.length
+                ? {
+                    label: "추천 일정 확인하고 확정",
+                    onClick: () => {
+                      const to = (full[0] ?? b.calc.candidates[0]).date;
+                      if (!pc) {
+                        pick(to);
+                        return setOver("day");
+                      }
+                      if (!full.some((c) => c.date === day)) pick(to);
+                      setOver("confirm");
+                    },
+                  }
+                : { label: "조건을 바꾸면 되는지 보기", onClick: () => setOver("alts") };
+
+  const info = `${room.name === room.game ? "" : `${room.game} · `}${playLabel(room)} · ${shortDate(room.range_start).split(" ")[0]}~${shortDate(room.range_end).split(" ")[0]}`;
+  const tags = (
+    <div className="flex flex-wrap gap-1.5">
+      <Tag tone={room.meet_mode ? "sky" : "line"}>{room.meet_mode ? MODE_NAME[room.meet_mode] : "진행 방식 미정"}</Tag>
+      <Tag tone={confirmed && !ended ? "navy" : ended ? "gray" : "sky"}>{ended ? "지난 모임" : confirmed ? "일정 확정" : "일정 조율 중"}</Tag>
+      {talking && <Tag tone="fill">{isDateOnly(room) ? "날짜만" : "날짜와 시간"}</Tag>}
+    </div>
+  );
+  const people = (
+    <Line
+      label="응답 현황 보기"
+      title={confirmed ? `참여 ${joined}명` : countText}
+      sub={
+        <span className="mt-1 flex items-center gap-2">
+          <span className="flex shrink-0 pl-1.5">
+            {room.room_members.slice(0, 5).map((m) => (
+              <span key={m.user_id} className={`-ml-1.5 rounded-full shadow-[0_0_0_2px_var(--color-surface)] ${m.submitted_at ? "" : "bg-surface"}`}>
+                <Avatar profile={m.profiles} size={24} tone={m.submitted_at ? "sky" : "fill"} />
+              </span>
+            ))}
+          </span>
+          {!confirmed && <span className="min-w-0">{joined < Math.max(2, total) ? `${Math.max(2, total) - joined}명이 더 들어올 수 있어요` : pending.text}</span>}
+        </span>
+      }
+      onClick={() => setOver("members")}
+    />
+  );
+
+  const cards = (
+    <>
+      {top}
+      {first && <FirstCard src={src} home={home} failed={failed} onRetry={reloadHome} onEdit={openEdit} />}
+      {confirmed && (
+        <RoomConfirmed data={data} me={me} guest={guest} ended={ended} people={people} over={done} setOver={setDone} reload={reload} onCopy={copy} onSettings={() => nav.go("set")} />
+      )}
+    </>
+  );
+  const status = !confirmed && (
+    <>
+      <section className={`${CARD} px-3.5`}>
+        {people}
+        {!first && talking && (
+          <Line
+            title={
+              <>
+                <span className="block text-[13px] font-normal text-sub">내 응답</span>
+                {sum(n)}
+              </>
+            }
+            sub={ownText}
+            aside={<span className="shrink-0 text-sm font-bold text-navy">수정</span>}
+            label="내 응답 수정"
+            onClick={openEdit}
+          />
+        )}
+      </section>
+      {talking && !guest && mine.submitted_at && !linked && (
+        <section className="rounded-xl bg-routine px-4 py-3.5">
+          <p className="text-sm font-bold">{legacy ? "예전에 낸 응답을 그대로 쓰고 있어요" : "이 모임에서만 쓰는 응답이에요"}</p>
+          <p className="mt-0.5 text-[13px] leading-normal text-sub">홈에서 가능일을 바꿔도 이 모임의 응답은 바뀌지 않아요.{legacy ? " 다시 입력하지 않아도 돼요." : ""}</p>
+          {canLink && (
+            <button type="button" onClick={() => setAsk("link")} className="h-11 text-sm font-bold text-navy">
+              홈 가능일과 연결하기
+            </button>
+          )}
+        </section>
+      )}
+      {talking && isHost && !room.meet_mode && (
+        <section className="rounded-xl bg-routine px-4 py-3.5">
+          <p className="text-sm font-bold">온라인인지 오프라인인지 아직 정하지 않았어요</p>
+          <p className="mt-0.5 text-[13px] leading-normal text-sub">정하지 않아도 지금처럼 쓸 수 있어요. 정해도 모두의 응답은 그대로예요.</p>
+          <button type="button" onClick={() => setAsk("mode")} className="h-11 text-sm font-bold text-navy">
+            진행 방식 정하기
+          </button>
+        </section>
+      )}
+    </>
+  );
+  const recs = !confirmed && (
+    <Recs
+      b={b}
+      isHost={isHost && talking}
+      selected={pc ? day : null}
+      onView={(v) => {
+        setView(v);
+        setStart(null);
+        setLater(false);
+      }}
+      onDay={(d) => {
+        pick(d);
+        if (!pc) setOver("day");
+      }}
+      onAlts={() => setOver("alts")}
+      onDirect={isHost && talking && joined > 1 ? () => setOver("direct") : undefined}
+    />
+  );
+  const dayInfo = (title: boolean) =>
+    day && (
+      <DayInfo b={b} src={src} me={me} date={day} start={start} onStart={setStart} title={title} onOff={talking && !busy ? () => void offDay(day) : undefined} onEdit={talking ? openEdit : undefined} />
+    );
+  const dayAct = day && talking && <DayAction b={b} isHost={isHost} hostName={hostName} date={day} start={start} onConfirm={() => setOver("confirm")} />;
+
+  const page = nav.page === "edit" && !talking ? "room" : nav.page;
+  const wrap = "mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-4 md:px-6";
+
+  return (
+    <div className="flex flex-1 flex-col">
+      {page === "edit" ? (
+        <>
+          <Bar title="내 응답 수정" onBack={() => closeEdit.current()} />
+          <div className={wrap}>
+            {!guest && !home && !failed ? (
+              <div className="h-64 animate-pulse rounded-card bg-fill" aria-label="불러오는 중" />
+            ) : (
+              <ResponseEditor
+                key={me}
+                src={src}
+                linked={linked}
+                first={!first ? null : first === "direct" ? "direct" : "home"}
+                day={day}
+                pc={pc}
+                notice={conflict && <Note tone="keep">다른 기기에서 먼저 바꾼 응답을 불러왔어요. 여기서 바꾼 날은 그대로 있으니 확인하고 다시 저장해 주세요.</Note>}
+                onSave={saveEdit}
+                onClose={nav.back}
+                setGuard={nav.setGuard}
+                bindClose={bindClose}
+              />
+            )}
+          </div>
+        </>
+      ) : page === "set" ? (
+        <>
+          <Bar title="모임 설정" onBack={nav.back} />
+          <div className={wrap}>
+            <RoomSettings room={room} me={me} isHost={isHost} countText={countText} reload={reload} onMembers={() => setOver("members")} onTransfer={() => onTransfer?.()} onLeave={() => onLeave?.()} onDelete={() => onDelete?.()} />
+          </div>
+        </>
+      ) : page === "cal" && !pc && !confirmed ? (
+        <>
+          <Bar title="달력 보기" onBack={nav.back} />
+          <div className={`${wrap} pb-6`}>
+            <div className="flex items-center gap-2">
+              <p className="min-w-0 flex-1 text-[13px] text-sub">{baseText(b)}</p>
+              <ViewPill view={b.view} onView={setView} />
+            </div>
+            <ViewNote b={b} />
+            <RoomCalendar b={b} selected={day} onSelect={pick} />
+            {day && <DayRow b={b} date={day} onClick={() => setOver("day")} />}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="mx-auto w-full max-w-6xl md:px-2">
+            <TopBar
+              backHref={guest ? undefined : "/rooms"}
+              hideBack={guest}
+              title={room.name}
+              right={
+                <span className="flex items-center gap-2">
+                  {pc && !guest && (
+                    <Button variant="ghost" onClick={() => nav.go("set")}>
+                      모임 설정
+                    </Button>
+                  )}
+                  {pc && main && (
+                    <Button loading={main.busy} onClick={main.onClick}>
+                      {main.label}
+                    </Button>
+                  )}
+                  {!pc && !guest && (
+                    <button type="button" aria-label="모임 설정" onClick={() => nav.go("set")} className="flex size-11 items-center justify-center">
+                      <Icon name="more" size={24} />
+                    </button>
+                  )}
+                  {right}
+                </span>
+              }
+            />
+          </div>
+          <div className={`${wrap} gap-4 pb-6`}>
+            <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
+              {tags}
+              <p className="break-words text-sm text-sub">{info}</p>
+            </div>
+            {confirmed ? (
+              <div className="flex w-full flex-col gap-4 md:max-w-2xl">{cards}</div>
+            ) : pc ? (
+              <>
+                <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-5">
+                  <section aria-label="모임 달력" className={`${CARD} rounded-card px-[18px] pb-[18px] pt-3.5`}>
+                    <RoomCalendar b={b} selected={day} onSelect={pick} />
+                  </section>
+                  <div className="flex min-w-0 flex-col gap-3">
+                    {cards}
+                    {recs}
+                    {status}
+                  </div>
+                </div>
+                {day && (
+                  <section aria-label="고른 날짜" className={`${CARD} flex flex-col gap-3.5 rounded-card p-5`}>
+                    {dayInfo(true)}
+                    {dayAct}
+                  </section>
+                )}
+              </>
+            ) : (
+              <>
+                {cards}
+                {status}
+                {recs}
+                <Button size="lg" block variant="soft" onClick={() => nav.go("cal")}>
+                  달력 보기
+                </Button>
+              </>
+            )}
+          </div>
+          {!pc && main && (
+            <BottomBar>
+              <Button size="lg" block loading={main.busy} onClick={main.onClick}>
+                {main.label}
+              </Button>
+            </BottomBar>
+          )}
+        </>
+      )}
+
+      {day && (
+        <Sheet open={over === "day" && !pc} onClose={() => setOver(null)} title={dateLabel(day)} footer={dayAct || undefined}>
+          {dayInfo(false)}
+        </Sheet>
+      )}
+      {over === "members" && (
+        <MembersSheet
+          room={room}
+          me={me}
+          total={total}
+          asking={busy}
+          onAsk={isHost && talking ? () => void askReply() : undefined}
+          onInvite={
+            onInvite && !ended
+              ? () => {
+                  setOver(null);
+                  onInvite();
+                }
+              : undefined
+          }
+          onMember={
+            onMember &&
+            ((id) => {
+              setOver(null);
+              onMember(id);
+            })
+          }
+          onKick={isHost && !ended ? onKick : undefined}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over === "confirm" && day && talking && isHost && <ConfirmSheet key={day} b={b} date={day} start={start} onConfirm={(at) => confirm(at)} onClose={() => setOver(null)} />}
+      {over === "direct" && talking && isHost && <DirectConfirm b={b} onConfirm={(d, at) => confirm(at, d, true)} onClose={() => setOver(null)} />}
+      {over === "alts" && (
+        <Alternatives
+          b={b}
+          me={me}
+          onDay={(d) => {
+            pick(d);
+            setOver(pc ? null : "day");
+          }}
+          onSettings={() => {
+            setOver(null);
+            nav.go("set");
+          }}
+          onClose={() => setOver(null)}
+        />
+      )}
+      <ModeAsk
+        open={ask === "mode"}
+        onClose={() => setAsk(null)}
+        onPick={(m) => {
+          setAsk(null);
+          void act(async () => {
+            await rpc("set_room_mode", { p_room: room.id, p_mode: m });
+            await reload();
+            toast(`${MODE_NAME[m]}으로 정했어요. 모두의 응답은 그대로예요`);
+          }, "정하지 못했어요. 다시 시도해주세요.");
+        }}
+      />
+      <Modal
+        open={ask === "link"}
+        title="홈 가능일과 연결할까요?"
+        description={
+          <>
+            지금 응답이 홈의 {MODE_NAME[src.mode]} 가능일로 바뀌고, 앞으로 홈에서 바꾸면 이 모임에도 반영돼요.{own ? ` 직접 고친 ${own}일은 그대로 남아요.` : ""}
+            <span className="mt-2.5 block rounded-xl bg-surface px-3.5 py-2.5 text-sm text-ink">
+              <span className="flex gap-3">
+                <span className="w-14 shrink-0 text-sub">지금</span>
+                <b className="font-semibold">{sum(n)}</b>
+              </span>
+              <span className="mt-1.5 flex gap-3">
+                <span className="w-14 shrink-0 text-sub">연결 뒤</span>
+                <b className="font-semibold">{sum(after)}</b>
+              </span>
+            </span>
+            <span className="mt-2 block">연결한 뒤 바로 되돌릴 수 있어요.</span>
+          </>
+        }
+        cancelLabel="지금 응답 유지"
+        stack
+        actions={[
+          {
+            label: "연결하기",
+            onClick: () => {
+              setAsk(null);
+              void act(async () => {
+                const id = await linkRoomHome(room.id);
+                await reload();
+                toast("홈 가능일과 연결했어요", undo(() => undoLink(id)));
+              }, "연결하지 못했어요. 다시 시도해주세요.");
+            },
+          },
+        ]}
+        onClose={() => setAsk(null)}
+      />
+      <Modal
+        open={unasked.length > 0}
+        title="바꾼 날을 그대로 유지할까요?"
+        description={`${dayNames(unasked)}은 내 일정을 가능한 시간에 포함해서 되는 날로 바꿨어요. 유지하면 이 방에서는 고른 일정을 빼지 않고 계산해요.`}
+        actions={[
+          {
+            label: "유지하기",
+            onClick: () => {
+              forgetDays(room.id, me, unasked);
+              setLater(true);
+              toast("바꾼 날을 그대로 유지해요");
+            },
+          },
+          {
+            label: "내 일정 반영하기",
+            soft: true,
+            onClick: () =>
+              void act(async () => {
+                await restoreDays(data, me, unasked);
+                await reload();
+                toast("내 일정을 다시 반영했어요");
+              }, "저장하지 못했어요. 다시 시도해주세요."),
+          },
+        ]}
+        cancelLabel="나중에"
+        onClose={() => setLater(true)}
+      />
+    </div>
+  );
+}
+
+/** 달력·응답 수정·설정 화면의 위쪽 바 */
+function Bar({ title, onBack }: { title: string; onBack: () => void }) {
+  return (
+    <div className="mx-auto w-full max-w-6xl md:px-2">
+      <TopBar title={title} onBack={onBack} />
+    </div>
+  );
+}

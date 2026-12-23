@@ -74,7 +74,7 @@ export function dayInfo(home: HomeAvail, events: EventRow[], mode: Mode, date: D
   return { ...base, free, cut, skip, why, status: !free.length ? "none" : cut.length || w.set === "time" ? "part" : "ok" };
 }
 
-function subtract(list: { start: number; end: number }[], cut: Occupied[]) {
+export function subtract(list: { start: number; end: number }[], cut: Occupied[]) {
   let free = list;
   for (const c of cut)
     free = free.flatMap(({ start, end }) =>

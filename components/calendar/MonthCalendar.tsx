@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/common/Icon";
-import Flower from "./Flower";
+import Flower, { ROOM_TONE, RoomFlower, type RoomTone } from "./Flower";
 import MonthPicker from "./MonthPicker";
 import type { DayStatus } from "@/lib/avail";
 import { eventColor } from "@/lib/eventColors";
@@ -22,6 +22,8 @@ export type CellLook = {
   picked?: boolean;
   /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능(일정 색은 점선 꽃 안에 그대로) */
   flower?: { colors: string[]; off?: boolean; status?: DayStatus };
+  /** 모임방: 인원에 따른 꽃 색과 꽃 아래 글자("전원", "-1", "4명"). 없는 날은 글자 자리만 비움 */
+  room?: { tone: RoomTone; sub?: string };
 };
 
 type Props = {
@@ -156,6 +158,28 @@ export default function MonthCalendar({
           const fl = l.flower;
           const base = fl ? "" : l.className ?? (isToday ? "bg-lime" : "");
           const flowerText = fl ? (fl.status && inMonth ? (fl.status === "none" ? "text-gray-text" : sunday ? "text-danger-text" : "text-ink") : fl.off && !fl.colors.length ? "text-gray-text" : inMonth && fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
+          if (l.room) {
+            const tone = ROOM_TONE[l.room.tone];
+            return (
+              <button
+                key={d}
+                type="button"
+                role="gridcell"
+                aria-selected={isSel}
+                aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일${isToday ? ", 오늘" : ""}${l.label ? ", " + l.label : ""}`}
+                disabled={l.disabled}
+                onClick={() => onSelect?.(d)}
+                className={`relative mx-auto flex h-[58px] w-full max-w-[60px] flex-col items-center text-sm font-bold ${!inMonth || l.disabled ? "opacity-40" : ""}`}
+              >
+                <span className={`relative flex size-[38px] items-center justify-center ${inMonth ? tone.text : "text-ink"}`}>
+                  <RoomFlower tone={inMonth ? l.room.tone : "none"} today={isToday} selected={isSel} />
+                  <span className="relative">{Number(d.slice(8))}</span>
+                  {inMonth && l.corner && <span className="absolute -right-0.5 -top-0.5 z-[1]">{l.corner}</span>}
+                </span>
+                <span className={`text-caption font-semibold leading-4 ${tone.sub}`}>{inMonth ? l.room.sub : ""}</span>
+              </button>
+            );
+          }
           return (
             <button
               key={d}

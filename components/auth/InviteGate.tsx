@@ -8,9 +8,10 @@ import { needsOnboarding } from "@/components/layout/SessionGate";
 import { rememberNext } from "@/lib/auth";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
-import { durationLabel, shortDate } from "@/lib/time";
+import { MODE_NAME, type Mode } from "@/lib/avail";
+import { dateLabel, durationLabel } from "@/lib/time";
+import { Note, Pairs } from "@/components/room/RoomParts";
 import RoomUnavailable, { type UnavailableReason } from "./RoomUnavailable";
-import InviteCard from "./InviteCard";
 import GuestRoom from "./GuestRoom";
 
 type Preview = {
@@ -20,6 +21,8 @@ type Preview = {
   name?: string;
   game?: string;
   inviter?: string;
+  meet_mode?: Mode | null;
+
   member_count?: number;
   guest_open?: boolean;
   guest_return?: boolean;
@@ -88,49 +91,60 @@ export default function InviteGate({ code }: { code: string }) {
   if (guest && !session.user)
     return <GuestRoom code={code} canJoin={!!preview.guest_open} canReturn={!!preview.guest_return} onBack={() => showGuest(false)} />;
   const next = encodeURIComponent("/invite/" + code);
+  const rows = (
+    [
+      ["작품", preview.game],
+      ["방식", preview.meet_mode && MODE_NAME[preview.meet_mode]],
+      ["기간", preview.range_start && preview.range_end && `${dateLabel(preview.range_start)}~${dateLabel(preview.range_end)}`],
+      ["플레이타임", preview.playtime && durationLabel(preview.playtime)],
+      ["참여", `${preview.member_count ?? 0}명`],
+    ] as [string, string | undefined][]
+  ).filter((r): r is [string, string] => !!r[1]);
   return (
-    <div className="flex flex-1 flex-col justify-center gap-4 md:flex-none md:rounded-card md:bg-surface md:p-8">
-      <section className="flex flex-col items-center gap-3 text-center">
-        <Logo size={64} markOnly />
-        <h1 className="text-title2">모임에 초대받았어요</h1>
+    <div className="flex flex-1 flex-col justify-center md:flex-none">
+      <section className="flex flex-col gap-3.5 rounded-card bg-surface px-[18px] py-6 shadow-[0_0_0_1px_var(--color-line)]">
+        <Logo size={44} markOnly />
+        <div>
+          <p className="break-words text-[13px] text-sub">{preview.inviter ? `방장 ${preview.inviter}님이 초대했어요` : "모임에 초대받았어요"}</p>
+          <h1 className="mt-1 break-words text-title1">{preview.name}</h1>
+        </div>
+        <Pairs rows={rows} />
+        <Note>되는 날만 알려 주면 모두 되는 일정을 찾아 드려요. 서로의 개인 일정은 보이지 않아요.</Note>
+        {session.user ? (
+          <Button size="lg" block loading={joining} onClick={join}>
+            참여하기
+          </Button>
+        ) : (
+          <>
+            {!full && (
+              <Button size="lg" block onClick={() => router.push("/login?next=" + next)}>
+                로그인하고 참여하기
+              </Button>
+            )}
+            {(preview.guest_open || preview.guest_return) && (
+              <>
+                <Button size="lg" block variant="soft" onClick={() => showGuest(true)}>
+                  {preview.guest_open ? "게스트로 참여하기" : "게스트로 다시 들어가기"}
+                </Button>
+                <p className="text-center text-caption font-normal text-sub">게스트는 알림을 받을 수 없어요. 확정되면 이 링크에서 확인해요.</p>
+              </>
+            )}
+            {full ? (
+              <p className="text-center text-sm text-sub">
+                정원이 찼어요. 이미 참여한 회원은{" "}
+                <a className="underline" href={"/login?next=" + next}>
+                  로그인
+                </a>
+                해 주세요.
+              </p>
+            ) : (
+              <button type="button" className="h-11 text-sm font-bold text-navy" onClick={() => router.push("/login?mode=signup&next=" + next)}>
+                처음이에요 · 가입하기
+              </button>
+            )}
+          </>
+        )}
       </section>
-      <InviteCard inviter={preview.inviter ?? ""} roomName={preview.name ?? ""} memberCount={preview.member_count ?? 0} />
-      <p className="break-words text-center text-sm text-sub">
-        {preview.game && preview.game !== preview.name && preview.game + " · "}
-        {preview.playtime && durationLabel(preview.playtime)}
-        {preview.range_start && preview.range_end && " · " + shortDate(preview.range_start) + " ~ " + shortDate(preview.range_end)}
-      </p>
-      {session.user ? (
-        <Button loading={joining} onClick={join}>
-          이 모임에 참여하기
-        </Button>
-      ) : (
-        <>
-          {!full && (
-            <Button block onClick={() => router.push("/login?next=" + next)}>
-              로그인하고 참여하기
-            </Button>
-          )}
-          {(preview.guest_open || preview.guest_return) && (
-            <Button block variant="secondary" onClick={() => showGuest(true)}>
-              {preview.guest_open ? "게스트로 참여하기" : "게스트로 다시 들어가기"}
-            </Button>
-          )}
-          {full ? (
-            <p className="text-center text-sm text-sub">
-              정원이 찼어요. 이미 참여한 회원은{" "}
-              <a className="underline" href={"/login?next=" + next}>
-                로그인
-              </a>
-              해 주세요.
-            </p>
-          ) : (
-            <Button variant="ghost" onClick={() => router.push("/login?mode=signup&next=" + next)}>
-              처음이에요 · 가입하기
-            </Button>
-          )}
-        </>
-      )}
     </div>
   );
 }
