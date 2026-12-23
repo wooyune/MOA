@@ -33,7 +33,7 @@ function stepsOf(room: Pick<RoomRow, "meet_mode">, mainLabel: string | null): St
       text: `${
         mainLabel === CONFIRM_LABEL
           ? "모두 응답했어요. 이 버튼을 눌러 날짜를 확인하고 확정하면 돼요."
-          : `모두 응답하고 되는 날이 있으면 ${mainLabel ? "이 버튼이 " : ""}[${CONFIRM_LABEL}]${mainLabel ? "으로 바뀌어요." : " 버튼이 나와요."}`
+          : `모두 응답하고 되는 날이 있으면 ${mainLabel ? "이 버튼이 " : ""}[${CONFIRM_LABEL}]${mainLabel ? "으로 바뀌어요." : " 버튼이 나와요."} 정한 인원이 덜 찼어도 들어온 멤버가 모두 응답했으면 추천 일정의 날짜를 눌러 확정할 수 있어요.`
       } 이미 정한 날이 있으면 추천 일정 아래 [날짜를 직접 정해서 확정하기]를 쓰세요. 두 명 이상 모이면 보여요.`,
     },
   ];

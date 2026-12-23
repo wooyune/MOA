@@ -64,6 +64,10 @@ export function Pairs({ rows }: { rows: [string, ReactNode][] }) {
 
 export const names = (calc: RoomCalc, ids: string[]) => ids.map((u) => calc.names.get(u) ?? "멤버").join(", ");
 
+/** 총원이 덜 찬 방을 확정할 때: 확정 뒤에 오는 사람은 무엇이 다른지 안내. 다 찼으면 빈 문자열 */
+export const shortText = (calc: RoomCalc, joined: number) =>
+  joined < calc.total ? `정한 ${calc.total}명 중 ${joined}명만 들어왔어요. 확정한 뒤에 들어온 회원은 캘린더에 이 모임이 자동으로 들어가지 않고, 게스트는 새로 들어올 수 없어요. 더 올 사람이 있으면 먼저 초대해 주세요.` : "";
+
 /** 응답 전인 사람들과, 오늘 아직 응답 요청을 보내지 않은 회원 */
 export function pendingOf(members: MemberRow[], me: string) {
   const list = members.filter((m) => !m.submitted_at);
