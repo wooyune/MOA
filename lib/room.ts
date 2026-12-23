@@ -27,6 +27,8 @@ export type RoomRow = {
   pref_end: number | null;
   /** false면 추천을 날짜만으로 보여줌. 시간 입력·시간표는 그대로. 확정된 방이면 시간 없이 날짜만 정한 모임 */
   use_time?: boolean;
+  /** 진행 방식. null이면 아직 안 정한 방(온라인 값으로 계산) */
+  meet_mode?: "online" | "offline" | null;
 };
 
 /** 추천을 날짜만으로 보는 방인지 (확정 뒤에는 시간 없이 확정했는지) */
@@ -54,17 +56,22 @@ export type MemberRow = {
   join_prompt: boolean;
   /** 방을 처음 연 시각. null이면 "확인 전" */
   seen_at: string | null;
+  /** 홈의 모임 가능일을 따라가는 응답이면 연결한 시각. null이면 홈이 바뀌어도 그대로 */
+  linked_at?: string | null;
+  /** 이 응답에 적용 중인 개인 일정 자동 반영 */
+  apply_events?: boolean;
   profiles: Profile;
 };
 
 /** kind: free = 비는 시간, start = 플레이 시간이 모자라도 시작해도 된다고 직접 푼 칸 */
 export type AvailRow = { id?: number; user_id: string; date: DateStr; start_min: number; end_min: number; kind?: "free" | "start" };
 const isFree = (a: AvailRow) => (a.kind ?? "free") === "free";
-export type BusyRow = { user_id: string; events: EventRow[]; day_offs: DateStr[] };
+/** 방 계산에 쓰는 안 되는 시간. day_offs = 이 응답에서 불가능인 날, unset = 아직 안 정한 날 */
+export type BusyRow = { user_id: string; events: EventRow[]; day_offs: DateStr[]; unset?: DateStr[] };
 
 export type DayStatus = "all" | "minus1" | "enough" | "low" | "none";
 export type DayStat = { date: DateStr; best: number; start: number | null; status: DayStatus; n: number };
-export type Candidate = { date: DateStr; start: number; status: "all" | "minus1"; missing: string[]; ok: string[] };
+export type Candidate = { date: DateStr; start: number; status: "all" | "minus1"; missing: string[]; /** 불가능이 아니라 아직 안 정한 사람 */ unset: string[]; ok: string[] };
 
 /** 방 만들기에서 고르는 선호 시작 시간대 */
 export const PREF_OPTIONS: { key: string; label: string; desc: string; start: number | null; end: number | null }[] = [
@@ -240,19 +247,22 @@ export function computeRoom(room: RoomRow, members: MemberRow[], avail: AvailRow
 
   const names = new Map(members.map((m) => [m.user_id, memberName(m.profiles)]));
   const okAt = (s: DayStat) => startsOn(s.date)[s.start! / 30].ok;
+  const unsetBy = new Map(busy.map((b) => [b.user_id, new Set(b.unset ?? [])]));
+  /** 그날을 아직 안 정한 사람 (불가능과 나눠 보여줌) */
+  const isUnset = (u: string, date: DateStr) => !!unsetBy.get(u)?.has(date);
   const candidates: Candidate[] = [];
   const future = [...stats.values()].filter((s) => s.date >= t && s.start !== null);
   // 전원 가능한 날 3개, 1명만 안 되는 날 2개까지. 각각 가까운 날짜순
-  for (const s of future.filter((x) => x.status === "all").slice(0, MAX_ALL)) candidates.push({ date: s.date, start: s.start!, status: "all", missing: [], ok: okAt(s) });
+  for (const s of future.filter((x) => x.status === "all").slice(0, MAX_ALL)) candidates.push({ date: s.date, start: s.start!, status: "all", missing: [], unset: [], ok: okAt(s) });
   for (const s of future.filter((x) => x.status === "minus1").slice(0, MAX_MINUS1)) {
     const ok = okAt(s);
-    candidates.push({ date: s.date, start: s.start!, status: "minus1", missing: submitted.filter((u) => !ok.includes(u)).map((u) => names.get(u)!), ok });
+    candidates.push({ date: s.date, start: s.start!, status: "minus1", missing: submitted.filter((u) => !ok.includes(u) && !isUnset(u, s.date)).map((u) => names.get(u)!), unset: submitted.filter((u) => !ok.includes(u) && isUnset(u, s.date)).map((u) => names.get(u)!), ok });
   }
 
   /** 아직 가능 시간을 제출하지 않은 사람 */
   const unseen = members.filter((m) => !isRegistered(m)).map((m) => memberName(m.profiles));
 
-  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen };
+  return { maps, stats, candidates, startsOn, submitted, n, total, complete, need, names, unseen, isUnset };
 }
 
 /** 날짜 창: 플레이타임 이상 이어지는 시간대와 인원 */

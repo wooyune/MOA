@@ -18,6 +18,8 @@ export type TBlock = {
   /** 색을 바꿀 때 (일정 색). 없으면 tone 색 */
   className?: string;
   onClick?: () => void;
+  /** 기간 일정의 첫날·마지막 날: 왼쪽 좁은 줄에 따로 (다른 일정을 가리지 않게) */
+  side?: boolean;
 };
 
 type Props = {
@@ -36,10 +38,11 @@ type Props = {
   /** 처음 스크롤 위치를 다시 맞출 때 바꾸는 값 (날짜) */
   resetKey?: string;
   focusEvents?: boolean;
-  untimedCount?: number;
   readOnly?: boolean;
 };
 
+/** 왼쪽 좁은 줄 폭 (기간 일정) */
+const SIDE = 84;
 const ROW = 24; // 30분 한 칸 높이
 const LEFT = 46;
 // 제목 한 줄조차 보이지 않는 일정도 화면 밖으로 센다.
@@ -88,7 +91,7 @@ function lanes(blocks: TBlock[]) {
  * - 칸 위에서 끌면 스크롤. 빈 칸을 누르면 그 시각으로 입력창
  * - 홈은 0.5초 길게 누른 뒤 끌면 여러 칸 고르기
  */
-export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly, focusEvents = false, untimedCount = 0 }: Props) {
+export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, selection, onSelectionChange, nextDay, emptyHint, resetKey, readOnly, focusEvents = false }: Props) {
   const gridRef = useRef<HTMLDivElement>(null);
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(0);
@@ -119,14 +122,14 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
         const offset = grid.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
         scroller.scrollTop = offset + start / 30 * ROW - 40;
       } else {
-        scroller.scrollTop = focusEvents && untimedCount ? 0 : 24 * ROW - 8;
+        scroller.scrollTop = 24 * ROW - 8;
       }
     }
     if (!focusEvents) return;
     const update = () => {
       const top = scroller.getBoundingClientRect().top - grid.getBoundingClientRect().top;
       const bottom = top + scroller.clientHeight;
-      setAbove(blocks.filter((b) => hiddenAbove(b, top)).length + (top >= 0 ? untimedCount : 0));
+      setAbove(blocks.filter((b) => hiddenAbove(b, top)).length);
       setBelow(blocks.filter((b) => hiddenBelow(b, bottom)).length);
     };
     const observer = new ResizeObserver(update);
@@ -137,7 +140,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
       scroller.removeEventListener("scroll", update);
       observer.disconnect();
     };
-  }, [blocks, focusEvents, resetKey, untimedCount]);
+  }, [blocks, focusEvents, resetKey]);
 
   const jump = (up: boolean) => {
     const grid = gridRef.current;
@@ -218,6 +221,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
     }
   };
 
+  const sides = blocks.filter((b) => b.side);
   const hours = Array.from({ length: 25 }, (_, h) => h);
   const empty = blocks.length === 0 && !dayOff;
 
@@ -272,7 +276,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
           </div>
         )}
         {/* 블록 */}
-        {lanes(blocks).map(({ b, lane, of }) => {
+        {[...lanes(sides).map((x) => ({ ...x, base: 0, width: `${SIDE}px` })), ...lanes(blocks.filter((b) => !b.side)).map((x) => ({ ...x, base: sides.length ? SIDE : 0, width: sides.length ? `(100% - ${SIDE}px)` : "100%" }))].map(({ b, lane, of, base, width }) => {
           const h = ((b.end - b.start) / 30) * ROW;
           return (
             <button
@@ -282,14 +286,14 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
               disabled={!b.onClick}
               onClick={b.onClick}
               className={`absolute flex flex-col overflow-hidden rounded-sm px-2 py-1 text-left disabled:cursor-default ${b.className ?? TONE[b.tone]}`}
-              style={{ top: (b.start / 30) * ROW + 1, height: h - 2, left: `calc(${(lane / of) * 100}% + 2px)`, width: `calc(${100 / of}% - 4px)` }}
+              style={{ top: (b.start / 30) * ROW + 1, height: h - 2, left: `calc(${base + 2}px + ${width} * ${lane / of})`, width: `calc(${width} / ${of} - 4px)` }}
             >
               {b.tone === "short" ? (
                 <span className="max-w-full self-start truncate rounded-full bg-surface px-2 py-0.5 text-[12px] font-bold leading-tight text-gray-text shadow-[0_0_0_1px_var(--color-border)]">{b.title}</span>
               ) : (
-                <span className="truncate text-[13px] font-bold leading-tight">{b.title}</span>
+                <span className={`${b.side ? "line-clamp-2" : "truncate"} text-[13px] font-bold leading-tight`}>{b.title}</span>
               )}
-              {h > 34 && b.tone !== "short" && <span className={`truncate text-[11px] ${b.tone === "meeting" || b.tone === "avail" ? "text-white/80" : "text-sub"}`}>{b.sub ?? rangeLabel(b.start, b.end)}</span>}
+              {h > 34 && b.tone !== "short" && <span className={`${b.side ? "" : "truncate"} text-[11px] ${b.tone === "meeting" || b.tone === "avail" ? "text-white/80" : "text-sub"}`}>{b.sub ?? rangeLabel(b.start, b.end)}</span>}
             </button>
           );
         })}

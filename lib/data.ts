@@ -4,7 +4,7 @@ import { myId, rpc, sb } from "@/lib/supabase/client";
 import type { EventRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
-const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day,series_id";
+const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day,series_id,period_end_min";
 
 const uid = myId;
 
@@ -25,24 +25,6 @@ export async function fetchDayOffs(): Promise<DateStr[]> {
   return (data ?? []).map((d) => d.date as DateStr);
 }
 
-export async function setDayOff(date: DateStr, on: boolean) {
-  const me = await uid();
-  const { error } = on
-    ? await sb().from("day_offs").upsert({ user_id: me, date })
-    : await sb().from("day_offs").delete().eq("user_id", me).eq("date", date);
-  if (error) throw error;
-}
-
-/** 여러 날을 한 번에 종일 불가능으로 바꾸거나 풀기 */
-export async function setDayOffs(dates: DateStr[], on: boolean) {
-  if (!dates.length) return;
-  const me = await uid();
-  const { error } = on
-    ? await sb().from("day_offs").upsert(dates.map((date) => ({ user_id: me, date })))
-    : await sb().from("day_offs").delete().eq("user_id", me).in("date", dates);
-  if (error) throw error;
-}
-
 export type EventDraft = {
   title: string;
   date: DateStr;
@@ -57,6 +39,8 @@ export type EventDraft = {
   memo?: string | null;
   all_day?: boolean;
   blocks_day?: boolean;
+  /** 기간 일정: 시작 날짜 0시부터 끝까지의 분 (lib/schedule.ts periodDraft) */
+  period_end_min?: number | null;
   /** 반복 일정을 쪼갤 때 원래 묶음 id를 이어 줌 (없으면 DB가 자기 id로) */
   series_id?: string | null;
 };

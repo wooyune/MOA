@@ -172,7 +172,7 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
   const pane = {
     me,
     isHost: false,
-    data: { room, avail, busy: [], myEvents: [], myDayOffs: [], requests: [] },
+    data: { room, avail, busy: [], myEvents: [], myDayOffs: [], myDays: [], myApply: false, requests: [] },
     calc: computeRoom(room, room.room_members, avail, []),
     reload: () => request("read"),
     onKick: () => {},

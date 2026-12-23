@@ -20,6 +20,8 @@ import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { shortDate } from "@/lib/time";
+import { MODE_NAME, type Mode } from "@/lib/avail";
+import { ModeField } from "./TimeFields";
 import { INVITE_FLAG } from "./CreateRoom";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
@@ -35,7 +37,7 @@ export default function RoomView({ id }: { id: string }) {
   const toast = useToast();
   const { user, settings, patchSettings } = useSession();
   const me = user!.id;
-  const { data, state, reload } = useRoomData(id, me, settings?.routine);
+  const { data, state, reload } = useRoomData(id, me, settings?.apply_events ?? true);
   const [editing, setEditing] = useState(false);
   const [invite, setInvite] = useState<"created" | "menu" | null>(null);
   const [ask, setAsk] = useState<"leave" | "delete" | "transfer" | "edit" | null>(null);
@@ -134,7 +136,7 @@ export default function RoomView({ id }: { id: string }) {
         ]
       : [{ label: "나가기", onSelect: () => setAsk("leave") }];
 
-  const sub = `${room.name === room.game ? "" : room.game + " · "}${playLabel(room)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
+  const sub = `${room.meet_mode ? `${MODE_NAME[room.meet_mode]} · ` : ""}${room.name === room.game ? "" : room.game + " · "}${playLabel(room)} · ${room.capacity ? `${room.room_members.length}/${room.capacity}명 · ` : ""}${shortDate(room.range_start).split(" ")[0]} ~ ${shortDate(room.range_end).split(" ")[0]}`;
 
   const top = (
     <TopBar
@@ -278,8 +280,11 @@ export default function RoomView({ id }: { id: string }) {
         <EditRoomSheet
           room={room}
           onClose={() => setAsk(null)}
-          onSave={(name, capacity) =>
-            run(() => rpc("update_room", { p_room: room.id, p_name: name, p_capacity: capacity }), "모임방을 고쳤어요", () => {
+          onSave={(name, capacity, mode) =>
+            run(async () => {
+              if (mode && mode !== room.meet_mode) await rpc("set_room_mode", { p_room: room.id, p_mode: mode });
+              if (name !== room.name || capacity !== room.capacity) await rpc("update_room", { p_room: room.id, p_name: name, p_capacity: capacity });
+            }, "모임방을 고쳤어요", () => {
               setAsk(null);
               reload();
             })
@@ -301,13 +306,16 @@ export default function RoomView({ id }: { id: string }) {
 }
 
 /** 방장 ⋯ > 모임방 편집: 이름과 총원. 총원은 지금 들어온 사람 수보다 줄일 수 없음 */
-function EditRoomSheet({ room, onClose, onSave }: { room: RoomWithMembers; onClose: () => void; onSave: (name: string, capacity: number) => Promise<void> }) {
+function EditRoomSheet({ room, onClose, onSave }: { room: RoomWithMembers; onClose: () => void; onSave: (name: string, capacity: number, mode: Mode | null) => Promise<void> }) {
   const joined = room.room_members.length;
   const [name, setName] = useState(room.name);
   const [cap, setCap] = useState(Math.max(room.capacity ?? joined, joined, 2));
   const [busy, setBusy] = useState(false);
   const floor = Math.max(2, joined);
-  const changed = name.trim() !== room.name || cap !== room.capacity;
+  const [mode, setMode] = useState<Mode | null>(room.meet_mode ?? null);
+  /** 정해 둔 방식은 다른 멤버가 응답한 뒤에는 못 바꿈. 아직 안 정한 방은 언제든 정할 수 있음 */
+  const modeLocked = !!room.confirmed_date || (!!room.meet_mode && room.room_members.some((m) => m.submitted_at && !m.guest && m.user_id !== room.host_id));
+  const changed = name.trim() !== room.name || cap !== room.capacity || mode !== (room.meet_mode ?? null);
   const minNote = room.min_members && room.min_members >= cap ? `최소 인원(${room.min_members}명)은 "전원"으로 바뀌어요.` : null;
   return (
     <Sheet
@@ -321,7 +329,7 @@ function EditRoomSheet({ room, onClose, onSave }: { room: RoomWithMembers; onClo
           disabled={!changed}
           onClick={async () => {
             setBusy(true);
-            await onSave(name.trim(), cap);
+            await onSave(name.trim(), cap, mode);
             setBusy(false);
           }}
         >
@@ -331,6 +339,20 @@ function EditRoomSheet({ room, onClose, onSave }: { room: RoomWithMembers; onClo
     >
       <div className="flex flex-col gap-5 pt-1">
         <TextField label="모임 이름" hint="비워 두면 작품명이나 게임명을 사용해요." placeholder={room.game} value={name} maxLength={20} showCount onChange={(e) => setName(e.target.value)} />
+        <ModeField
+          mode={mode}
+          setMode={setMode}
+          disabled={modeLocked}
+          hint={
+            room.confirmed_date
+              ? "확정한 모임은 바꿀 수 없어요."
+              : modeLocked
+                ? "이미 응답한 멤버가 있어서 바꿀 수 없어요."
+                : room.meet_mode
+                  ? "멤버가 이 방식의 모임 가능일로 응답해요."
+                  : "아직 안 정한 모임이에요. 정해도 이미 낸 응답은 그대로예요."
+          }
+        />
         <div className="flex flex-col gap-1.5">
           <span className="text-[13px] font-semibold">모임 총원 (나 포함)</span>
           <div className="flex items-center justify-between gap-3">

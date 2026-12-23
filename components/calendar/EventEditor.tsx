@@ -14,9 +14,11 @@ import { createEvent, createEvents, deleteEvent, errorText, updateEvent, type Ev
 import { playsFromEvent } from "@/lib/records/api";
 import { resolveSource } from "@/lib/records/store";
 import { useSession } from "@/lib/session";
-import { isRepeating, ordered, type EventRow } from "@/lib/schedule";
-import { dateLabel, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+import { isRepeating, ordered, periodDraft, type EventRow } from "@/lib/schedule";
+import { addDays, dateLabel, DAY, diffDays, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
+import DateField, { dayName, type Period } from "./DateField";
 import MiniCalendar from "./MiniCalendar";
+import PeriodTime from "./PeriodTime";
 import TimeRangePicker from "./TimeRangePicker";
 import CategorySheet, { FlowerDot, useCategories, useDefaultCategoryName } from "./CategorySheet";
 
@@ -32,6 +34,13 @@ const QUICK = [
   { label: "4시간", duration: 240 },
   { label: "하루 종일", start: 0, end: 1440 },
 ];
+
+/** 저장된 기간 일정 → 입력 칸 값. 종료 시각은 종료일 0시부터의 분(0이면 그날 0시에 끝남) */
+function periodOf(ev: EventRow | null): (Period & { end: number }) | null {
+  if (!ev?.period_end_min) return null;
+  const end = ev.period_end_min;
+  return ev.all_day ? { from: ev.date, to: addDays(ev.date, end / DAY - 1), end: 20 * 60 } : { from: ev.date, to: addDays(ev.date, Math.floor(end / DAY)), end: end % DAY };
+}
 
 /**
  * H-02 일정 편집 시트. 홈과 모임방에서 같이 씁니다.
@@ -52,10 +61,13 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [recordWork, setRecordWork] = useState<string | null>(null);
   const [memo, setMemo] = useState(ev?.memo ?? prefill?.memo ?? "");
   const [date, setDate] = useState<DateStr>(target.mode === "edit" ? target.occurrence : target.date);
+  // 기간 일정: 원본 한 줄. 있으면 date 대신 이 시작일·종료일을 씀
+  const [saved] = useState(() => periodOf(ev));
+  const [period, setPeriod] = useState<Period | null>(saved && { from: saved.from, to: saved.to });
   const [timed, setTimed] = useState(!ev?.all_day);
   const [blocksDay, setBlocksDay] = useState(!!ev?.blocks_day);
   const [start, setStart] = useState(ev?.all_day ? 19 * 60 : (ev?.start_min ?? (target.mode === "new" ? target.start : 0)));
-  const [end, setEnd] = useState(ev?.all_day ? 20 * 60 : (ev?.end_min ?? (target.mode === "new" ? target.end : 30)));
+  const [end, setEnd] = useState(saved ? saved.end : ev?.all_day ? 20 * 60 : (ev?.end_min ?? (target.mode === "new" ? target.end : 30)));
   const [repeat, setRepeat] = useState<number[] | null>(ev?.repeat_days?.length ? ev.repeat_days : null);
   // 반복 "직접 설정": 달력에서 여러 날을 골라 날마다 한 번짜리 일정으로 저장 (새 일정만)
   const [picks, setPicks] = useState<DateStr[] | null>(null);
@@ -65,6 +77,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const defaultName = useDefaultCategoryName();
   const [until, setUntil] = useState<DateStr | null>(ev?.repeat_until ?? null);
   const [showDate, setShowDate] = useState(false);
+  const [side, setSide] = useState<"start" | "end" | null>(null);
   const [showUntil, setShowUntil] = useState(false);
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -72,11 +85,11 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const { settings } = useSession();
   const repeating = !!ev && isRepeating(ev);
 
+  const span = period && periodDraft(period.from, period.to, timed ? { start, end } : null);
   const draft = (): EventDraft => ({
     title: title.trim(),
-    date,
-    start_min: timed ? start : 0,
-    end_min: timed ? end : 1440,
+    // 24시간 안에 끝나면 지금까지와 같은 하루 일정으로 저장됨
+    ...(span ?? { date, start_min: timed ? start : 0, end_min: timed ? end : 1440, period_end_min: null }),
     all_day: !timed,
     blocks_day: !timed && blocksDay,
     repeat_days: repeat && repeat.length ? repeat : null,
@@ -94,6 +107,22 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     if (busy || ask || manage) return;
     if (dirty) setAsk("leave");
     else onClose();
+  };
+
+  const pickDay = (d: DateStr) => {
+    setDate(d);
+    if (period) {
+      setPeriod(null);
+      setEnd(end <= start ? end + DAY : end); // 이른 시각에 끝나면 다음 날까지
+    }
+    if (until && until < d) setUntil(null);
+    setShowDate(false);
+  };
+  const pickPeriod = (p: Period) => {
+    setPeriod(p);
+    if (!period && end > DAY) setEnd(end - DAY);
+    setDate(p.from);
+    setShowDate(false);
   };
 
   const run = async (fn: () => Promise<void>, msg: string) => {
@@ -142,6 +171,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
       setTitleErr(true);
       return;
     }
+    if (period && !span) return; // 종료가 시작보다 이름: 시간 칸 아래에 안내가 보임
     if (repeating) setAsk("save");
     else save();
   };
@@ -168,41 +198,35 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
             <Button variant="ghost" block onClick={onClose}>
               취소
             </Button>
-            <Button block loading={busy} onClick={onSave} className={!title.trim() ? "opacity-60" : ""}>
+            <Button block loading={busy} onClick={onSave} disabled={!!period && !span} className={!title.trim() ? "opacity-60" : ""}>
               저장
             </Button>
           </div>
         }
       >
         <div className="flex flex-col gap-5 pt-1">
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-semibold">날짜</span>
-            {picks ? (
+          {picks ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-[13px] font-semibold">날짜</span>
               <div className="flex h-[52px] items-center rounded-lg bg-fill px-4 text-base text-sub">아래 반복 달력에서 고른 {picks.length}일</div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setShowDate((v) => !v)}
-                aria-expanded={showDate}
-                className="flex h-[52px] items-center justify-between rounded-lg bg-surface px-4 text-base shadow-[inset_0_0_0_1.5px_var(--color-border)]"
-              >
-                {dateLabel(date)}
-                <Icon name="down" size={18} className="text-sub" />
-              </button>
-            )}
-            {showDate && !picks && (
-              <div className="rounded-xl bg-cream p-3">
-                <MiniCalendar
-                  value={date}
-                  onChange={(d) => {
-                    setDate(d);
-                    if (until && until < d) setUntil(null);
-                    setShowDate(false);
-                  }}
-                />
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <DateField
+              date={date}
+              period={period}
+              open={showDate}
+              side={side}
+              // 시간이 있으면 며칠인지보다 걸리는 시간("총 6시간")이 맞아서 아래 시간 칸에서만 보여줌
+              badge={period && !timed ? `${diffDays(period.from, period.to) + 1}일` : undefined}
+              blocked={!!repeat}
+              onOpen={(o) => {
+                setSide(null);
+                setShowDate(o);
+              }}
+              onDay={pickDay}
+              onPeriod={pickPeriod}
+            />
+          )}
 
           <div>
             {target.mode==="new" && !scopeRoom && <ExistingWork title={title} category={categoryId} value={recordWork} onChange={setRecordWork}/>}
@@ -265,7 +289,21 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
 
           <div className="flex flex-col gap-2">
             <Switch checked={timed} onChange={setTimed} label="시간 정하기" description={timed ? undefined : "시간 없이 날짜에만 둬요 (예: 생일, 시험 기간)"} />
-            {timed ? (
+            {timed && period ? (
+              <PeriodTime
+                period={period}
+                start={start}
+                end={end}
+                onChange={(s, e) => {
+                  setStart(s);
+                  setEnd(e);
+                }}
+                onDate={(k) => {
+                  setSide(k);
+                  setShowDate(true);
+                }}
+              />
+            ) : timed ? (
               <TimeRangePicker
                 start={start}
                 end={end}
@@ -276,10 +314,15 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
                 }}
               />
             ) : (
-              <div role="radiogroup" aria-label="모임방에서" className="flex flex-col gap-1.5">
+              <div role="radiogroup" aria-label="모임 가능일에 반영" className="flex flex-col gap-1.5">
+                <span className="text-[13px] font-semibold">모임 가능일에 반영</span>
                 {[
-                  { on: false, label: "모임방에 영향 없음", sub: "그날 다른 시간에는 모임을 잡을 수 있어요" },
-                  { on: true, label: "하루 종일 안 돼요", sub: "모임방에서 이 날은 안 되는 날로 계산돼요" },
+                  { on: false, label: "모임방에 영향 없음", sub: period ? "이 기간에도 모임을 잡을 수 있어요" : "그날 다른 시간에는 모임을 잡을 수 있어요" },
+                  {
+                    on: true,
+                    label: period ? "기간 내내 불가능" : "하루 종일 불가능",
+                    sub: period ? `온라인과 오프라인 모두 ${diffDays(period.from, period.to) + 1}일 동안 빠져요` : "온라인과 오프라인 모두 이날은 빠져요",
+                  },
                 ].map((o) => (
                   <button
                     key={o.label}
@@ -299,6 +342,9 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
 
           <div className="flex flex-col gap-2">
             <span className="text-[13px] font-semibold">반복</span>
+            {period ? (
+              <p className="rounded-lg bg-fill px-4 py-3 text-[13px] leading-normal text-sub">기간 일정은 반복할 수 없어요. 반복하려면 날짜를 [하루]로 변경해 주세요.</p>
+            ) : (
             <div className="flex gap-1.5">
               {[
                 { label: "안 함", on: !repeat && !picks, pick: () => (setRepeat(null), setPicks(null)) },
@@ -319,6 +365,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
                 </button>
               ))}
             </div>
+            )}
             {repeat && (
               <>
                 <div className="flex justify-between gap-1">
@@ -420,9 +467,10 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
         title="일정을 삭제할까요?"
         description={
           <>
-            <b className="text-ink">{ev?.title}</b> · {timed ? rangeLabel(start, end) : "시간 없음"}
+            <b className="text-ink">{ev?.title}</b>
+            {saved ? null : ` · ${ev?.all_day ? "시간 없음" : rangeLabel(ev?.start_min ?? 0, ev?.end_min ?? 0)}`}
             <br />
-            참여한 모임방에서도 빠져요.
+            {saved && ev ? `${dayName(ev.date)} ~ ${dayName(addDays(ev.date, Math.ceil(ev.period_end_min! / DAY) - 1))} 전체가 지워져요. ` : ""}이 일정 때문에 빠졌던 시간만 다시 계산되고, 직접 정한 날은 그대로예요.
           </>
         }
         actions={[{ label: "삭제", danger: true, onClick: () => remove("all") }]}

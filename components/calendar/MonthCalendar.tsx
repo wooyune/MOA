@@ -4,6 +4,9 @@ import { useRef, useState, type ReactNode } from "react";
 import Icon from "@/components/common/Icon";
 import Flower from "./Flower";
 import MonthPicker from "./MonthPicker";
+import type { DayStatus } from "@/lib/avail";
+import { eventColor } from "@/lib/eventColors";
+import type { PeriodLine } from "@/lib/schedule";
 import { addMonths, monthGrid, monthLabel, monthStart, today, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 
 export type CellLook = {
@@ -18,7 +21,7 @@ export type CellLook = {
   /** 여러 날을 고를 때: 고른 날 테두리 (selected 하나 대신) */
   picked?: boolean;
   /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능(일정 색은 점선 꽃 안에 그대로) */
-  flower?: { colors: string[]; off?: boolean };
+  flower?: { colors: string[]; off?: boolean; status?: DayStatus };
 };
 
 type Props = {
@@ -41,10 +44,13 @@ type Props = {
   /** 이번 달이 아니면 [오늘] 버튼 */
   showToday?: boolean;
   onToday?: () => void;
+  /** 홈: 한 주에 그릴 기간 일정 연결선 (꽃 아래 최대 두 줄). 주면 칸이 조금 높아짐 */
+  lines?: (week: DateStr) => PeriodLine[];
   /** 다른 달 날짜 숨기기 */
   hideOutside?: boolean;
 };
 
+const LINED = "h-[54px] [@media(max-height:739px)]:h-[46px] md:h-[74px]";
 const H = { sm: "h-10", md: "h-12 [@media(max-height:739px)]:h-10 md:h-[68px]", lg: "h-14 md:h-[76px]" };
 
 /**
@@ -66,11 +72,13 @@ export default function MonthCalendar({
   size = "md",
   showToday = true,
   onToday,
+  lines,
   hideOutside,
 }: Props) {
   const m = monthStart(month);
   const t = today();
   const days = monthGrid(m);
+  const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7));
   const canPrev = !minMonth || m > monthStart(minMonth);
   const canNext = !maxMonth || m < monthStart(maxMonth);
   const [picking, setPicking] = useState(false);
@@ -84,11 +92,11 @@ export default function MonthCalendar({
 
   return (
     <div className="select-none">
-      <div className="flex items-center gap-1.5 pb-2">
+      <div className="flex flex-wrap items-center gap-x-1.5 pb-2">
         <h2 className={size === "sm" ? "text-body font-bold" : "text-title2 font-extrabold tracking-[-0.02em]"}>
           {onMonthChange && !title ? (
             // 누르면 년·월 휠이 열려요
-            <button type="button" onClick={() => setPicking(true)} aria-label={`${monthLabel(m)}, 년·월 바꾸기`} className="-mx-1 flex min-h-9 items-center gap-0.5 rounded-md px-1 active:bg-fill">
+            <button type="button" onClick={() => setPicking(true)} aria-label={`${monthLabel(m)}, 년·월 바꾸기`} className="-mx-1 flex min-h-9 items-center gap-0.5 whitespace-nowrap rounded-md px-1 active:bg-fill">
               {monthLabel(m)}
               <Icon name="down" size={size === "sm" ? 16 : 20} className="text-sub" />
             </button>
@@ -98,7 +106,7 @@ export default function MonthCalendar({
         </h2>
         {titleAside}
         {showToday && onToday && monthStart(t) !== m && (
-          <button type="button" onClick={onToday} className="h-7 rounded-full bg-lime px-2.5 text-caption font-bold">
+          <button type="button" onClick={onToday} className="h-7 shrink-0 rounded-full bg-lime px-2.5 text-caption font-bold">
             오늘
           </button>
         )}
@@ -126,7 +134,7 @@ export default function MonthCalendar({
       <div
         role="grid"
         aria-label={monthLabel(m)}
-        className="grid grid-cols-7 gap-y-1 touch-pan-y"
+        className="flex touch-pan-y flex-col gap-1"
         onPointerDown={(e) => (swipe.current = { x: e.clientX, y: e.clientY })}
         onPointerUp={(e) => {
           const s = swipe.current;
@@ -136,7 +144,9 @@ export default function MonthCalendar({
           if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - s.y) * 1.5) go(dx < 0 ? 1 : -1);
         }}
       >
-        {days.map((d) => {
+        {weeks.map((week) => (
+          <div key={week[0]} role="row" className="relative grid grid-cols-7">
+            {week.map((d) => {
           const inMonth = d.slice(0, 7) === m.slice(0, 7);
           const l = look?.(d) ?? {};
           const isSel = l.picked ?? selected === d;
@@ -145,7 +155,7 @@ export default function MonthCalendar({
           if (hideOutside && !inMonth) return <span key={d} />;
           const fl = l.flower;
           const base = fl ? "" : l.className ?? (isToday ? "bg-lime" : "");
-          const flowerText = fl ? (fl.off && !fl.colors.length ? "text-gray-text" : fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
+          const flowerText = fl ? (fl.status && inMonth ? (fl.status === "none" ? "text-gray-text" : sunday ? "text-danger-text" : "text-ink") : fl.off && !fl.colors.length ? "text-gray-text" : inMonth && fl.colors.length && !isToday ? "text-white [text-shadow:0_0_2px_rgba(31,42,68,0.35)]" : sunday ? "text-danger-text" : "text-ink") : "";
           return (
             <button
               key={d}
@@ -184,13 +194,13 @@ export default function MonthCalendar({
               }}
               className={
                 fl
-                  ? `relative mx-auto flex w-full max-w-[60px] items-center justify-center text-sm font-bold md:max-w-[76px] ${H[size]} ${flowerText} ${!inMonth ? "opacity-40" : ""}`
+                  ? `relative mx-auto flex w-full max-w-[60px] items-center justify-center text-sm font-bold md:max-w-[76px] ${lines ? LINED : H[size]} ${flowerText} ${!inMonth || l.disabled ? "opacity-40" : ""}`
                   : `relative mx-auto flex w-full max-w-[60px] flex-col items-center justify-start gap-0.5 rounded-md pt-1.5 text-sm font-semibold transition-colors md:max-w-[76px] ${H[size]} ${base} ${
                       isSel ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : ""
                     } ${!inMonth || l.disabled ? "opacity-45" : ""} ${!l.className && sunday ? "text-danger-text" : ""} ${!inMonth && !l.className ? "text-faint" : ""}`
               }
             >
-              {fl && <Flower colors={inMonth ? fl.colors : []} off={fl.off} today={isToday} selected={isSel} size={size === "md" ? 44 : 40} />}
+              {fl && <Flower colors={inMonth ? fl.colors : []} status={inMonth ? fl.status : undefined} off={fl.off} today={isToday} selected={isSel} size={size === "md" ? 44 : 40} />}
               <span className="relative">{Number(d.slice(8))}</span>
               {l.marks}
               {l.corner && (
@@ -199,7 +209,10 @@ export default function MonthCalendar({
               )}
             </button>
           );
-        })}
+            })}
+            {lines?.(week[0]).map((l) => <Line key={l.event.id} line={l} week={week} month={m} />)}
+          </div>
+        ))}
       </div>
       {picking && onMonthChange && (
         <MonthPicker
@@ -214,6 +227,24 @@ export default function MonthCalendar({
         />
       )}
     </div>
+  );
+}
+
+/** 기간 일정 연결선 한 주 치. 첫날·마지막 날은 칸 가운데에서 둥글게 끝나고, 보고 있는 달 밖은 그리지 않음 */
+function Line({ line, week, month }: { line: PeriodLine; week: DateStr[]; month: DateStr }) {
+  const inside = (i: number) => week[i].slice(0, 7) === month.slice(0, 7);
+  let { from, to } = line;
+  while (from <= to && !inside(from)) from++;
+  while (to >= from && !inside(to)) to--;
+  if (from > to) return null;
+  const starts = line.starts && from === line.from;
+  const ends = line.ends && to === line.to;
+  return (
+    <span
+      aria-hidden
+      className={`pointer-events-none absolute h-[3px] ${eventColor(line.event.color).dot} ${line.lane ? "-bottom-1" : "bottom-px"} ${starts ? "rounded-l-full" : ""} ${ends ? "rounded-r-full" : ""}`}
+      style={{ left: `${((from + (starts ? 0.5 : 0)) / 7) * 100}%`, right: `${((6 - to + (ends ? 0.5 : 0)) / 7) * 100}%` }}
+    />
   );
 }
 

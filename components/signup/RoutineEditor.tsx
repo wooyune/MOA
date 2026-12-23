@@ -31,6 +31,12 @@ export function useRoutineState(initial: Routine | null | undefined) {
       setCustom(false);
       setByDay(routineByDay(ROUTINE_PRESETS.filter((p) => next.includes(p.key)).map((p) => p.rule)));
     },
+    /** 다른 방식의 설정을 그대로 가져오기 (저장은 따로) */
+    load(rules: Routine) {
+      setPresets([]);
+      setCustom(true);
+      setByDay(routineByDay(rules));
+    },
     startCustom() {
       setPresets([]);
       setCustom(true);

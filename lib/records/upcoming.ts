@@ -45,6 +45,13 @@ export function upcomingFrom(b: RecordsBundle, events: EventRow[], meetingCats: 
       coll = ev.category_id ? linkOf.get(ev.category_id)?.collection_id : def?.id;
     }
     if (!coll) continue;
+    // 기간 일정은 시작 날짜가 지났어도 끝날 때까지 진행 중 한 건
+    if (ev.period_end_min) {
+      const start = at(ev.date, ev.start_min);
+      if (at(ev.date, ev.period_end_min) > now && ev.date <= addDays(t, days))
+        out.push({ key: `e:${ev.series_id ?? ev.id}:${ev.date}`, title: ev.title ?? "", date: ev.date, start_min: null, end_min: null, collectionId: coll, ongoing: start <= now, roomId: null });
+      continue;
+    }
     // 어제 시작해 자정을 넘긴 일정도 진행 중일 수 있음
     for (let d = addDays(t, -1); d <= addDays(t, days); d = addDays(d, 1)) {
       if (!occursOn(ev, d)) continue;

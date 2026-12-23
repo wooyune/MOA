@@ -13,7 +13,7 @@ import { isDetail } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import NavMenu from "./NavMenu";
 
-// C-01 헤더: 왼쪽 내 프로필(→ 내 정보), 가운데 로고, 오른쪽 알림(→ 알림창) + ⋯(카테고리 관리, 루틴 관리)
+// C-01 헤더: 왼쪽 내 프로필(→ 내 정보), 가운데 로고, 오른쪽 알림(→ 알림창) + ⋯(카테고리 관리, 평소 시작 시간)
 // PC(768px 이상)는 프로필 옆에 메뉴가 붙음. 모바일 상세 화면에서는 숨기고 화면의 위쪽 바를 씀
 export default function Header() {
   const pathname = usePathname();
@@ -46,7 +46,7 @@ export default function Header() {
           label="메뉴"
           items={[
             { label: "카테고리 관리", onSelect: () => setCategories(true) },
-            { label: "루틴 관리", onSelect: () => router.push("/me?routine=1") },
+            { label: "평소 시작 시간", onSelect: () => router.push("/me?routine=1") },
           ]}
         />
       </div>

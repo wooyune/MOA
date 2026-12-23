@@ -1,6 +1,8 @@
 "use client";
 
-type Props = { checked: boolean; onChange: (next: boolean) => void; label: string; description?: string };
+import type { ReactNode } from "react";
+
+type Props = { checked: boolean; onChange: (next: boolean) => void; label: string; description?: ReactNode };
 
 /** C-01 스위치 (알림 설정 등). 켜짐: 네이비 + 라임 손잡이 */
 export default function Switch({ checked, onChange, label, description }: Props) {

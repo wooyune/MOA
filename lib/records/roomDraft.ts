@@ -1,5 +1,5 @@
 // 새 방을 만든 뒤 해당 방에서 한 번만 후보를 복원한다. 실제 초대는 초대 화면에서 확인한다.
-type Options = { play?: number; time?: boolean; capacity?: number; pref?: string; start?: string; end?: string };
+type Options = { play?: number; time?: boolean; capacity?: number; pref?: string; start?: string; end?: string; mode?: "online" | "offline" | null };
 type Draft = Options & { ids: string[]; game: string; expires: number };
 const key = (uid: string, id: string) => "moa:play-room:" + uid + ":" + id;
 export function stage(uid: string, id: string, ids: string[], game = "", options: Options = {}) {
