@@ -172,7 +172,17 @@ test("13 확정·다시 협의·플레이타임 변경·탈퇴", () => {
   psql(`update rooms set confirmed_date='${day(2)}',confirmed_start=1200 where id='${r}'`); home(C, [6], "online", "off"); psql(`update rooms set confirmed_date=null,confirmed_start=null where id='${r}'`); assert.equal(starts(r, C)[5], "", "다시 열리면 그사이 홈 값을 받음");
   psql(`insert into day_offs values('${C}','${day(11)}') on conflict do nothing; delete from auth.users where id='${C}'`); assert.equal(psql(`select (select count(*) from avail_days where user_id='${C}')+(select count(*) from response_days where user_id='${C}')+(select count(*) from availability where user_id='${C}')`), "0");
 });
-test("14 되돌리기 SQL: 이전 함수로 돌아가고 응답·추천이 살아 있음", () => {
+test("14 추천 후보 [안 돼요]: 그 시간만 빠지고 고친 날로 표시, 홈은 그대로, 되돌리기", () => {
+  q(B, `update user_settings set routine=${routine(600, 1320)} where user_id='${B}'`);
+  const r = mk(B, "안돼요", ",'online'"), base = starts(r, B); assert.equal(base[2].split(",")[0], "10");
+  const id = q(B, `select decline_room_time('${r}','${day(3)}',${19 * 60})`), after = starts(r, B);
+  assert.ok(!after[2].split(",").includes("19")); assert.ok(after[2].split(",").includes("10")); assert.ok(but(after, base).every((d) => d >= 2 && d <= 4));
+  assert.equal(psql(`select string_agg((date-current_date)::text||pinned,',' order by date) from response_days where room_id='${r}' and user_id='${B}' and pinned`), "3true");
+  assert.equal(psql(`select count(*) from avail_days where user_id='${B}' and date='${day(3)}'`), "0");
+  undo(B, id); assert.deepEqual(starts(r, B), base);
+  bad(A, `select decline_room_time('${r}','${day(3)}',${19 * 60})`, /not a member/); bad(B, `select decline_room_time('${r}','${day(3)}',${19 * 60 + 5})`, /날짜를 확인/);
+});
+test("15 되돌리기 SQL: 이전 함수로 돌아가고 응답·추천이 살아 있음", () => {
   psql("delete from app_config where key='block_old_writes'");
   const rows = psql("select md5(string_agg(a::text,'' order by id)) from availability a");
   file("rollback/0038.sql", "rollback/0037.sql");
