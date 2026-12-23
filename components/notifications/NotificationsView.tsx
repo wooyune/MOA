@@ -31,7 +31,7 @@ export type Noti = {
 type Kind = "meeting" | "friend" | "room";
 type Ask = { title: string; description?: string; label: string; danger?: boolean; run: () => Promise<void> };
 
-const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "reminder", "change_request", "change_kept", "confirm_canceled", "submit_reminder", "deadline_member", "deadline_host", "member_left", "became_host"]);
+const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "reminder", "change_request", "change_kept", "confirm_canceled", "submit_reminder", "deadline_member", "deadline_host", "member_left", "became_host", "offline_routine"]);
 
 /** 알림 종류별 아이콘 묶음 (모임 = 남색, 친구 = 연하늘, 방 소식 = 회색) */
 function kindOf(type: string): Kind {
@@ -44,7 +44,7 @@ function iconOf(type: string): IconName {
   if (type === "record_request") return "record";
   if (type === "friend_request") return "friends";
   if (type === "confirmed" || type === "all_submitted" || type === "change_kept") return "check";
-  if (type === "reminder" || type === "submit_reminder") return "bell";
+  if (type === "reminder" || type === "submit_reminder" || type === "offline_routine") return "bell";
   if (type === "became_host") return "crown";
   if (type === "change_request") return "pen";
   return "room";
@@ -91,6 +91,8 @@ function text(n: Noti): ReactNode {
           {d.pending?.length ? <span className="block text-sub">미응답 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
         </>
       );
+    case "offline_routine":
+      return <>{room} 모임은 오프라인이에요. 평소 플레이 가능 시간을 등록해 주세요</>;
     case "member_left":
       return <>{actor}님이 {room} 모임방을 나갔어요</>;
     case "became_host":
