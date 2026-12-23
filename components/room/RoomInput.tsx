@@ -45,6 +45,8 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
   /** 되는 시간 고치기(날짜 고르는 중) */
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<DateStr[]>([]);
+  /** 달력에서 직접 누른 날. 같은 날을 한 번 더 누르면 안 되는 날로 바꿔요(처음 열 때 골라 둔 날은 제외) */
+  const [tapped, setTapped] = useState<DateStr | null>(null);
 
   const days = roomDays(room);
   const myMap = useMemo(() => myAvailMap(room, data.avail, me), [room, data.avail, me]);
@@ -156,6 +158,8 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
     toast(`${dates.length > 1 ? `${dates.length}일을 ` : ""}루틴대로 다시 채웠어요`);
   };
 
+  /** 이 날을 안 되는 날로 (달력 다시 누르기 · 머리의 [이 날 빼기]) */
+  const offDay = (d: DateStr) => setDays([d], null, null, `${shortDate(d)} · 안 되는 날로 바꿨어요`).catch(() => {});
   const saveTimes = async (dates: DateStr[], s: number, e: number, over: DateStr[]) => {
     const n = dates.length;
     await setDays(dates, s, e, `${n > 1 ? `${n}일 ` : ""}${s === 0 && e === DAY ? "하루 종일 가능으로" : `${hhmm(s)} ~ ${endLabel(e, { short: true })}로`} 바꿨어요`, over);
@@ -204,6 +208,13 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
           setPicked((p) => (p.includes(d) ? p.filter((x) => x !== d) : [...p, d]));
           return;
         }
+        if (d === selected && tapped === d) {
+          // 한 번 더 누르면: 되는 날은 바로 빼고(되돌리기 토스트), 안 되는 날은 되는 시간 정하기
+          if (hasAvail(d)) void offDay(d);
+          else setTimeFor([d]);
+          return;
+        }
+        setTapped(d);
         setSelected(d);
         if (d.slice(0, 7) !== month.slice(0, 7)) setMonth(monthStart(d));
       }}
@@ -252,6 +263,7 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
           min={min}
           max={max}
           onChange={(d) => {
+            setTapped(null);
             setSelected(d);
             setMonth(monthStart(d));
           }}
@@ -266,6 +278,16 @@ export default function RoomInput({ data, me, reload, onDone, guestSave }: PaneP
               : "이 날은 안 돼요"}
         </p>
       </div>
+      {!multi && selStarts.length > 0 && (
+        <button
+          type="button"
+          onClick={() => void offDay(selected)}
+          className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-fill px-3 text-[13px] font-bold text-ink"
+        >
+          이 날 빼기
+          <Icon name="close" size={14} />
+        </button>
+      )}
     </div>
   );
 
