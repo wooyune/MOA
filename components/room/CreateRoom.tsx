@@ -8,14 +8,13 @@ import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
-import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import MiniCalendar from "@/components/calendar/MiniCalendar";
 import { errorText } from "@/lib/data";
 import { rpc, sb } from "@/lib/supabase/client";
-import { ModeField, PlayField, PrefField } from "./TimeFields";
+import { BasisPick, ModeField, PlayField, PrefField } from "./TimeFields";
 import { hasRoutine, type Mode } from "@/lib/avail";
 import { PREF_OPTIONS } from "@/lib/room";
 import { addDays, addMonths, dateLabel, diffDays, monthEnd, today, type DateStr } from "@/lib/time";
@@ -87,6 +86,7 @@ export default function CreateRoom() {
     if (min !== null && min >= v) setMin(null); // 최소 인원은 총원보다 적어야
   };
   const [rangeOpen, setRangeOpen] = useState(false);
+  const [more, setMore] = useState(false);
   const [minOpen, setMinOpen] = useState(false);
   const [leave, setLeave] = useState(false);
   const [touched, setTouched] = useState(false);
@@ -115,8 +115,8 @@ export default function CreateRoom() {
 
   const nameField = (
     <TextField
-      label="모임 이름 (선택)"
-      hint="비워 두면 작품명이나 게임명을 사용해요."
+      label="방 이름 (선택)"
+      hint="비우면 작품명으로 만들어요."
       placeholder={game.trim() || "예: 금요일 머미팟"}
       value={name}
       maxLength={20}
@@ -145,26 +145,26 @@ export default function CreateRoom() {
         <span className="text-[13px] font-semibold">모임 총원 (나 포함)</span>
         <span className="text-caption text-sub">2~20명</span>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2.5">
         {CAP_CHIPS.map((c) => (
           <button
             key={c}
             type="button"
             aria-pressed={cap === c}
             onClick={() => setCap(c)}
-            className={`h-9 rounded-full px-3.5 text-[13px] ${cap === c ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
+            className={`relative after:absolute after:-inset-y-1 after:inset-x-0 h-9 rounded-full px-3.5 text-[13px] ${cap === c ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
           >
             {c}명
           </button>
         ))}
         <div className="ml-auto flex h-9 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
-          <button type="button" aria-label="한 명 줄이기" disabled={!cap || cap <= 2} onClick={() => setCap(Math.max(2, (cap ?? 3) - 1))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+          <button type="button" aria-label="한 명 줄이기" disabled={!cap || cap <= 2} onClick={() => setCap(Math.max(2, (cap ?? 3) - 1))} className="relative after:absolute after:-inset-y-1 after:inset-x-0 flex size-9 items-center justify-center text-ink disabled:text-faint">
             −
           </button>
           <span className="min-w-[52px] text-center text-[13px] font-bold" aria-live="polite">
             {cap ? `${cap}명` : "-"}
           </span>
-          <button type="button" aria-label="한 명 늘리기" disabled={!!cap && cap >= 20} onClick={() => setCap(Math.min(20, (cap ?? 1) + 1))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+          <button type="button" aria-label="한 명 늘리기" disabled={!!cap && cap >= 20} onClick={() => setCap(Math.min(20, (cap ?? 1) + 1))} className="relative after:absolute after:-inset-y-1 after:inset-x-0 flex size-9 items-center justify-center text-ink disabled:text-faint">
             +
           </button>
         </div>
@@ -180,7 +180,7 @@ export default function CreateRoom() {
           <p className="text-body font-bold">{title}</p>
           <p className="text-caption font-normal text-sub">{desc}</p>
         </div>
-        <button type="button" onClick={onClick} className="h-9 shrink-0 rounded-full bg-surface px-3.5 text-[13px] font-bold shadow-[inset_0_0_0_1.5px_var(--color-border)]">
+        <button type="button" onClick={onClick} className="relative after:absolute after:-inset-y-1 after:inset-x-0 h-9 shrink-0 rounded-full bg-surface px-3.5 text-[13px] font-bold shadow-[inset_0_0_0_1.5px_var(--color-border)]">
           {btn}
         </button>
       </div>
@@ -189,12 +189,11 @@ export default function CreateRoom() {
   const days = diffDays(start, end) + 1;
   const rangeField = row("날짜 범위", `${short(start)} ~ ${short(end)}`, `${days}일 · 멤버가 시간을 넣을 수 있는 기간`, "직접 설정", () => setRangeOpen(true));
   const timeField = (
-    <Switch
-      label="시간도 포함해서 추천받기"
-      description={useTime ? "날짜와 시작 시간을 함께 추천해요. 끄면 날짜만 추천해요." : "날짜만 추천해요. 만든 뒤에도 켤 수 있어요."}
-      checked={useTime}
-      onChange={setUseTime}
-    />
+    <div className="flex flex-col gap-1.5">
+      <span className="text-[13px] font-semibold">무엇을 맞출까요?</span>
+      <BasisPick time={useTime} onPick={setUseTime} />
+      <p className="text-caption font-normal text-sub">만든 뒤에도 모임 설정에서 바꿀 수 있어요.</p>
+    </div>
   );
   const minField = row(
     "최소 인원",
@@ -211,7 +210,7 @@ export default function CreateRoom() {
         </span>
         <div>
           <p className="text-sm font-bold">가능 시간을 모아 후보를 찾아요</p>
-          <p className="text-caption font-normal leading-normal text-sub">{mode && hasRoutine(mode === "offline" ? settings?.routine_offline : settings?.routine) ? `방을 만들면 내 ${mode === "offline" ? "오프라인" : "온라인"} 가능일로 제출해요.` : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
+          <p className="text-caption font-normal leading-normal text-sub">{mode && hasRoutine(mode === "offline" ? settings?.routine_offline : settings?.routine) ? `방을 만들면 내 ${mode === "offline" ? "오프라인" : "온라인"} 가능일로 바로 제출돼요.` : "방을 만든 뒤 내 가능 시간을 선택해 주세요."} 초대받은 사람도 직접 제출해야 해요. 각자의 캘린더에서 바쁜 시간은 자동으로 제외돼요.</p>
         </div>
       </div>
       <p className="flex gap-1.5 text-caption font-normal text-sub">
@@ -233,16 +232,29 @@ export default function CreateRoom() {
             <div className="flex min-w-0 flex-col gap-5">
               {gameField}
               {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
-              {nameField}
               <ModeField mode={mode} setMode={setMode} hint="멤버마다 온라인과 오프라인 가능일을 따로 정해 둘 수 있어요." />
+              {timeField}
               {capField}
-              <PlayField play={play} setPlay={setPlay} />
-              <PrefField pref={pref} setPref={setPref} />
             </div>
             <div className="flex min-w-0 flex-col gap-5">
+              <PlayField play={play} setPlay={setPlay} />
               {rangeField}
-              {timeField}
-              {minField}
+              <div className="flex flex-col gap-5 border-t border-line">
+                <button type="button" aria-expanded={more} onClick={() => setMore((v) => !v)} className="flex h-12 items-center justify-between gap-2 text-left text-body font-bold">
+                  상세 설정
+                  <span className="flex min-w-0 items-center gap-1 text-[13px] font-normal text-sub">
+                    {!more && <span className="truncate">{[name.trim(), min ? `${min}명 이상` : "전원", prefOpt.key === PREF_OPTIONS[0].key ? "" : prefOpt.label].filter(Boolean).join(" · ")}</span>}
+                    <Icon name="down" size={18} className={more ? "rotate-180" : ""} />
+                  </span>
+                </button>
+                {more && (
+                  <>
+                    {nameField}
+                    {minField}
+                    <PrefField pref={pref} setPref={setPref} />
+                  </>
+                )}
+              </div>
               {notice}
             </div>
           </div>

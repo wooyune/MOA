@@ -14,26 +14,26 @@ export function PlayField({ play, setPlay }: { play: number | null; setPlay: (v:
         <span className="text-[13px] font-semibold">예상 플레이타임</span>
         <span className="text-caption text-sub">30분 단위</span>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-2.5">
         {PLAY_CHIPS.map((p) => (
           <button
             key={p}
             type="button"
             aria-pressed={play === p}
             onClick={() => setPlay(p)}
-            className={`h-9 rounded-full px-3.5 text-[13px] ${play === p ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
+            className={`relative after:absolute after:-inset-y-1 after:inset-x-0 h-9 rounded-full px-3.5 text-[13px] ${play === p ? "bg-navy font-bold text-white" : "bg-fill font-semibold"}`}
           >
             {p / 60}시간
           </button>
         ))}
         <div className="ml-auto flex h-9 items-center rounded-full bg-surface shadow-[inset_0_0_0_1.5px_var(--color-border)]">
-          <button type="button" aria-label="30분 줄이기" disabled={!play || play <= 30} onClick={() => setPlay(Math.max(30, (play ?? 60) - 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+          <button type="button" aria-label="30분 줄이기" disabled={!play || play <= 30} onClick={() => setPlay(Math.max(30, (play ?? 60) - 30))} className="relative after:absolute after:-inset-y-1 after:inset-x-0 flex size-9 items-center justify-center text-ink disabled:text-faint">
             −
           </button>
           <span className="min-w-[68px] text-center text-[13px] font-bold" aria-live="polite">
             {play ? durationLabel(play) : "-"}
           </span>
-          <button type="button" aria-label="30분 늘리기" disabled={!!play && play >= 720} onClick={() => setPlay(Math.min(720, (play ?? 0) + 30))} className="flex size-9 items-center justify-center text-ink disabled:text-faint">
+          <button type="button" aria-label="30분 늘리기" disabled={!!play && play >= 720} onClick={() => setPlay(Math.min(720, (play ?? 0) + 30))} className="relative after:absolute after:-inset-y-1 after:inset-x-0 flex size-9 items-center justify-center text-ink disabled:text-faint">
             +
           </button>
         </div>
@@ -88,6 +88,36 @@ export function ModeField({ mode, setMode, hint, disabled = false }: { mode: Mod
         ))}
       </div>
       {hint && <p className="text-caption font-normal text-sub">{hint}</p>}
+    </div>
+  );
+}
+
+/** 무엇을 맞출까요? 날짜만 / 날짜와 시간 (모임 만들기 · 모임 설정) */
+export function BasisPick({ time, onPick, disabled }: { time: boolean; onPick: (time: boolean) => void; disabled?: boolean }) {
+  return (
+    <div role="radiogroup" aria-label="무엇을 맞출까요?" className="grid grid-cols-2 gap-2">
+      {(
+        [
+          [false, "날짜만", "시간은 나중에"],
+          [true, "날짜와 시간", "시작 시간까지 추천"],
+        ] as const
+      ).map(([v, label, sub]) => {
+        const on = time === v;
+        return (
+          <button
+            key={label}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            disabled={disabled}
+            onClick={() => !on && onPick(v)}
+            className={`flex h-16 flex-col items-center justify-center rounded-lg text-body font-bold ${on ? "bg-navy text-white" : "bg-surface shadow-[inset_0_0_0_1px_var(--color-border)]"}`}
+          >
+            {label}
+            <span className={`text-caption font-medium ${on ? "text-white/80" : "text-sub"}`}>{sub}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -1,74 +1,50 @@
 import Link from "next/link";
-import AvatarStack from "@/components/common/AvatarStack";
 import Badge from "@/components/common/Badge";
-import { isDateOnly, isRegistered, memberName, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
+import { MODE_NAME } from "@/lib/avail";
+import { isDateOnly, isRegistered, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { dday } from "@/lib/time";
+import { Tag } from "./RoomParts";
 
-/** R-01 방 한 줄: 상태 줄 + 방 이름 + 게임·플레이타임 + 응답 막대(협의 중) / 멤버 아바타(확정) */
+/** R-01 방 한 줄: 이름 · 방식과 작품 · 지금 상태(내가 할 일이 있으면 남색). 응답이 필요한 방은 남색 테두리 */
 export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: string }) {
   const members = room.room_members;
   const mine = members.find((m) => m.user_id === me);
+  const ended = !!room.ended_at;
   const confirmed = !!room.confirmed_date;
   const isHost = room.host_id === me;
-  /** 내가 아직 등록하지 않은 방 */
-  const todo = !confirmed && !!mine && !mine.submitted_at;
+  const todo = !confirmed && !ended && !!mine && !mine.submitted_at;
   const submitted = members.filter(isRegistered).length;
-  const keep = !confirmed && room.kept && (isHost || todo);
+  const keep = !confirmed && !ended && room.kept && (isHost || todo);
   const total = roomTotal(room, members.length);
   const allIn = !confirmed && roomComplete(room, members);
+  const people = members.length < total ? `참여 ${members.length}/${total}명 · 응답 ${submitted}/${total}명` : `응답 ${submitted}/${total}명`;
+  const [state, sub] = confirmed
+    ? [whenLabel(room, room.confirmed_date!, room.confirmed_start!, { end: false }), `참여 ${members.length}명`]
+    : ended
+      ? ["확정하지 않고 끝난 모임", `참여 ${members.length}명`]
+      : todo
+        ? [isDateOnly(room) ? "내 날짜 응답이 필요해요" : "내 시간 응답이 필요해요", people]
+        : allIn
+          ? [isHost ? "추천 일정을 보고 확정해 주세요" : "방장이 확정하기를 기다려요", people]
+          : [members.length < total ? "참여자를 기다리고 있어요" : "응답을 기다리고 있어요", people];
   return (
-    <Link
-      href={`/rooms/${room.id}`}
-      className={`flex flex-col gap-1.5 rounded-xl bg-surface px-4 py-3.5 ${todo ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}
-    >
-      <div className="flex flex-wrap items-center gap-1.5 text-caption">
-        {confirmed ? (
-          <>
-            <span className="size-2 rounded-full bg-navy" />
-            <span className="font-bold text-navy">확정</span>
-            <span className="text-sub">
-              {whenLabel(room, room.confirmed_date!, room.confirmed_start!, { end: false })}
-            </span>
-            <span className="ml-auto">
-              <Badge tone="dday">{dday(room.confirmed_date!)}</Badge>
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="size-2 rounded-full shadow-[inset_0_0_0_2px_var(--color-sky)]" />
-            <span className="font-bold text-sub">협의 중</span>
-            <span className="ml-auto flex flex-wrap gap-1">
-              {keep && <Badge tone="keep">2주 유지</Badge>}
-              {todo && <Badge tone="todo">{isDateOnly(room) ? "날짜 입력 필요" : "시간 입력 필요"}</Badge>}
-              {!todo && members.length > submitted && <Badge tone="talking">{members.length - submitted}명 응답 대기</Badge>}
-              {allIn && <Badge tone="talking">후보 보기</Badge>}
-            </span>
-          </>
-        )}
-      </div>
-      <p className="truncate text-base font-bold">{room.name}</p>
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-[13px] text-sub">
-            {room.name !== room.game && room.game + " · "}{playLabel(room)}
-            {confirmed && ` · ${members.length}명`}
-          </p>
-          {!confirmed && (
-            <div className="mt-1.5 flex items-center gap-2">
-              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-fill">
-                <span className="block h-full rounded-full bg-sky" style={{ width: `${(submitted / Math.max(1, total)) * 100}%` }} />
-              </span>
-              <span className="text-caption text-sub">
-                응답 {submitted}/{total}명 · 참여 {members.length}/{total}명
-              </span>
-            </div>
-          )}
-        </div>
-        {confirmed && (
-          <AvatarStack max={3} members={members.map((m) => ({ id: m.user_id, name: memberName(m.profiles), done: !!m.submitted_at, host: m.user_id === room.host_id }))} />
-        )}
-      </div>
+    <Link href={`/rooms/${room.id}`} className={`flex h-full min-w-0 flex-col gap-1 rounded-xl bg-surface px-4 py-3.5 ${todo ? "shadow-[inset_0_0_0_2px_var(--color-navy)]" : "shadow-[0_0_0_1px_var(--color-line)]"}`}>
+      <span className="flex items-center gap-1.5">
+        <span className="min-w-0 flex-1 truncate text-subtitle">{room.name}</span>
+        {isHost && !ended && <Tag tone="fill">방장</Tag>}
+        {confirmed && !ended && <Tag tone="lime">{dday(room.confirmed_date!)}</Tag>}
+      </span>
+      <span className="truncate text-[13px] text-sub">{[room.meet_mode && MODE_NAME[room.meet_mode], room.name !== room.game && room.game, playLabel(room)].filter(Boolean).join(" · ")}</span>
+      <span className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span className={`text-body font-bold ${todo || (allIn && isHost && !ended) ? "text-navy" : ""}`}>{state}</span>
+        <span className="text-[13px] text-sub">{sub}</span>
+      </span>
+      {keep && (
+        <span className="mt-0.5">
+          <Badge tone="keep">2주 유지</Badge>
+        </span>
+      )}
     </Link>
   );
 }
