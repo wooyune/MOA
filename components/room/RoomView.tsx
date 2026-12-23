@@ -15,6 +15,7 @@ import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { INVITE_FLAG } from "./CreateRoom";
+import { HOST_GUIDE } from "./HostGuide";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
 import RoomFlow from "./RoomFlow";
@@ -36,6 +37,7 @@ export default function RoomView({ id }: { id: string }) {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
   const [seen, setSeen] = useState(false);
+  const [guided, setGuided] = useState(false);
 
   // 방을 막 만들었으면 친구 불러오기 시트
   useEffect(() => {
@@ -100,6 +102,12 @@ export default function RoomView({ id }: { id: string }) {
 
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
+  // 방장 안내는 조율 중인 방에서 한 번만. 떠 있는 동안 다른 창은 기다림
+  const guiding = isHost && !ended && !room.confirmed_date && !!settings && settings.notify?.[HOST_GUIDE] !== false && !guided && !invite;
+  const endGuide = () => {
+    setGuided(true);
+    void patchSettings({ notify: { ...settings?.notify, [HOST_GUIDE]: false } }).catch(() => {});
+  };
   const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
   const guestKick = room.room_members.some(m => m.user_id === kick?.id && m.guest);
 
@@ -128,6 +136,7 @@ export default function RoomView({ id }: { id: string }) {
         onTransfer={() => setAsk("transfer")}
         onLeave={() => setAsk("leave")}
         onDelete={() => setAsk("delete")}
+        onGuideDone={guiding ? endGuide : undefined}
       />
       <MemberSheet
         member={room.room_members.find((m) => m.user_id === memberId) ?? null}
@@ -187,7 +196,7 @@ export default function RoomView({ id }: { id: string }) {
       />
 
       <Modal
-        open={pushAsk && !invite}
+        open={pushAsk && !invite && !guiding}
         title="모임 소식을 알림으로 받을까요?"
         description="확정, 변경 요청, 시작 전 알림 같은 소식을 알려드려요."
         cancelLabel="나중에"
