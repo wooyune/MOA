@@ -106,9 +106,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 **운영 (무료 플랜 대비)**
 - 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
-- `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
-- 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업만 건너뜀. Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
-- **2026-12-24 확인: 비밀값이 없어 백업 단계는 지금까지 모두 건너뜀(워크플로는 초록색 "성공"으로 보임). 운영 DB 백업은 하나도 없음.** 상태 확인법, 빠지는 것(`guest_private`·`record_private`·사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
+- `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`, `guest_private`, `record_private`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
+- 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업 작업이 실패로 표시됨(깨우기 작업은 그대로). Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
+- **2026-12-24 확인: 비밀값이 없어 백업 단계는 지금까지 모두 건너뜀(그때는 초록색 "성공"으로 보였음). 운영 DB 백업은 하나도 없음.** 상태 확인법, 빠지는 것(사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔(깨우기는 Vercel Cron이 하니 백업만 멈춤). GitHub가 메일로 알려 주면 Actions 탭에서 다시 켬.
 - `supabase/migrations/0022_cron_log_cleanup.sql`: pg_cron `moa-cron-log-cleanup`이 매일 7일 지난 `cron.job_run_details`를 지움(5분마다 도는 `moa-jobs` 기록이 쌓이지 않게).
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).

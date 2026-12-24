@@ -62,7 +62,7 @@ check() { # $1 = DB, $2 = 이름
 }
 check moa_drill_now "지금 워크플로 범위"
 missing=$(grep '^<' "$T/diff" | cut -d'|' -f1 | cut -c3- || true)
-[ -z "$(grep -vE '^(guest_private|record_private)\.' <<<"$missing" | tr -d '[:space:]')" ] || { echo "실패 알려진 제외 말고도 빠진 표가 있음"; bad=1; }
+[ -z "$missing" ] || { echo "실패 워크플로 백업에서 빠지거나 달라진 표가 있음"; bad=1; }
 check moa_drill_all "guest_private·record_private까지 넣었을 때"
 [ ! -s "$T/diff" ] || bad=1
 
