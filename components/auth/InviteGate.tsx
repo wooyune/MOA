@@ -37,15 +37,15 @@ type Preview = {
  * 초대 링크. 회원인지 비회원인지 확실할 때만 화면을 고름: 확인하지 못했으면 로그인·게스트 버튼 대신 재시도 화면.
  * 계정이 바뀌면 앞사람 기준으로 받은 초대 정보(참여 여부)와 게스트 화면을 버리고 새로 시작
  */
-export default function InviteGate({ code }: { code: string }) {
+export default function InviteGate({ code, privacy }: { code: string; privacy: string }) {
   const session = useSession();
   const status = sessionStatus(session);
   if (status === "failed") return <SessionFailed />;
   if (status === "loading") return <Skeleton className="h-16 w-full rounded-xl" />;
-  return <Invite key={session.user?.id ?? "guest"} code={code} />;
+  return <Invite key={session.user?.id ?? "guest"} code={code} privacy={privacy} />;
 }
 
-function Invite({ code }: { code: string }) {
+function Invite({ code, privacy }: { code: string; privacy: string }) {
   const session = useSession();
   const router = useRouter();
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -103,7 +103,7 @@ function Invite({ code }: { code: string }) {
             : null);
   if (reason) return <RoomUnavailable reason={reason} loggedIn={!!session.user} />;
   if (guest && !session.user)
-    return <GuestRoom code={code} canJoin={!!preview.guest_open} canReturn={!!preview.guest_return} onBack={() => showGuest(false)} />;
+    return <GuestRoom code={code} privacy={privacy} canJoin={!!preview.guest_open} canReturn={!!preview.guest_return} onBack={() => showGuest(false)} />;
   const next = encodeURIComponent("/invite/" + code);
   const rows = (
     [

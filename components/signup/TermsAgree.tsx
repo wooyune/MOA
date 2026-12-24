@@ -41,6 +41,8 @@ function Terms({ terms, privacy }: { terms: string; privacy: string }) {
     setBusy(true);
     try {
       await session.patchSettings({ terms_version: TERMS_VERSION, terms_agreed_at: new Date().toISOString() });
+      // 이 브라우저에서 게스트로 참여했었다면 "가입으로 이어짐"만 남김(이용 통계). 기다리지 않고, 실패해도 가입은 그대로
+      if (!reconsent) void fetch("/api/guest/signup", { method: "POST", keepalive: true }).catch(() => {});
       if (reconsent || session.profile?.nickname) router.replace(takeNext());
       else router.push("/signup/nickname");
     } catch {

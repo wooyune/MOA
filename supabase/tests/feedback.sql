@@ -141,6 +141,7 @@ begin
 end $$;
 
 -- 4. 되돌리기: 0043 상태로
+\ir ../rollback/0046.sql
 \ir ../rollback/0045.sql
 \ir ../rollback/0044.sql
 do $$
