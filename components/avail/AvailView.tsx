@@ -35,6 +35,7 @@ import {
 import { setHomeDays, undoChange } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
 import { eventColor } from "@/lib/eventColors";
+import { reportFail } from "@/lib/report";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { isActive, isNavyMeeting, marksOn, routineByDay, type EventRow, type Occupied } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
@@ -146,6 +147,7 @@ export default function AvailView({
             setKept(null);
             await reload();
           } catch (e) {
+            reportFail("avail", "save", e);
             toast(errorText(e, "되돌리지 못했어요. 다시 시도해주세요."));
           }
         },
@@ -154,10 +156,15 @@ export default function AvailView({
       toast(c.kind === "base" ? "기본 설정으로 복원했어요" : `${MODE_NAME[c.target]} ${daysText(c.days)} ${KIND_DONE[c.kind]} 바꿨어요${meets ? ". 확정 모임 시간은 빠져요" : ""}`, undo);
       if (user) {
         // 이미 낸 응답은 저절로 바뀌지 않으니, 있으면 골라서 반영할 수 있게 알려 줌
-        const rooms = await keptRooms(user.id, c.days, c.target).catch(() => []);
+        const rooms = await keptRooms(user.id, c.days, c.target).catch((e) => {
+          // 저장은 됐음. 이미 낸 응답이 있는지만 못 알아봄
+          reportFail("avail", "load", e);
+          return [];
+        });
         setKept(rooms.length ? { rooms, days: c.days, target: c.target } : null);
       }
     } catch (e) {
+      reportFail("avail", "save", e);
       toast(errorText(e));
     } finally {
       setBusy(false);
@@ -187,6 +194,7 @@ export default function AvailView({
 
   const modePicker = picked ? (
     <Segmented<ModeTarget>
+      mark
       label="적용할 모임"
       value={target}
       onChange={setTarget}
@@ -198,6 +206,7 @@ export default function AvailView({
     />
   ) : (
     <Segmented<Mode>
+      mark
       label="모임 방식"
       value={mode}
       onChange={(m) => {
@@ -211,12 +220,16 @@ export default function AvailView({
     />
   );
 
+  /** 탭 바로 아래 첫 줄: 어느 방식을 보고 있는지 + 여러 날 선택 */
+  const modeRow = (
+    <div className="flex min-h-11 items-center gap-2 md:gap-3">
+      {modePicker}
+      {picked ? target === "both" && <span className="text-caption font-normal text-sub">달력은 온라인 기준</span> : <PickDaysButton onClick={startPicking} disabled={!ready} className="ml-auto flex md:ml-0" />}
+    </div>
+  );
+
   const calendar = (
     <div className="flex flex-col gap-2">
-      <div className="flex min-h-11 items-center gap-2">
-        {modePicker}
-        {picked ? target === "both" && <span className="text-caption font-normal text-sub">달력은 온라인 기준</span> : <PickDaysButton onClick={startPicking} disabled={!ready} className="ml-auto flex" />}
-      </div>
       <MonthCalendar
         month={shownMonth}
         onMonthChange={(m) => {
@@ -258,37 +271,34 @@ export default function AvailView({
     </div>
   );
 
-  const notices = (
-    <>
-      {intro && (
-        <div className="relative rounded-xl bg-routine py-3 pl-4 pr-11">
-          <p className="text-sm font-bold">모임 가능일을 관리해 보세요</p>
-          <p className="mt-0.5 text-[13px] leading-normal text-sub">온라인과 오프라인 모임에 쓸 날짜를 따로 정해요. 안 되는 날만 골라도 괜찮아요.</p>
-          <button type="button" aria-label="안내 닫기" onClick={closeIntro} className="absolute right-0 top-0 flex size-11 items-center justify-center text-sub">
-            <Icon name="close" size={18} />
-          </button>
+  // 안내는 한 장만. 평소 시간이 없으면 그 안내, 있으면 첫 안내(닫은 적 없을 때). 불러오는 중·실패는 "없음"이 아니라 아무것도 안 보임
+  const notice =
+    !ready || picked ? null : needBase ? (
+      <section aria-label="평소 플레이 가능 시간 안내" className="flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
+        <div>
+          <p className="text-sm font-bold">평소 {MODE_NAME[mode]} 플레이 가능 시간을 정해 보세요</p>
+          <p className="mt-0.5 text-[13px] leading-normal text-sub">필요한 날짜만 직접 골라도 돼요. 정하기 전에는 모임에 자동으로 제출하지 않아요.</p>
         </div>
-      )}
-      {needBase && !picked && (
-        <div className="flex flex-col gap-3 rounded-xl bg-surface p-4 shadow-[0_0_0_1px_var(--color-line)]">
-          <div>
-            <p className="text-sm font-bold">평소 {MODE_NAME[mode]} 플레이 가능 시간이 아직 없어요</p>
-            <p className="mt-0.5 text-[13px] leading-normal text-sub">정하기 전에는 자동으로 제출하지 않아요. 날짜만 골라 정하거나 모임방에서 그때그때 입력해도 돼요.</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button className="flex-auto !px-3" onClick={() => setBase({ mode })}>
-              평소 플레이 가능 시간 설정하기
+        <div className="flex flex-wrap gap-2">
+          <Button className="flex-auto !px-3" onClick={() => setBase({ mode })}>
+            시간 설정하기
+          </Button>
+          {canPaste && (
+            <Button variant="soft" className="flex-auto !px-3" onClick={() => setBase({ mode, paste: true })}>
+              온라인 설정 가져오기
             </Button>
-            {canPaste && (
-              <Button variant="soft" className="flex-auto !px-3" onClick={() => setBase({ mode, paste: true })}>
-                온라인 설정 가져오기
-              </Button>
-            )}
-          </div>
+          )}
         </div>
-      )}
-    </>
-  );
+      </section>
+    ) : intro ? (
+      <div className="relative rounded-xl bg-routine py-3 pl-4 pr-11">
+        <p className="text-sm font-bold">모임 가능일을 관리해 보세요</p>
+        <p className="mt-0.5 text-[13px] leading-normal text-sub">온라인과 오프라인 모임에 쓸 날짜를 따로 정해요. 안 되는 날만 골라도 괜찮아요.</p>
+        <button type="button" aria-label="안내 닫기" onClick={closeIntro} className="absolute right-0 top-0 flex size-11 items-center justify-center text-sub">
+          <Icon name="close" size={18} />
+        </button>
+      </div>
+    ) : null;
 
   const side = !ready ? (
     <div className="flex flex-col gap-2">
@@ -352,8 +362,9 @@ export default function AvailView({
   return (
     <>
       <div className="flex flex-col gap-3">
-        {notices}
+        {modeRow}
         {below}
+        {notice}
         <div className="grid gap-4 md:grid-cols-[minmax(0,1.35fr)_minmax(320px,1fr)] md:gap-6">
           <div className="min-w-0">{calendar}</div>
           <section aria-label={picked ? "여러 날 한 번에 바꾸기" : "그날 가능 시간"} className="min-w-0 self-start rounded-card md:bg-surface md:p-5 md:shadow-[0_0_0_1px_var(--color-line)]">

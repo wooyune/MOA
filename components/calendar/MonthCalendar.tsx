@@ -14,7 +14,7 @@ export type CellLook = {
   className?: string;
   /** 날짜 아래 표시 (점, 배지 등) */
   marks?: ReactNode;
-  /** 오른쪽 위 작은 배지 ("-1") */
+  /** 오른쪽 위 작은 배지 */
   corner?: ReactNode;
   disabled?: boolean;
   label?: string;
@@ -22,7 +22,7 @@ export type CellLook = {
   picked?: boolean;
   /** 홈: 날짜를 꽃으로 그림. colors는 CSS 색(여럿이면 꽃잎을 나눠 섞음), off = 종일 불가능(일정 색은 점선 꽃 안에 그대로) */
   flower?: { colors: string[]; off?: boolean; status?: DayStatus };
-  /** 모임방: 인원에 따른 꽃 색과 꽃 아래 글자("전원", "-1", "4명"). 없는 날은 글자 자리만 비움 */
+  /** 모임방: 인원에 따른 꽃 색과 꽃 아래 글자("전원", "4명"). 없는 날은 글자 자리만 비움 */
   room?: { tone: RoomTone; sub?: string };
 };
 
@@ -56,7 +56,7 @@ const LINED = "h-[54px] [@media(max-height:739px)]:h-[46px] md:h-[74px]";
 const H = { sm: "h-10", md: "h-12 [@media(max-height:739px)]:h-10 md:h-[68px]", lg: "h-14 md:h-[76px]" };
 
 /**
- * C-01 월 캘린더. 홈(점), 모임방(전원 가능·-1·4/6·회색), 친구 시간표에서 같이 씁니다.
+ * C-01 월 캘린더. 홈(점), 모임방(인원에 따른 색과 가능 인원), 친구 시간표에서 같이 씁니다.
  * ‹ › 또는 옆으로 밀어서 달을 넘기고, 길게 누르면 onLongPress (0.5초).
  */
 export default function MonthCalendar({

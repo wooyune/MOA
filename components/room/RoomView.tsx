@@ -14,6 +14,7 @@ import { hasRoutine } from "@/lib/avail";
 import { errorText } from "@/lib/data";
 import { memberName, whenLabel } from "@/lib/room";
 import { askPush } from "@/lib/push";
+import { reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { INVITE_FLAG } from "./CreateRoom";
@@ -39,8 +40,9 @@ export default function RoomView({ id }: { id: string }) {
   const [memberId, setMemberId] = useState<string | null>(null);
   const [pushAsk, setPushAsk] = useState(false);
   const [seen, setSeen] = useState(false);
-  /** 오프라인 플레이 가능 시간 안내에 이번에 답했는지. 거부는 user_settings.notify에 남아 다시 묻지 않음 */
+  /** 오프라인 플레이 가능 시간 안내를 이번 방문에서 닫았는지. 계정에는 [다시 보지 않기]를 골랐을 때만 저장 */
   const [offlineAsked, setOfflineAsked] = useState(false);
+  const [refusing, setRefusing] = useState(false);
   const [baseOpen, setBaseOpen] = useState(false);
   const [guided, setGuided] = useState(false);
 
@@ -87,7 +89,8 @@ export default function RoomView({ id }: { id: string }) {
       </div>
     );
   }
-  if (state === "failed") {
+  // 이미 불러온 방은 새로 고침만 실패해도 그대로 둠 (작성 중인 응답이 사라지지 않게)
+  if (state === "failed" && !data) {
     return (
       <div className="flex flex-1 flex-col">
         <TopBar backHref="/rooms" />
@@ -114,15 +117,23 @@ export default function RoomView({ id }: { id: string }) {
     void patchSettings({ notify: { ...settings?.notify, [HOST_GUIDE]: false } }).catch(() => {});
   };
 
-  // 조율 중인 오프라인 모임인데 오프라인 플레이 가능 시간이 없으면 물음. 거부하면 어느 방에서도 다시 묻지 않음
+  // 조율 중인 오프라인 모임인데 오프라인 플레이 가능 시간이 없으면 물음. 닫으면 이번 방문만, [다시 보지 않기]면 어느 방에서도 다시 묻지 않음
   const offlineAsk =
     room.meet_mode === "offline" && !room.confirmed_date && !room.ended_at && !!settings && !hasRoutine(settings.routine_offline) && settings.notify?.offline_routine !== false && !offlineAsked && !invite && !guiding && nav.page === "room";
-  const refuseOffline = () => {
-    setOfflineAsked(true);
-    patchSettings({ notify: { ...settings?.notify, offline_routine: false } }).then(
-      () => toast("다시 묻지 않을게요. 내 정보에서 언제든 등록할 수 있어요"),
-      (e) => toast(errorText(e)),
-    );
+  const refuseOffline = async () => {
+    if (refusing) return;
+    setRefusing(true);
+    try {
+      await patchSettings({ notify: { ...settings?.notify, offline_routine: false } });
+      setOfflineAsked(true);
+      toast("다시 보지 않을게요. 내 정보에서 언제든 등록할 수 있어요");
+    } catch (e) {
+      // 창을 그대로 두어 다시 누를 수 있게
+      reportFail("room", "settings", e);
+      toast(errorText(e));
+    } finally {
+      setRefusing(false);
+    }
   };
 
   const others = room.room_members.filter((m) => m.user_id !== me && !m.guest);
@@ -148,6 +159,7 @@ export default function RoomView({ id }: { id: string }) {
         nav={nav}
         reload={reload}
         hold={offlineAsk || baseOpen}
+        stale={state === "failed"}
         onInvite={() => setInvite("menu")}
         onMember={setMemberId}
         onKick={(uid, name) => setKick({ id: uid, name })}
@@ -222,9 +234,10 @@ export default function RoomView({ id }: { id: string }) {
             <span className="mt-2 block">
               {!mine.submitted_at ? "등록해도 [응답 제출]을 누르기 전에는 제출되지 않아요." : mine.linked_at ? "홈 가능일과 연결된 이 모임의 응답에도 바로 반영돼요." : "이미 낸 응답은 바뀌지 않아요."}
             </span>
+            <span className="mt-2 block">[다시 보지 않기]를 누르면 다른 오프라인 모임방에서도 이 안내가 나오지 않아요.</span>
           </>
         }
-        cancelLabel="괜찮아요"
+        cancelLabel="나중에"
         actions={[
           {
             label: "등록하기",
@@ -233,8 +246,9 @@ export default function RoomView({ id }: { id: string }) {
               setBaseOpen(true);
             },
           },
+          { label: "다시 보지 않기", soft: true, busy: refusing, onClick: () => void refuseOffline() },
         ]}
-        onClose={refuseOffline}
+        onClose={() => setOfflineAsked(true)}
       />
       {baseOpen && <BaseSheet mode="offline" onClose={() => setBaseOpen(false)} onSaved={() => void reload()} />}
 

@@ -11,7 +11,8 @@ import TopBar from "@/components/layout/TopBar";
 import { hasHome, MODE_NAME, STATUS_NAME } from "@/lib/avail";
 import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, setHomeDays, undoChange, undoLink } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
-import { inviteUrl, isDateOnly, memberName, playLabel } from "@/lib/room";
+import { inviteUrl, isDateOnly, memberName, peopleText, playLabel } from "@/lib/room";
+import { reportFail, type Work } from "@/lib/report";
 import { countDays, dayView, draftItems, guestMap, homeDiff, roomSpan, type Draft } from "@/lib/roomDays";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, shortDate, type DateStr } from "@/lib/time";
@@ -45,6 +46,8 @@ type Props = {
   /** 게스트 화면의 ⋯ 메뉴와 안내 */
   right?: ReactNode;
   top?: ReactNode;
+  /** 마지막 새로 고침이 실패해 예전 내용을 보여 주는 중 */
+  stale?: boolean;
   /** 다른 창을 먼저 보여 주는 중이라 묻는 창을 미룸 */
   hold?: boolean;
   onInvite?: () => void;
@@ -61,7 +64,7 @@ type Props = {
  * 모임방 상세. 회원과 게스트가 같이 씀.
  * 모바일은 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정, PC는 왼쪽 달력 · 오른쪽 추천 · 아래 고른 날.
  */
-export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, hold, onInvite, onMember, onKick, onTransfer, onLeave, onDelete, onGuideDone }: Props) {
+export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, stale, hold, onInvite, onMember, onKick, onTransfer, onLeave, onDelete, onGuideDone }: Props) {
   const { room } = data;
   const toast = useToast();
   const pc = useIsPC();
@@ -106,14 +109,19 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   const joined = room.room_members.length;
   const total = b.day.total;
   const hostName = memberName(room.room_members.find((m) => m.user_id === room.host_id)?.profiles);
-  const countText = joined < total ? `참여 ${joined}/${total}명 · 응답 ${b.day.n}/${total}명` : `응답 ${b.day.n}/${total}명`;
+  const countText = peopleText(joined, b.day.n, total);
 
-  const act = async (fn: () => Promise<void>, fallback = "처리하지 못했어요. 다시 시도해주세요.") => {
+  /** 게스트 오류는 GuestRoom과 서버가 이미 남김 */
+  const report = (work: Work, e: unknown) => {
+    if (!guest) reportFail("room", work, e);
+  };
+  const act = async (fn: () => Promise<void>, fallback = "처리하지 못했어요. 다시 시도해주세요.", work: Work = "settings") => {
     if (busy) return;
     setBusy(true);
     try {
       await fn();
     } catch (e) {
+      report(work, e);
       toast(errorText(e, fallback));
     } finally {
       setBusy(false);
@@ -125,6 +133,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       try {
         await fn();
       } catch (e) {
+        report("respond", e);
         toast(errorText(e, "되돌리지 못했어요. 다시 시도해주세요."));
       }
       await reload();
@@ -151,7 +160,8 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     const items = draftItems(toHome);
     try {
       for (const it of items) ids.unshift(await setHomeDays(it.days, src.mode, it.kind, it.start === undefined || it.end === undefined ? null : { start: it.start, end: it.end }, it.keep));
-    } catch {
+    } catch (e) {
+      reportFail("avail", "save", e);
       homeErr = true;
     }
     if (items.length) void reloadHome();
@@ -176,10 +186,13 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
         await reload();
         setConflict(true);
         window.scrollTo(0, 0);
-      } else toast(errorText(e, "저장하지 못했어요. 다시 시도해주세요."));
+      } else {
+        report("respond", e);
+        toast(errorText(e, "저장하지 못했어요. 다시 시도해주세요."));
+      }
     }
   };
-  const submitHome = () => act(() => store({}, mine.response_rev ?? 0, "응답을 제출했어요"), "제출하지 못했어요. 다시 시도해주세요.");
+  const submitHome = () => act(() => store({}, mine.response_rev ?? 0, "응답을 제출했어요"), "제출하지 못했어요. 다시 시도해주세요.", "respond");
   const offDay = (d: DateStr, home: boolean | null = null) => {
     const draft: Draft = { [d]: { kind: "off", time: null, keep: [] } };
     if (home === null && Object.keys(homeDiff(src, draft)).length) return setOffAsk(d);
@@ -188,7 +201,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       await store(draft, mine.response_rev ?? 0, `${dateLabel(d)}을 불가능으로 바꿨어요`, home ? draft : {});
       // 시트 뒤에 가려지지 않게 닫고 [되돌리기]를 보여 줌
       setOver(null);
-    }, "바꾸지 못했어요. 다시 시도해주세요.");
+    }, "바꾸지 못했어요. 다시 시도해주세요.", "respond");
   };
   const askReply = () =>
     act(async () => {
@@ -202,16 +215,22 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       () => toast("초대 링크를 복사했어요"),
       () => toast("복사하지 못했어요. 멤버 초대에서 링크를 길게 눌러 복사해 주세요."),
     );
+  /** 연속으로 눌러도 한 번만 보냄 (창을 닫았다 다시 열어도) */
+  const confirming = useRef(false);
   const confirm = async (at: number | null, date = day, direct = false) => {
-    if (!date) return;
+    if (!date || confirming.current) return;
+    confirming.current = true;
     try {
       await confirmRoom(room.id, date, at, direct);
       setOver(null);
       await reload();
-      toast("일정을 확정했어요. 회원 모두의 캘린더에 넣었어요");
+      toast("일정을 확정했어요. 참여한 회원의 캘린더에 넣었어요");
     } catch (e) {
+      reportFail("room", "confirm", e);
       toast(errorText(e, "확정하지 못했어요. 다시 시도해주세요."));
       await reload();
+    } finally {
+      confirming.current = false;
     }
   };
 
@@ -303,6 +322,14 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   const cards = (
     <>
       {top}
+      {stale && (
+        <div role="status" className="flex items-center gap-2 rounded-xl bg-keep-light py-0.5 pl-3.5 pr-1 text-[13px]">
+          <span className="min-w-0 flex-1">최신 내용을 불러오지 못했어요. 지금 보이는 내용이 달라졌을 수 있어요.</span>
+          <button type="button" onClick={() => void reload()} className="h-11 shrink-0 px-2.5 font-bold text-navy">
+            다시 시도
+          </button>
+        </div>
+      )}
       {first && <FirstCard src={src} home={home} failed={failed} onRetry={reloadHome} onEdit={openEdit} />}
       {confirmed && (
         <RoomConfirmed data={data} me={me} guest={guest} ended={ended} people={people} over={done} setOver={setDone} reload={reload} onCopy={copy} onSettings={() => nav.go("set")} />

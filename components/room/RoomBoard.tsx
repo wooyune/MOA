@@ -6,6 +6,7 @@ import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
 import { STATUS_NAME, windowLabel } from "@/lib/avail";
+import { waitingOf } from "@/lib/room";
 import { dayView, mostOverlap, roomSpan, startText, type DaysSource, type Overlap } from "@/lib/roomDays";
 import { dateLabel, durationLabel, endLabel, hhmm, monthStart, nowMin, TIMES, today, type DateStr } from "@/lib/time";
 import { CARD, Line, names, Note, Tag, type TagTone } from "./RoomParts";
@@ -41,7 +42,7 @@ export function ViewNote({ b }: { b: Board }) {
   );
 }
 
-export const baseText = (b: Board) => (b.day.complete ? `${b.day.n}명 모두 응답했어요` : b.day.ready ? `들어온 ${b.day.n}명이 모두 응답했어요` : b.day.n ? `지금 응답한 ${b.day.n}명 기준이에요` : "아직 응답한 사람이 없어요");
+export const baseText = (b: Board) => (b.day.complete ? `${b.day.n}명 모두 응답했어요` : b.day.ready ? `현재 참여한 ${b.day.n}명 기준이에요` : b.day.n ? `지금 응답한 ${b.day.n}명 기준이에요` : "아직 응답한 사람이 없어요");
 /** 응답한 사람이 최소 인원보다 적으면 아직 색으로 나누지 않음 */
 export const isFew = (b: Board) => b.day.n < (b.room.min_members ?? 2);
 
@@ -73,7 +74,7 @@ export function Recs({ b, isHost, selected, onView, onDay, onAlts, onDirect }: {
       )}
       {noFull && (
         <div className={`${CARD} px-4 py-3.5`}>
-          <p className="text-body font-bold">{b.view === "date" ? "모두 되는 날짜가 아직 없어요" : "모두 되는 시간이 아직 없어요"}</p>
+          <p className="text-body font-bold">{b.day.complete ? "모두" : `응답한 ${b.day.n}명이 모두`} 되는 {b.view === "date" ? "날짜가" : "시간이"} 아직 없어요</p>
           <p className="mt-0.5 text-[13px] text-sub">{best ? `가장 많이 되는 날은 ${dateLabel(best.date)}이고 ${best.best}명이 가능해요.` : "내 응답에서 되는 날을 더 넣어 보세요."}</p>
           {isHost && b.day.ready && (
             <button type="button" onClick={onAlts} className="h-11 text-sm font-bold text-navy">
@@ -149,7 +150,7 @@ export function RoomCalendar({ b, selected, onSelect }: { b: Board; selected: Da
           if (!s || d < first) return { room: { tone: "none" }, disabled: true, label: d < today() ? "지난 날" : "조율 기간이 아니에요" };
           const tone: RoomTone = few ? "few" : s.status === "all" ? "all" : s.status === "minus1" ? "one" : s.status === "enough" ? "min" : "low";
           const all = tone === "all" && b.day.complete;
-          return { room: { tone, sub: all ? "전원" : tone === "one" ? "-1" : `${s.best}명` }, label: all ? "전원 가능" : tone === "one" ? "1명 어려워요" : `${s.best}명 가능` };
+          return { room: { tone, sub: all ? "전원" : `${s.best}명` }, label: all ? "전원 가능" : `${s.best}명 가능${tone === "one" ? ", 1명 어려움" : tone === "low" ? (room.min_members ? ", 최소 인원보다 적음" : ", 2명 이상 어려움") : ""}` };
         }}
       />
       {few ? (
@@ -158,10 +159,10 @@ export function RoomCalendar({ b, selected, onSelect }: { b: Board; selected: Da
         <ul aria-label="달력 표시" className="flex flex-wrap gap-x-3 gap-y-1 pt-1.5 text-caption font-normal text-sub">
           {(
             [
-              ["bg-navy", "모두 가능"],
+              ["bg-navy", b.day.complete ? "모두 가능" : `응답한 ${b.day.n}명 모두 가능`],
               ["bg-sky", "1명 어려움"],
               ...(room.min_members ? [["bg-sky-light", `${room.min_members}명 이상 (최소 인원)`]] : []),
-              ["bg-fill", room.min_members ? `${room.min_members}명 미만` : "2명 넘게 어려움"],
+              ["bg-fill", room.min_members ? `${room.min_members}명 미만` : "2명 이상 어려움"],
             ] as [string, string][]
           ).map(([c, l]) => (
             <li key={l} className="flex items-center gap-1">
@@ -306,7 +307,7 @@ function Timeline({ b, me, date, spans, start }: { b: Board; me: string; date: D
       </div>
       {all.length > 0 && (
         <ul aria-label="시간 표시" className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-caption font-normal text-sub">
-          {[...(spans.length ? [["bg-navy", spans[0].ids.length === b.day.n ? "모두 되는 시간" : "가장 많이 되는 시간"]] : []), ["bg-sky", "되는 시간"], ...(start !== null ? [["border-2 border-ink", "고른 시간"]] : [])].map(([c, l]) => (
+          {[...(spans.length ? [["bg-navy", spans[0].ids.length === b.day.n ? (b.day.complete ? "모두 되는 시간" : `응답한 ${b.day.n}명 모두 되는 시간`) : "가장 많이 되는 시간"]] : []), ["bg-sky", "되는 시간"], ...(start !== null ? [["border-2 border-ink", "고른 시간"]] : [])].map(([c, l]) => (
             <li key={l} className="flex items-center gap-1">
               <span aria-hidden className={`size-3 rounded-2xs ${c}`} />
               {l}
@@ -324,7 +325,7 @@ export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title
   const f = dayFacts(b, date, start);
   const spans = togetherOn(b, date);
   const badge = badgeOf(b, f.ok.length);
-  const pending = b.day.total - b.day.n;
+  const wait = waitingOf(b.room.room_members.length, b.day.n, b.day.total);
   const over = b.view === "date" && b.own === "time" && f.best.length < f.byDay.length;
   const play = durationLabel(b.room.playtime_min);
   const mine = src.submitted ? dayView(src, {}, date) : null;
@@ -332,11 +333,9 @@ export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title
     ? f.best.length < 2
       ? `날짜로는 ${f.byDay.length}명이 되지만, ${play}을 함께할 수 있는 시간은 없어요.`
       : `날짜로는 ${f.byDay.length}명이 되지만, 같은 시간에 ${play}을 함께할 수 있는 사람은 최대 ${f.best.length}명이에요.`
-    : b.day.ready && pending > 0
-      ? `아직 ${pending}명이 더 들어올 수 있어요. 결과가 달라질 수 있어요.`
-      : !b.day.complete && pending > 0
-        ? `아직 ${pending}명이 응답 전이에요. 결과가 달라질 수 있어요.`
-        : "";
+    : wait.answer || wait.seats
+      ? `${[wait.answer ? `참여한 ${wait.answer}명이 아직 응답 전이에요.` : "", wait.seats ? `아직 ${wait.seats}명이 더 들어올 수 있어요.` : ""].filter(Boolean).join(" ")} 결과가 달라질 수 있어요.`
+      : "";
   return (
     <div className="flex flex-col gap-3">
       <div>

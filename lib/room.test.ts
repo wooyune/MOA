@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { computeRoom, type AvailRow } from "./room";
+import { computeRoom, peopleText, waitingOf, type AvailRow } from "./room";
 import { guestMember } from "./roomGuests";
 import type { EventRow } from "./schedule";
 import type { RoomWithMembers } from "./rooms";
@@ -81,4 +81,28 @@ test("정한 인원이 덜 차도 들어온 사람이 모두 응답하면 확정
   assert.deepEqual(at(members, 3), [true, true]);
   assert.deepEqual(at([two[0], { ...two[1], submitted_at: null }], 5), [false, false]);
   assert.deepEqual(at([two[0]], 5), [false, false]);
+});
+
+test("참여·응답 문구: 응답은 들어온 사람 기준이고 빈자리는 응답 대기로 세지 않음", () => {
+  assert.equal(peopleText(1, 1, 5), "참여 1/5명 · 응답 1/1명");
+  assert.equal(peopleText(2, 1, 5), "참여 2/5명 · 응답 1/2명");
+  assert.equal(peopleText(2, 2, 5), "참여 2/5명 · 응답 2/2명");
+  assert.equal(peopleText(5, 5, 5), "참여 5/5명 · 응답 5/5명");
+  assert.doesNotMatch(peopleText(0, 0, 5), /0\/0/);
+  assert.deepEqual(waitingOf(2, 1, 5), { answer: 1, seats: 3 });
+  assert.deepEqual(waitingOf(5, 5, 5), { answer: 0, seats: 0 });
+});
+
+test("달력에 쓰는 가능 인원은 정원 - 1이 아니라 실제로 되는 사람 수", () => {
+  const five = ["a", "b", "c", "d", "e"].map((id) => guestMember("room", { id, nickname: id, joined_at: t, submitted_at: t }));
+  const all = (n: number, ids: string) => [...ids].map((u) => full(u, n));
+  const five5 = computeRoom(room({ capacity: 5 }), five, [...all(1, "abcde"), ...all(2, "abcd"), ...all(3, "abc")], []);
+  assert.deepEqual([1, 2, 3].map((n) => [five5.stats.get(day(n))!.best, five5.stats.get(day(n))!.status]), [[5, "all"], [4, "minus1"], [3, "low"]]);
+  assert.equal(five5.complete, true);
+  // 정원 5명 중 2명만 들어온 방: 1명이 어려우면 4명이 아니라 1명
+  const two = computeRoom(room({ capacity: 5 }), five.slice(0, 2), [...all(1, "ab"), ...all(2, "a")], []);
+  assert.deepEqual([1, 2].map((n) => two.stats.get(day(n))!.best), [2, 1]);
+  assert.deepEqual([two.complete, two.ready], [false, true]);
+  // 최소 인원을 정하면 2명이 어려워도 최소 인원 이상
+  assert.equal(computeRoom(room({ capacity: 5, min_members: 3 }), five, all(3, "abc"), []).stats.get(day(3))!.status, "enough");
 });
