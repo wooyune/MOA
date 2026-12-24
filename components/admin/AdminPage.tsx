@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
-import { notFound, redirect } from "next/navigation";
-import EmptyState from "@/components/common/EmptyState";
+import { notFound } from "next/navigation";
 import { adminTabs, type AdminState, type AdminTab } from "@/lib/admin";
 import { serverClient } from "@/lib/supabase/server";
 import AdminShell from "./AdminShell";
@@ -12,20 +11,16 @@ async function adminState(): Promise<AdminState> {
   return !error && (data === "mfa" || data === "viewer" || data === "owner") ? data : "none";
 }
 
-/**
- * 운영자 화면은 모두 이것으로 감쌈. 서버에서 먼저 확인하고, 볼 수 없으면 없는 페이지와 똑같이 보임.
- * href가 없으면(/admin) 볼 수 있는 첫 화면으로.
- */
-export default async function AdminPage({ href, children }: { href?: AdminTab["href"]; children?: ReactNode }) {
+/** 운영자 화면은 모두 이것으로 감쌈. 서버에서 먼저 확인하고, 볼 수 없으면 없는 페이지와 똑같이 보임 */
+export default async function AdminPage({ href, children }: { href: AdminTab["href"]; children: ReactNode }) {
   const state = await adminState();
   if (state === "none") notFound();
   if (state === "mfa") return <MfaGate />;
   const tabs = adminTabs(state);
-  if (!href && tabs[0]) redirect(tabs[0].href);
-  if (href && !tabs.some((t) => t.href === href)) notFound();
+  if (!tabs.some((t) => t.href === href)) notFound();
   return (
     <AdminShell tabs={tabs} current={href}>
-      {children ?? <EmptyState title="아직 볼 수 있는 화면이 없어요" description="이용 통계가 준비되면 여기에 보여요" />}
+      {children}
     </AdminShell>
   );
 }
