@@ -35,7 +35,7 @@ alter table public.admin_log enable row level security;
 alter table public.feature_flags enable row level security;
 alter table public.feature_testers enable row level security;
 revoke all on public.app_admins, public.admin_log, public.feature_flags, public.feature_testers from public, anon, authenticated, service_role;
-insert into public.feature_flags(key) values ('feedback'), ('news'), ('stats');
+-- 기능 이름은 그 기능의 마이그레이션(0044~)이 넣음: 만들기 전에 켜서 first_on_at이 틀어지지 않게
 
 -- ── 안에서만 쓰는 함수 ──
 /* 부른 사람의 운영자 상태. mfa = 명단에는 있지만 이번 로그인에서 2단계 인증을 하지 않음 */
