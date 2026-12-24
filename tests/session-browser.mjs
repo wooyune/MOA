@@ -346,8 +346,23 @@ const T = {
     const sheet = p.getByRole("dialog");
     await sheet.getByText("[모임 가능일]에서 [여러 날 선택]을 눌러요.").waitFor();
     await sheet.getByRole("button", { name: "도움말 모두 보기" }).click();
-    await p.waitForURL(base + "/help#days");
+    await p.waitForURL(/\/help/);
     await p.locator('button[aria-expanded="true"]', { hasText: "여러 날을 한 번에" }).waitFor();
+    // 갈 곳을 열었다 뒤로 오면 #가 아니라 마지막에 펼친 항목 그대로
+    await btn(p, "휴대폰 알림이 안 와요").click();
+    await btn(p, "내 정보 열기").click();
+    await p.waitForURL(base + "/me");
+    await p.goBack();
+    await p.locator('button[aria-expanded="true"]', { hasText: "휴대폰 알림이 안 와요" }).waitFor();
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('main button[aria-expanded="true"]:visible', { hasText: "여러 날을" }).count(), 0, "예전 #로 되돌아감");
+    // [모임 가능일]을 보던 홈도 기록의 [원본 일정 보기]로 오면 [내 일정]
+    await p.goto(base + "/?avail=1");
+    await p.getByRole("tab", { name: "모임 가능일", selected: true }).waitFor();
+    await p.evaluate(() => window.next.router.push("/help"));
+    await p.waitForURL(base + "/help");
+    await p.evaluate(() => window.next.router.push("/?date=2030-01-05"));
+    await p.getByRole("tab", { name: "내 일정", selected: true }).waitFor();
     // 앞에서 연 항목이 있어도 #가 이김. 모르는 #는 아무것도 펼치지 않음
     await p.goto(base + "/help#push");
     await p.locator('button[aria-expanded="true"]', { hasText: "휴대폰 알림이 안 와요" }).waitFor();

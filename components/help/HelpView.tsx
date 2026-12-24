@@ -23,6 +23,8 @@ export default function HelpView() {
     const show = () => {
       const item = helpOf(location.hash.slice(1));
       if (!item) return;
+      // 한 번 쓴 #는 지움: 다른 화면에 갔다 뒤로 와도 보던 그대로
+      window.history.replaceState(null, "", "/help");
       setQ("");
       setGroup(null);
       setOpen(item.id);

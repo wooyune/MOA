@@ -112,6 +112,7 @@ export default function HomeView() {
       const query = new URLSearchParams(window.location.search);
       const d = query.get("date");
       if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        setMain("plan");
         setSelected(d);
         setMonth(monthStart(d));
         window.history.replaceState(null, "", "/");
