@@ -1,4 +1,4 @@
-// tests/session-browser.sh가 부름. 가짜 Supabase(메모리)로 2.0 2차 기능(의견 보내기 · 새 소식)을 회원과 운영자 양쪽에서 확인. 운영에 접속하지 않음
+// tests/session-browser.sh가 부름. 가짜 Supabase(메모리)로 2.0 2차 기능(의견 보내기 · 새 소식 · 방문 표시)을 회원과 운영자 양쪽에서 확인. 운영에 접속하지 않음
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import http from "node:http";
@@ -14,7 +14,7 @@ const ID = { ga: "f0000000-0000-4000-8000-000000000001", na: "f0000000-0000-4000
 const NICK = { [ID.ga]: "가람", [ID.na]: "나루", [ID.ops]: "운영하나" };
 let w;
 const row = (id, o = {}) => ({ id, user_id: ID.na, kind: "bug", screen: "home", body: `예시 의견 ${id}번이에요`, wide: false, want_reply: true, status: "new", dup_of: null, reply: null, created_at: "2026-12-01T15:30:00Z", ...o });
-const reset = (o = {}) => (w = { keys: ["feedback"], rows: [], notis: [], calls: [], down: null, wait: null, answer: null, news: [], seen: "2026-12-01T00:00:00Z", ...o });
+const reset = (o = {}) => (w = { keys: ["feedback"], rows: [], notis: [], calls: [], down: null, wait: null, answer: null, news: [], seen: "2026-12-01T00:00:00Z", terms: 2, days: [], signups: [], ...o });
 reset();
 const user = (id) => ({ id, aud: "authenticated", role: "authenticated", email: "x@fake.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z", identities: [] });
 const session = (id, aal) => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", aal, exp: 4000000000, iat: 1700000000, session_id: id })}.c2ln`, token_type: "bearer", expires_in: 999999, expires_at: 4000000000, refresh_token: "r", user: user(id) });
@@ -24,7 +24,7 @@ const posted = () => w.news.filter((n) => n.status === "published").sort((a, b) 
 const profile = (id) => ({ id, nickname: NICK[id], tag: "0001", avatar_url: null, kakao_nickname: null });
 const tables = {
   profiles: (id) => [profile(id)],
-  user_settings: (id) => [{ user_id: id, routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: false, records_paused_at: null, records_gaps: [], records_synced_at: null }],
+  user_settings: (id) => [{ user_id: id, routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: w.terms, terms_agreed_at: w.terms ? "2026-01-01T00:00:00Z" : null, push_asked: true, default_category_name: null, records_enabled: false, records_paused_at: null, records_gaps: [], records_synced_at: null }],
   notifications: (id) => w.notis.filter((n) => n.user_id === id),
 };
 const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
@@ -40,6 +40,8 @@ const rpcs = {
     return w.news.length;
   },
   admin_news_publish: (_, b) => (Object.assign(w.news.find((n) => n.id === b.p_id), b.p_on ? { status: "published", published_at: "2026-12-24T01:00:00Z" } : { status: "draft", published_at: null }), null),
+  track_day: (me, b) => (w.days.push([me, b.p_wide]), null),
+  stats_guest_signup: (_, b) => (w.signups.push(b), null),
   send_feedback: (me, b) => {
     if (w.answer) return w.answer;
     w.rows.unshift(row(Math.max(0, ...w.rows.map((r) => r.id)) + 1, { user_id: me, kind: b.p_kind, screen: b.p_screen, body: b.p_body, wide: b.p_wide, want_reply: b.p_reply }));
@@ -94,6 +96,7 @@ const server = http.createServer((q, s) => {
     const table = path.slice(9);
     const list = me && tables[table] ? tables[table](me.sub) : [];
     if (q.method === "HEAD") return send(200, null, { "content-range": `*/${table === "notifications" ? list.filter((n) => !n.read_at).length : 0}` });
+    if (q.method === "PATCH" && table === "user_settings") w.terms = body.terms_version ?? w.terms;
     if (q.method === "PATCH" && table === "notifications") list.forEach((n) => Object.assign(n, body));
     send(200, list);
   });
@@ -419,6 +422,68 @@ const T = {
     await sees(p, "게시를 내렸어요");
     assert.deepEqual(w.news.map((n) => n.status), ["draft", "draft"]);
     await c.close();
+  },
+  async "방문 표시: 꺼져 있거나 동의 전이면 0번, 켜지면 새로고침 3번에 1번, 실패해도 화면은 그대로"() {
+    const asked = (p) => p.waitForFunction(() => performance.getEntriesByType("resource").some((r) => r.name.includes("my_features")));
+    reset({ terms: 3 });
+    const c = await open();
+    const p = await go(c, "/rooms");
+    await asked(p);
+    await p.waitForTimeout(300);
+    assert.deepEqual(w.days, [], "꺼져 있음");
+    reset({ keys: ["stats"], terms: 2 });
+    await p.reload();
+    await asked(p);
+    await p.waitForTimeout(300);
+    assert.deepEqual(w.days, [], "예전 처리방침");
+    reset({ keys: ["stats"], terms: 3, down: "track_day" });
+    await p.reload();
+    await sees(p, "아직 참여한 모임이 없어요");
+    await p.waitForTimeout(300);
+    w.down = null;
+    for (let i = 0; i < 3; i++) {
+      await p.reload();
+      await asked(p);
+      await p.waitForTimeout(300);
+    }
+    assert.deepEqual(w.days, [[ID.ga, false]], "실패한 것은 다시, 성공하면 한 번");
+    await p.setViewportSize({ width: 1024, height: 800 });
+    await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await p.waitForTimeout(300);
+    assert.deepEqual(w.days[1], [ID.ga, true], "PC 배치로 바뀌면 다시");
+    await c.close();
+  },
+  async "처음 동의하면 게스트 쿠키만 골라 한 번 알리고, 실패해도 가입은 이어짐. 재동의 때는 안 보냄"() {
+    const guest = (name, value) => ({ name, value, domain: "localhost", path: "/api/guest" });
+    const KEY = "11111111-2222-4333-8444-555555555555";
+    for (const down of [null, "stats_guest_signup"]) {
+      reset({ terms: 0, down });
+      const c = await open();
+      await c.addCookies([guest("moa-guest-localtest1", KEY), guest("moa-guest-localtest2", "이상한값"), guest("other", KEY)].map((x) => ({ ...x, value: encodeURIComponent(x.value) })));
+      const p = await go(c, "/signup/terms");
+      await p.getByText("전체 동의").click();
+      const [res] = await Promise.all([p.waitForResponse((r) => r.url().endsWith("/api/guest/signup")), btn(p, "다음").click()]);
+      assert.equal(res.status(), 204);
+      if (!down) assert.deepEqual(w.signups, [{ p_user: ID.ga, p_secrets: [KEY] }]);
+      await p.waitForURL((u) => u.pathname !== "/signup/terms");
+      await c.close();
+    }
+    reset({ terms: 1 });
+    const c = await open();
+    const p = await go(c, "/signup/terms");
+    let calls = 0;
+    p.on("request", (r) => r.url().includes("/api/guest/signup") && calls++);
+    await p.getByText("이용약관 동의").click();
+    await p.getByText("개인정보 수집·이용 동의").click();
+    await btn(p, "동의하고 계속하기").click();
+    await p.waitForURL((u) => u.pathname !== "/signup/terms");
+    assert.equal(calls, 0);
+    await c.close();
+    // 로그인하지 않았거나 다른 사이트에서 부르면 아무 일도 안 함
+    const post = (h) => fetch(base + "/api/guest/signup", { method: "POST", headers: h }).then((r) => r.status);
+    w.signups = [];
+    assert.deepEqual([await post({ origin: base, cookie: "moa-guest-localtest1=" + KEY }), await post({ origin: "https://evil.invalid", cookie: `moa-guest-localtest1=${KEY}; sb-localhost-auth-token=${cookie(ID.ga, "aal1").value}` })], [204, 204]);
+    assert.deepEqual(w.signups, []);
   },
   async "좁은 화면부터 PC까지 가로로 넘치지 않음"() {
     layoutRows();

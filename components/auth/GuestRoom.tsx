@@ -7,6 +7,7 @@ import MoreMenu from "@/components/common/MoreMenu";
 import Segmented from "@/components/common/Segmented";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
+import TermsViewer from "@/components/signup/TermsViewer";
 import RoomFlow from "@/components/room/RoomFlow";
 import { Note } from "@/components/room/RoomParts";
 import { usePage } from "@/components/room/usePage";
@@ -26,7 +27,7 @@ const errors: Record<string, string> = {
   slots: "시간 범위를 다시 확인해 주세요.",
 };
 
-export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: string; canJoin: boolean; canReturn: boolean; onBack: () => void }) {
+export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }: { code: string; /** 처리방침 본문 */ privacy: string; canJoin: boolean; canReturn: boolean; onBack: () => void }) {
   const [view, setView] = useState<View | null>(null);
   const [resume, setResume] = useState(!canJoin);
   const [name, setName] = useState("");
@@ -35,6 +36,8 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
   const [busy, wait] = useState(canReturn);
   const [message, say] = useState("");
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [policy, showPolicy] = useState(false);
+  const closePolicy = useCallback(() => showPolicy(false), []);
   const nav = usePage();
   const editing = nav.page === "edit";
   const toast = useToast();
@@ -147,7 +150,12 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         {resume ? (
           <TextField label="다시 들어오는 코드" type="password" autoComplete="one-time-code" value={recovery} onChange={(e) => setRecovery(e.target.value)} required />
         ) : (
-          <p className="text-sm leading-normal text-sub">이 모임에서만 쓰는 이름이에요. 이미 있는 이름은 쓸 수 없어요. 멤버에게는 닉네임과 낸 시간만 보이고, 방을 지우면 함께 지워져요.</p>
+          <div>
+            <p className="text-sm leading-normal text-sub">이 모임에서만 쓰는 이름이에요. 이미 있는 이름은 쓸 수 없어요. 멤버에게는 닉네임과 낸 시간만 보이고, 방을 지우면 함께 지워져요.</p>
+            <button type="button" onClick={() => showPolicy(true)} className="h-11 text-[13px] font-semibold text-sub underline">
+              개인정보 처리방침 보기
+            </button>
+          </div>
         )}
         {error}
         <Button type="submit" size="lg" block loading={busy} disabled={!name.trim() || (resume && !recovery.trim())}>
@@ -156,6 +164,7 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
         <Button type="button" variant="ghost" onClick={onBack}>
           초대로 돌아가기
         </Button>
+        {policy && <TermsViewer title="개인정보 처리방침" source={privacy} onClose={closePolicy} />}
       </form>
     );
   const { room, me, avail } = view;

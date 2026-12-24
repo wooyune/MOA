@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import DayPing from "@/components/layout/DayPing";
 import Header from "@/components/layout/Header";
 import BottomTab from "@/components/layout/BottomTab";
 import SessionGate from "@/components/layout/SessionGate";
@@ -22,6 +23,7 @@ export default function MainLayout({ children }: LayoutProps<"/">) {
         <BottomTab />
       </Suspense>
       <WelcomeToast />
+      <DayPing />
     </ToastProvider>
   );
 }

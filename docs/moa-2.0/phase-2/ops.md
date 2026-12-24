@@ -94,8 +94,23 @@ update public.feature_flags set level = 0, changed_at = now() where key = 'feedb
 - 게시 중인 글을 고치면 바로 바뀌지만 새 글로 다시 표시되지 않습니다. 다시 알리려면 내렸다가 게시합니다.
 - 화면에는 최근 50개까지 보입니다.
 
+## 이용 통계
+
+`0046_stats.sql`은 꺼진 채로 적용됩니다. **새 처리방침(약관 버전 3)에 동의한 회원만** 모으므로, 먼저 켜도 시행 전에는 아무것도 모이지 않습니다.
+
+1. `docs/약관/개정안/공지.md`의 정할 것을 모두 정하고, 새 소식으로 알립니다.
+2. 7일 뒤 처리방침을 바꾼 코드를 배포합니다.
+3. 기능 공개에서 [이용 통계 수집]을 [전체]로 바꿉니다. 다음 날 밤부터 하루치 합계가 쌓입니다.
+
+- 문제가 생기면 [비활성]으로 바꿉니다. 모으는 것만 멈추고, 이미 적힌 방이 확정되거나 지워진 때는 이어서 적습니다. 그날부터는 0이 아니라 "자료 없음"이 되고, 그날이 낀 비율은 계산하지 않습니다.
+- 밤 작업이 제대로 도는지 봅니다. 켜 두었다면 어제 날짜의 줄이 있어야 합니다.
+
+```sql
+select metric, num, den from public.stat_daily where day = public.kst_today() - 1 order by metric;
+```
+
 ## 되돌리기
 
-뒤 번호부터 되돌립니다. `supabase/rollback/0045.sql`은 쓴 소식을 모두 지우니 먼저 `announcements` 표를 내보냅니다. `supabase/rollback/0044.sql`은 회원이 보낸 의견을 모두 지우니 먼저 `feedback` 표를 내보냅니다.
+뒤 번호부터 되돌립니다. `supabase/rollback/0046.sql`은 모은 통계를 모두 지우니 먼저 `stat_daily` 표를 내보냅니다. `supabase/rollback/0045.sql`은 쓴 소식을 모두 지우니 먼저 `announcements` 표를 내보냅니다. `supabase/rollback/0044.sql`은 회원이 보낸 의견을 모두 지우니 먼저 `feedback` 표를 내보냅니다.
 
 `supabase/rollback/0043.sql`. 회원의 기존 표는 건드리지 않습니다. 운영자 명단과 작업 기록이 지워지니 먼저 내보냅니다. 코드는 그대로 두어도 `/admin`은 "페이지를 찾을 수 없어요"가 되고 앱은 지금처럼 동작합니다.

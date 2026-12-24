@@ -19,7 +19,7 @@ export const adminTabs = (state: AdminState) => (state === "owner" ? ADMIN_TABS 
 export const FEATURES: Record<FeatureKey, { name: string; note: string }> = {
   feedback: { name: "의견 보내기", note: "회원이 불편한 점과 바라는 점을 보내요" },
   news: { name: "새 소식", note: "바뀐 점을 앱 안에서 알려요" },
-  stats: { name: "이용 통계 수집", note: "이용 추세를 합계로 모아요" },
+  stats: { name: "이용 통계 수집", note: "이용 추세를 합계로 모아요. 새 처리방침에 동의한 회원만 모으니, 시행한 뒤에 켜요" },
 };
 /** DB에는 있는데 이 화면이 모르는 이름이면 그대로 보임 */
 export const featureName = (key: string) => FEATURES[key as FeatureKey]?.name ?? key;

@@ -21,6 +21,7 @@ create function pg_temp.settings_hash() returns text language sql as $$
 -- 1. 이미 가입한 회원이 있는 DB에 적용: 다른 설정은 그대로, 예전 소식은 새 글이 아님
 update public.user_settings set routine='[{"days":[1],"start":600,"end":900}]', notify='{"reminder":false}', default_category_name='내 것' where user_id=(select id from who where name='a');
 create temp table before as select pg_temp.settings_hash() h, (select md5(string_agg(p::text,'|' order by id)) from public.profiles p) p;
+\ir ../rollback/0046.sql
 \ir ../rollback/0045.sql
 do $$ begin
   assert to_regclass('public.announcements') is null and not exists(select 1 from information_schema.columns where table_name='user_settings' and column_name='news_seen_at');

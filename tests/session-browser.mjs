@@ -258,6 +258,9 @@ const T = {
         return r.fulfill({ status: 409, contentType: "application/json", body: '{"error":"duplicate"}' });
       });
       await btn(p, "게스트로 참여하기").click();
+      await btn(p, "개인정보 처리방침 보기").click();
+      await p.getByRole("dialog").getByText("처리하는 개인정보").first().waitFor();
+      await p.getByRole("dialog").getByRole("button", { name: "닫기" }).click();
       await p.getByLabel("닉네임").fill("손님");
       await p.evaluate(() => window.dispatchEvent(new Event("focus")));
       await p.locator("form button[type=submit]").click();
