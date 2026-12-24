@@ -19,7 +19,7 @@ exception when insufficient_privilege then null; end $$;
 do $$
 declare
   f record; w text; t text; op text; args text;
-  tables text[] := array['app_admins','admin_log','feature_flags','feature_testers'];
+  tables text[] := array['app_admins','admin_log','feature_flags','feature_testers','feedback'];
   -- 통계만 보는 운영자도 되는 함수
   viewer_ok text[] := array['admin_stats'];
 begin
@@ -42,7 +42,7 @@ begin
     end loop;
   end loop;
   -- 안에서만 쓰는 함수는 아무도 직접 못 부름
-  foreach t in array array['_ops_role()','_admin(boolean)','_log(text,text)','_feature(text,uuid)','_outsider(uuid)','ops_nightly()'] loop
+  foreach t in array array['_ops_role()','_admin(boolean)','_log(text,text)','_feature(text,uuid)','_outsider(uuid)','ops_nightly()','_trim(text)'] loop
     foreach w in array array['anon','authenticated','service_role'] loop
       assert not has_function_privilege(w, 'public.'||t, 'execute'), w||' '||t;
     end loop;
@@ -139,6 +139,7 @@ end $$;
 
 -- 6. 되돌리기: 기존 표는 그대로
 create temp table before as select md5(string_agg(x,'|' order by x)) h from (select p::text x from public.profiles p union all select s::text from public.user_settings s union all select r::text from public.rooms r) q;
+\ir ../rollback/0044.sql
 \ir ../rollback/0043.sql
 do $$
 begin
