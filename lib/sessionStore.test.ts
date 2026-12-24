@@ -250,6 +250,33 @@ test("여러 탭: 다른 탭에서 바뀐 것을 소식 없이도 돌아올 때 
   assert.deepEqual(who(one), NOBODY);
 });
 
+test("다른 탭의 소식이 저장된 로그인보다 먼저 와도 비회원이나 앞사람으로 굳지 않음", async () => {
+  const { w, s } = await signedInA();
+  // 로그아웃 소식이 먼저: 저장된 값은 아직 A
+  const out = s.identify(null);
+  setTimeout(() => (w.stored = null), 60);
+  await out;
+  assert.equal(sessionStatus(s.get()), "guest");
+  // 로그인 소식이 먼저: 저장된 값은 아직 없음. 그 사이 다른 새로 고침이 끼어도 같음
+  const into = s.identify("B");
+  void s.check();
+  void s.refresh();
+  setTimeout(() => (w.stored = "B"), 60);
+  await into;
+  await tick();
+  assert.deepEqual(who(s), B);
+});
+
+test("소식과 저장된 로그인이 끝내 다르면 저장된 쪽을 믿음", async () => {
+  const { w, tab } = setup();
+  const s = tab();
+  await s.refresh();
+  w.stored = "A";
+  await s.identify("B");
+  await tick();
+  assert.deepEqual(who(s), A);
+});
+
 test("비회원이거나 못 읽은 상태에서 설정 저장은 성공한 척하지 않음", async () => {
   const { tab } = setup();
   const s = tab();

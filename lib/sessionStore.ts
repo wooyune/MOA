@@ -57,6 +57,8 @@ export function createSession<U extends { id: string }, P, S>(io: SessionIO<U, P
   /** 지금 담긴 정보의 주인. null = 비회원, undefined = 아직 모름 */
   let owner: string | null | undefined;
   let turn = 0;
+  /** 소식으로 들었지만 아직 저장된 로그인에서 확인하지 못한 id. undefined = 없음 */
+  let heard: string | null | undefined;
   let countTurn = 0;
   let latest: Promise<void> = Promise.resolve();
   const subs = new Set<() => void>();
@@ -79,8 +81,14 @@ export function createSession<U extends { id: string }, P, S>(io: SessionIO<U, P
   const load = async (mine: number) => {
     const stale = () => mine !== turn;
     try {
-      const id = await io.storedId();
+      let id = await io.storedId();
+      // 다른 탭의 소식이 쿠키보다 먼저 올 수 있음 → 잠깐 기다려 봄. 끝내 다르면 저장된 쪽을 믿음
+      for (let i = 0; i < 20 && !stale() && heard !== undefined && id !== heard; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        id = await io.storedId();
+      }
       if (stale()) return;
+      heard = undefined;
       adopt(id);
       if (!id) return set({ loading: false, failed: false });
       const user = await io.fetchUser();
@@ -148,6 +156,7 @@ export function createSession<U extends { id: string }, P, S>(io: SessionIO<U, P
     patchSettings,
     /** 로그인·로그아웃 소식(다른 탭 포함). 사람이 바뀌었으면 서버 답을 기다리지 않고 바로 비움 */
     identify: (id: string | null) => {
+      heard = id;
       if (owner !== undefined) adopt(id);
       return refresh();
     },
