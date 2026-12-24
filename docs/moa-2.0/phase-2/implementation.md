@@ -281,6 +281,12 @@ admin_news_publish(p_id bigint, p_on boolean) returns void
 - [ ] **Step 5: 화면.** `tests/phase2-browser.mjs`에 추가: 새 글이 있으면 ⋯에 `navy` 점과 메뉴 숫자, 버튼 이름은 "메뉴, 새 소식 있음" / 목록을 열면 점이 사라지고 이번에 본 새 글 표시는 화면을 떠날 때까지 남음 / 팝업이 뜨지 않음 / 본문에 `<script>`를 써도 글자로 보임. 본문은 `Markdown`으로 그린다. 운영자 화면은 미리보기, 임시 저장, 게시(확인 창), 내리기.
 - [ ] **Step 6:** 디자인 시스템에 "새 소식 표시: ⋯ 오른쪽 위 8px `navy` 점, `cream` 테두리" 추가 → 전체 확인 → 커밋 `새 소식`.
 
+**만들면서 정한 것**
+- 기능이 꺼지면 `news_list`도 거절한다(의견과 달리 회원이 쓴 글이 아니라 보여 줄 까닭이 없음).
+- 임시 저장을 지우는 버튼은 없다. 쓰지 않는 글은 고쳐서 다시 쓴다.
+- 게시가 실패하면 쓴 글은 임시 저장으로 남고, 다시 누르면 같은 글로 이어진다.
+- `Markdown`이 `|`만 있는 줄에서 멈추고 닫지 않은 `**`의 글자를 지우던 것을 고쳤다. 약관에는 그런 줄이 없어 드러나지 않았다.
+
 ---
 
 ## PR 5 · 이용 통계 수집 (꺼진 채로)
@@ -431,7 +437,7 @@ assert.deepEqual(rateText(null), { main: "자료 없음", sub: "" });
 서로 상관없는 것은 동시에 돌린다. 빌드와 브라우저 테스트는 같은 `.next`를 쓰므로 차례로 한다.
 
 ```bash
-npm run lint & npx tsc --noEmit & node --import ./node_modules/jiti/lib/jiti-register.mjs --test lib/*.test.ts lib/records/*.test.ts & bash supabase/tests/run-local.sh & wait
+npm run lint & npx tsc --noEmit & JITI_JSX=1 JITI_ALIAS="{\"@\":\"$PWD\"}" NEXT_PUBLIC_SUPABASE_URL=http://localhost NEXT_PUBLIC_SUPABASE_ANON_KEY=x node --import ./node_modules/jiti/lib/jiti-register.mjs --test lib/*.test.ts lib/records/*.test.ts & bash supabase/tests/run-local.sh & wait
 ```
 ```bash
 bash tests/session-browser.sh && npm run build

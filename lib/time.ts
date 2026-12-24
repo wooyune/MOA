@@ -108,6 +108,15 @@ export function dateLabel(s: DateStr): string {
   return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
 }
 
+/** 저장된 때를 날짜로: "오늘", "12월 15일", 올해가 아니면 "2025년 12월 15일" */
+export function dayLabel(iso: string): string {
+  const s = toDateStr(new Date(iso));
+  const t = today();
+  if (s === t) return "오늘";
+  const [y, m, d] = s.split("-").map(Number);
+  return `${s.slice(0, 4) === t.slice(0, 4) ? "" : `${y}년 `}${m}월 ${d}일`;
+}
+
 /** "12/17 (목)" */
 export function shortDate(s: DateStr): string {
   const d = parseDate(s);

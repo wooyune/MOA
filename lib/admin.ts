@@ -4,10 +4,11 @@ import type { IconName } from "./icons";
 
 /** 서비스 운영자 상태(DB `admin_state`). 모임방의 방장과 상관없음. mfa = 명단에는 있지만 2단계 인증 전 */
 export type AdminState = "none" | "mfa" | "viewer" | "owner";
-export type AdminTab = { href: "/admin/feedback" | "/admin/flags" | "/admin/log"; label: string; icon: IconName; ownerOnly: boolean };
+export type AdminTab = { href: "/admin/feedback" | "/admin/news" | "/admin/flags" | "/admin/log"; label: string; icon: IconName; ownerOnly: boolean };
 
 export const ADMIN_TABS: readonly AdminTab[] = [
   { href: "/admin/feedback", label: "의견", icon: "pen", ownerOnly: true },
+  { href: "/admin/news", label: "새 소식", icon: "bell", ownerOnly: true },
   { href: "/admin/flags", label: "기능 공개", icon: "lock", ownerOnly: true },
   { href: "/admin/log", label: "작업 기록", icon: "list", ownerOnly: true },
 ];
@@ -41,5 +42,8 @@ export function logText({ action, target }: LogRow): string {
   if (action === "feedback_status") return `의견 #${id} 상태: ${STATUS_LABEL[to as FeedbackStatus] ?? to}`;
   if (action === "feedback_dup") return to ? `의견 #${id} → #${to}에 묶기` : `의견 #${id} 묶음 풀기`;
   if (action === "feedback_reply") return `의견 #${id}에 답변`;
+  if (action === "news_save") return `소식 #${id} 저장`;
+  if (action === "news_on") return `소식 #${id} 게시`;
+  if (action === "news_off") return `소식 #${id} 게시 내리기`;
   return [action, target].filter(Boolean).join(" ");
 }

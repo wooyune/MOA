@@ -34,7 +34,7 @@ import {
 import { failCode, reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { rpc } from "@/lib/supabase/client";
-import { today, toDateStr, shortDate } from "@/lib/time";
+import { dayLabel } from "@/lib/time";
 
 const HOLDER: Record<FeedbackKind, string> = {
   bug: "무엇을 했을 때 어떻게 됐는지 적어 주세요",
@@ -177,11 +177,6 @@ function SendForm({ uid }: { uid: string }) {
   );
 }
 
-const day = (iso: string) => {
-  const d = toDateStr(new Date(iso));
-  return d === today() ? "오늘" : shortDate(d);
-};
-
 function Mine() {
   const { unread } = useSession();
   const [list, setList] = useState<MyFeedback[] | null>(null);
@@ -229,7 +224,7 @@ function Mine() {
           <div className="flex flex-wrap items-center gap-2">
             <Tag tone={STATUS_TONE[f.status]}>{STATUS_LABEL[f.status]}</Tag>
             <span className="text-caption text-sub">
-              {KIND_LABEL[f.kind]} · {SCREEN_LABEL[f.screen]} · {day(f.created_at)}
+              {KIND_LABEL[f.kind]} · {SCREEN_LABEL[f.screen]} · {dayLabel(f.created_at)}
             </span>
           </div>
           <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{f.body}</p>

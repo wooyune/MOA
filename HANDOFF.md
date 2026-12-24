@@ -176,6 +176,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 하루 5개(한국 날짜), 1분 안에 같은 내용은 한 번만 받음. 표는 함수로만 읽고 쓰고, `admin_feedback`은 보낸 사람을 돌려주지 않음. 첫 답변만 알림 `feedback_reply`(본문 없음). 완료 1년 뒤·탈퇴 때 지움.
   - 이름·글자 수·쓰던 내용은 `lib/feedback.ts`. 쓰던 내용은 이 탭의 sessionStorage에 회원 id와 함께 두고, 보내거나 계정이 바뀌면 지움. 보던 화면은 주소에 방 id가 들어가지 않게 정해진 이름(`?from=room`)으로만 넘김.
   - 점검 `supabase/tests/feedback.sql`, 브라우저 `tests/phase2-browser.mjs`(가짜 서버).
+- **2.0 2차: 새 소식**(`0045_news.sql`, 2026-12-24. **실DB 적용 전**, 0044 다음에 적용, 되돌리기 `supabase/rollback/0045.sql`): 회원은 ⋯ > [새 소식] `/news`(기능 `news`가 켜졌을 때만), 운영자는 `/admin/news`에서 쓰고 미리 보고 게시. 알림창·푸시·팝업에는 넣지 않음.
+  - 안 읽은 수는 `my_features()`의 `news`(0043 함수를 바꿈). 읽은 때는 `user_settings.news_seen_at`(기본값이 적용한 때·가입한 때라 예전 소식은 새 글이 아님). 목록을 열면 **본 데까지만** 읽음(`news_seen`). 고친 글은 새 글이 아니고, 내렸다 다시 게시하면 새 글.
+  - 본문은 `common/Markdown.tsx`(약관과 같음, HTML은 글자로만). 점검 `supabase/tests/news.sql`, `lib/markdown.test.ts`(`JITI_JSX=1` 필요), 브라우저 `tests/phase2-browser.mjs`.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).

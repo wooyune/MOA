@@ -30,6 +30,7 @@ export function isDetail(pathname: string) {
     pathname.startsWith("/me") ||
     pathname.startsWith("/notifications") ||
     pathname.startsWith("/help") ||
-    pathname.startsWith("/feedback")
+    pathname.startsWith("/feedback") ||
+    pathname.startsWith("/news")
   );
 }

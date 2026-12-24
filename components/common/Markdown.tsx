@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 
-/** 약관 본문용 아주 작은 마크다운 보기 (제목, 문단, 목록, 표, 굵게) */
+/** 약관 본문용 · 새 소식 본문용 아주 작은 마크다운 보기 (제목, 문단, 목록, 표, 굵게) */
 export default function Markdown({ source }: { source: string }) {
   const lines = source.replace(/\r/g, "").split("\n");
   const out: ReactNode[] = [];
   let i = 0;
   const inline = (s: string) =>
-    s.split(/(\*\*[^*]+\*\*)/g).map((part, k) => (part.startsWith("**") ? <strong key={k}>{part.slice(2, -2)}</strong> : part));
+    s.split(/(\*\*[^*]+\*\*)/g).map((part, k) => (/^\*\*[^*]+\*\*$/.test(part) ? <strong key={k}>{part.slice(2, -2)}</strong> : part));
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) {
@@ -35,6 +35,7 @@ export default function Markdown({ source }: { source: string }) {
         if (!cells.every((c) => /^-+$/.test(c))) rows.push(cells);
         i++;
       }
+      if (!rows.length) continue; // 선만 있는 표
       out.push(
         <div key={i} className="mt-2 overflow-x-auto">
           <table className="w-full border-collapse text-[13px]">
@@ -71,5 +72,5 @@ export default function Markdown({ source }: { source: string }) {
     out.push(<p key={i} className="mt-2 text-sm leading-relaxed">{inline(line)}</p>);
     i++;
   }
-  return <div className="text-ink">{out}</div>;
+  return <div className="text-ink [overflow-wrap:anywhere]">{out}</div>;
 }
