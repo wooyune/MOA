@@ -109,10 +109,17 @@ export default function HomeView() {
   useEffect(() => {
     const id = setTimeout(() => {
       // 나의 기록 [원본 일정 보기]: /?date=YYYY-MM-DD 그날을 고른 채로
-      const d = new URLSearchParams(window.location.search).get("date");
+      const query = new URLSearchParams(window.location.search);
+      const d = query.get("date");
       if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        setMain("plan");
         setSelected(d);
         setMonth(monthStart(d));
+        window.history.replaceState(null, "", "/");
+      }
+      // 도움말에서: /?avail=1 모임 가능일, /?avail=0 내 일정을 연 채로
+      if (query.has("avail")) {
+        setMain(query.get("avail") === "1" ? "avail" : "plan");
         window.history.replaceState(null, "", "/");
       }
       void load();

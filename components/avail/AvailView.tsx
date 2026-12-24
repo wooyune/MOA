@@ -6,6 +6,7 @@ import { StatusFlower } from "@/components/calendar/Flower";
 import MonthCalendar from "@/components/calendar/MonthCalendar";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
+import HelpButton from "@/components/help/HelpButton";
 import Modal from "@/components/common/Modal";
 import Segmented from "@/components/common/Segmented";
 import Skeleton from "@/components/common/Skeleton";
@@ -224,7 +225,12 @@ export default function AvailView({
   const modeRow = (
     <div className="flex min-h-11 items-center gap-2 md:gap-3">
       {modePicker}
-      {picked ? target === "both" && <span className="text-caption font-normal text-sub">달력은 온라인 기준</span> : <PickDaysButton onClick={startPicking} disabled={!ready} className="ml-auto flex md:ml-0" />}
+      {picked ? target === "both" && <span className="text-caption font-normal text-sub">달력은 온라인 기준</span> : (
+        <div className="ml-auto flex items-center md:ml-0">
+          <PickDaysButton onClick={startPicking} disabled={!ready} className="flex" />
+          <HelpButton id="days" label="여러 날 도움말" compact />
+        </div>
+      )}
     </div>
   );
 

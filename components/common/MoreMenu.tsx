@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import Icon from "./Icon";
 
-export type MenuItem = { label: string; onSelect: () => void; danger?: boolean };
+export type MenuItem = { label: string; onSelect: () => void; danger?: boolean; /** 이 항목 위에 선 */ divider?: boolean };
 
 /** C-01 ⋯ 메뉴. 위험한 항목은 맨 아래, 선으로 나누고 빨간색 */
 /** plain: 헤더처럼 바탕 없는 버튼 */
@@ -24,18 +24,20 @@ export default function MoreMenu({ items, label = "더보기", plain }: { items:
   const safe = items.filter((i) => !i.danger);
   const danger = items.filter((i) => i.danger);
   const row = (i: MenuItem) => (
-    <button
-      key={i.label}
-      type="button"
-      role="menuitem"
-      onClick={() => {
-        setOpen(false);
-        i.onSelect();
-      }}
-      className={`h-11 rounded-md px-3 text-left text-body ${i.danger ? "font-bold text-danger-text" : "font-medium text-ink"} hover:bg-fill`}
-    >
-      {i.label}
-    </button>
+    <Fragment key={i.label}>
+      {i.divider && <div className="mx-2 my-1 h-px bg-line" />}
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          setOpen(false);
+          i.onSelect();
+        }}
+        className={`h-11 rounded-md px-3 text-left text-body ${i.danger ? "font-bold text-danger-text" : "font-medium text-ink"} hover:bg-fill`}
+      >
+        {i.label}
+      </button>
+    </Fragment>
   );
 
   return (

@@ -27,6 +27,11 @@ const tables = {
   profiles: (n) => [{ id: id(n), nickname: NAMES[n], tag: n === "A" ? "0001" : "0002", avatar_url: null, kakao_nickname: null }],
   user_settings: (n) => [{ user_id: id(n), routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: n === "A", records_paused_at: null, records_gaps: [], records_synced_at: null }],
 };
+/** 조율 중인 시험 모임방: 방장 바다, 멤버 가람(응답함) */
+const ROOM = "f1000000-0000-4000-8000-000000000001";
+const kst = (n) => new Date(Date.now() + 9 * 3600e3 + n * 864e5).toISOString().slice(0, 10);
+const member = (n) => ({ room_id: ROOM, user_id: id(n), joined_at: `2026-01-01T0${n === "B" ? 0 : 1}:00:00Z`, submitted_at: "2026-01-02T00:00:00Z", prefilled: false, via_link: true, confirm_seen_at: null, join_prompt: null, seen_at: "2026-01-01T02:00:00Z", linked_at: "2026-01-02T00:00:00Z", apply_events: true, response_rev: 1, reminded_at: null, profiles: tables.profiles(n)[0] });
+tables.rooms = () => [{ id: ROOM, name: "시험 모임", game: "시험", playtime_min: 180, range_start: kst(0), range_end: kst(27), min_members: null, capacity: 2, host_id: id("B"), invite_code: CODE, created_at: "2026-01-01T00:00:00Z", kept: false, deadline_notified_at: null, confirmed_date: null, confirmed_start: null, ended_at: null, pref_start: null, pref_end: null, use_time: true, meet_mode: "online", allow_guests: true, room_guests: [], room_members: [member("B"), member("A")] }];
 const rpcs = {
   login_email: (_, b) => Object.keys(NAMES).map((n) => (NAMES[n] === b.p_nick ? userRow(n).email : null)).find(Boolean) ?? null,
   invite_preview: (n) => ({ status: "ok", room_id: "f1000000-0000-4000-8000-000000000001", is_member: false, name: "시험 모임", game: "시험", inviter: "다온", meet_mode: "online", member_count: 1, guest_open: true, guest_return: false, playtime: 180, range_start: "2030-01-01", range_end: "2030-01-31", viewer: n }),
@@ -72,7 +77,7 @@ const server = http.createServer((q, s) => {
     if (q.method === "HEAD") return send(200, null, { "content-range": `*/${table === "notifications" ? unread[me] : 0}` });
     // 남의 id로 물으면 보안 규칙처럼 빈 답
     const asked = /(?:id|user_id)=eq\.([\w-]+)/.exec(q.url)?.[1];
-    send(200, me && tables[table] && (!asked || asked === id(me)) ? tables[table](me) : []);
+    send(200, me && tables[table] && (!asked || asked === id(me) || asked === ROOM) ? tables[table](me) : []);
   });
 });
 
@@ -320,6 +325,72 @@ const T = {
       assert.equal((await c.cookies()).filter((k) => k.name.startsWith("sb-") && k.value).length, 0, "로그인 쿠키가 남음");
       await none(p, new RegExp(NAMES[n]));
     }
+    await c.close();
+  },
+  async "도움말: ⋯ 메뉴·찾기·주소의 #·화면 안 버튼, 갈 곳까지"() {
+    const c = await open("A"), p = await go(c, "/");
+    await btn(p, "메뉴").click();
+    await p.getByRole("menuitem", { name: "도움말" }).click();
+    await p.waitForURL(base + "/help");
+    await p.getByLabel("도움말 찾기").fill("여러날");
+    await btn(p, "여러 날을 한 번에 바꾸려면요?").click();
+    await sees(p, "아래 [선택한 N일에 적용]을 눌러야 저장돼요.");
+    await p.getByLabel("도움말 찾기").fill("zzz");
+    await sees(p, "찾는 도움말이 없어요");
+    await btn(p, "전체 보기").click();
+    await btn(p, "모임 가능일 열기").click();
+    await p.waitForURL(base + "/");
+    await p.getByRole("tab", { name: "모임 가능일", selected: true }).waitFor();
+    // 화면 안 버튼 → 시트 → 전체 도움말의 그 항목
+    await btn(p, "여러 날 도움말").click();
+    const sheet = p.getByRole("dialog");
+    await sheet.getByText("[모임 가능일]에서 [여러 날 선택]을 눌러요.").waitFor();
+    await sheet.getByRole("button", { name: "도움말 모두 보기" }).click();
+    await p.waitForURL(/\/help/);
+    await p.locator('button[aria-expanded="true"]', { hasText: "여러 날을 한 번에" }).waitFor();
+    // 갈 곳을 열었다 뒤로 오면 #가 아니라 마지막에 펼친 항목 그대로
+    await btn(p, "휴대폰 알림이 안 와요").click();
+    await btn(p, "내 정보 열기").click();
+    await p.waitForURL(base + "/me");
+    await p.goBack();
+    await p.locator('button[aria-expanded="true"]', { hasText: "휴대폰 알림이 안 와요" }).waitFor();
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('main button[aria-expanded="true"]:visible', { hasText: "여러 날을" }).count(), 0, "예전 #로 되돌아감");
+    // [모임 가능일]을 보던 홈도 기록의 [원본 일정 보기]로 오면 [내 일정]
+    await p.goto(base + "/?avail=1");
+    await p.getByRole("tab", { name: "모임 가능일", selected: true }).waitFor();
+    await p.evaluate(() => window.next.router.push("/help"));
+    await p.waitForURL(base + "/help");
+    await p.evaluate(() => window.next.router.push("/?date=2030-01-05"));
+    await p.getByRole("tab", { name: "내 일정", selected: true }).waitFor();
+    // 앞에서 연 항목이 있어도 #가 이김. 모르는 #는 아무것도 펼치지 않음
+    await p.goto(base + "/help#push");
+    await p.locator('button[aria-expanded="true"]', { hasText: "휴대폰 알림이 안 와요" }).waitFor();
+    const q = await go(c, "/help#zzz");
+    await btn(q, "휴대폰 알림이 안 와요").waitFor();
+    assert.equal(await q.locator('main button[aria-expanded="true"]').count(), 0);
+    await c.close();
+  },
+  async "모임방 도움말: 응답을 고치던 중에 열었다 닫아도 고친 값이 남음"() {
+    const c = await open("A"), p = await go(c, "/rooms/" + ROOM);
+    await btn(p, "응답 도움말").click();
+    await btn(p.getByRole("dialog"), "도움말 모두 보기").waitFor();
+    await p.keyboard.press("Escape");
+    await btn(p, "내 응답 수정").first().click();
+    await btn(p, /^불가능/).first().click();
+    await sees(p, "아직 저장 전이에요");
+    const save = p.getByRole("button", { name: /저장/ });
+    const before = await save.last().innerText();
+    await btn(p, "도움말").click();
+    const sheet = p.getByRole("dialog");
+    await sheet.getByText("[홈 기준으로 되돌리기]").waitFor();
+    assert.equal(await btn(sheet, "도움말 모두 보기").count(), 0, "고치던 화면을 떠나는 버튼");
+    await btn(sheet, "닫기").click();
+    assert.equal(await save.last().innerText(), before);
+    assert.ok(await save.last().isEnabled());
+    // 뒤로 가면 여전히 버릴지 물음
+    await btn(p, "뒤로").first().click();
+    await sees(p, "바꾼 내용을 버릴까요?");
     await c.close();
   },
 };

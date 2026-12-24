@@ -7,6 +7,7 @@ import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
+import HelpButton from "@/components/help/HelpButton";
 import TopBar from "@/components/layout/TopBar";
 import { hasHome, MODE_NAME, STATUS_NAME } from "@/lib/avail";
 import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, setHomeDays, undoChange, undoLink } from "@/lib/availApi";
@@ -412,7 +413,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       {offAsk && <HomeAsk room={room} me={me} draft={{ [offAsk]: { kind: "off", time: null, keep: [] } }} onPick={(yes) => offDay(offAsk, yes)} onClose={() => setOffAsk(null)} />}
       {page === "edit" ? (
         <>
-          <Bar title="내 응답 수정" onBack={() => closeEdit.current()} />
+          <Bar title="내 응답 수정" onBack={() => closeEdit.current()} right={!guest && <HelpButton id="answer" stay />} />
           <div className={wrap}>
             {!guest && !home && !failed ? (
               <div className="h-64 animate-pulse rounded-card bg-fill" aria-label="불러오는 중" />
@@ -484,9 +485,14 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
             />
           </div>
           <div className={`${wrap} gap-4 pb-6`}>
-            <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
-              {tags}
-              <p className="break-words text-sm text-sub">{info}</p>
+            <div className="flex flex-wrap items-center gap-2 md:gap-2.5">
+              <div className="flex-1 md:flex-none">{tags}</div>
+              {talking && !guest && (
+                <div className="-my-2.5 md:order-last">
+                  <HelpButton id="answer" label="응답 도움말" />
+                </div>
+              )}
+              <p className="w-full break-words text-sm text-sub md:w-auto">{info}</p>
             </div>
             {modeCard}
             {confirmed ? (
@@ -661,10 +667,10 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
 }
 
 /** 달력·응답 수정·설정 화면의 위쪽 바 */
-function Bar({ title, onBack }: { title: string; onBack: () => void }) {
+function Bar({ title, onBack, right }: { title: string; onBack: () => void; right?: ReactNode }) {
   return (
     <div className="mx-auto w-full max-w-6xl md:px-2">
-      <TopBar title={title} onBack={onBack} />
+      <TopBar title={title} onBack={onBack} right={right} />
     </div>
   );
 }
