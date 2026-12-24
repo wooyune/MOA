@@ -1,7 +1,7 @@
 "use client";
 
 import { myId, rpc, sb } from "@/lib/supabase/client";
-import type { EventRow } from "@/lib/schedule";
+import { withMeetingCategories, type EventRow, type MeetingCategoryRow } from "@/lib/schedule";
 import { addDays, type DateStr } from "@/lib/time";
 
 const EVENT_COLS = "id,user_id,kind,title,date,start_min,end_min,repeat_days,repeat_until,exceptions,scope_room_id,meeting_room_id,meeting,color,category_id,memo,all_day,blocks_day,series_id,period_end_min";
@@ -13,9 +13,13 @@ export async function fetchMyEvents(roomId?: string): Promise<EventRow[]> {
   const me = await uid();
   let q = sb().from("events").select(EVENT_COLS).eq("user_id", me);
   q = roomId ? q.or(`scope_room_id.is.null,scope_room_id.eq.${roomId}`) : q.is("scope_room_id", null);
-  const { data, error } = await q;
+  // 확정 모임의 색은 events가 아니라 내 room_members.category_id(나만 고름)에서. 못 불러오면 예전처럼 남색
+  const [{ data, error }, cats] = await Promise.all([
+    q,
+    sb().from("room_members").select("room_id,category:categories(id,color)").eq("user_id", me).not("category_id", "is", null),
+  ]);
   if (error) throw error;
-  return (data ?? []) as EventRow[];
+  return withMeetingCategories((data ?? []) as EventRow[], (cats.data ?? []) as unknown as MeetingCategoryRow[]);
 }
 
 export async function fetchDayOffs(): Promise<DateStr[]> {

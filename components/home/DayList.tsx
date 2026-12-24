@@ -2,7 +2,7 @@
 
 import Icon from "@/components/common/Icon";
 import { eventColor } from "@/lib/eventColors";
-import { elapsedLabel, lengthOf, periodOn, periodRangeLabel, type EventRow, type Segment } from "@/lib/schedule";
+import { elapsedLabel, isNavyMeeting, lengthOf, periodOn, periodRangeLabel, type EventRow, type Segment } from "@/lib/schedule";
 import { DAY, durationLabel, endLabel, hhmm, type DateStr } from "@/lib/time";
 
 /** 기간 일정 한 줄: "7.20 ~ 7.23 · 2일차 / 4일", 시간이 있으면 걸리는 시간으로 "7.20 ~ 7.23 · 총 3일 4시간" */
@@ -43,7 +43,7 @@ export default function DayList({
     return (
       <li key={`${ev.id}-${s.occurrence}-${s.start}`}>
         <button type="button" onClick={() => onOpen(s)} className={CARD}>
-          <span aria-hidden className={`w-1 self-stretch rounded-full ${meeting ? "bg-navy" : eventColor(ev.color).dot}`} />
+          <span aria-hidden className={`w-1 self-stretch rounded-full ${isNavyMeeting(ev) ? "bg-navy" : eventColor(ev.color).dot}`} />
           <span className="w-12 shrink-0 text-sm font-bold tabular-nums">
             {period && s.continued ? (s.end === DAY ? "종일" : hhmm(s.end)) : s.continued ? "00:00" : hhmm(ev.start_min)}
             {period ? (
@@ -75,7 +75,7 @@ export default function DayList({
           {untimed.map((ev) => (
             <li key={ev.id}>
               <button type="button" onClick={() => onOpenUntimed(ev)} className={CARD}>
-                <span aria-hidden className={`w-1 self-stretch rounded-full ${ev.kind === "meeting" ? "bg-navy" : eventColor(ev.color).dot}`} />
+                <span aria-hidden className={`w-1 self-stretch rounded-full ${isNavyMeeting(ev) ? "bg-navy" : eventColor(ev.color).dot}`} />
                 <span className="w-12 shrink-0 text-caption font-semibold text-sub">{ev.period_end_min ? "종일" : "시간 없음"}</span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">

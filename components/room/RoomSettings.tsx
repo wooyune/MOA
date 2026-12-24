@@ -7,6 +7,7 @@ import Sheet from "@/components/common/Sheet";
 import Switch from "@/components/common/Switch";
 import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
+import MeetingCategory from "@/components/records/MeetingCategory";
 import { MODE_NAME, type Mode } from "@/lib/avail";
 import { errorText } from "@/lib/data";
 import { isDateOnly, memberName, PREF_OPTIONS, prefLabel } from "@/lib/room";
@@ -88,6 +89,7 @@ export default function RoomSettings({ room, me, isHost, countText, reload, onMe
         <Line title={isHost ? "참여자 관리" : "참여자"} sub={countText} onClick={onMembers} />
         {isHost && live && room.room_members.some((m) => m.user_id !== me && !m.guest) && <Line title="방장 넘기기" onClick={onTransfer} />}
       </section>
+      {talking && <MeetingCategory roomId={room.id} me={me} askRecords={false} />}
       {live && (
         <div className="flex justify-center gap-4">
           <button type="button" onClick={onLeave} className="h-11 px-2 text-sm font-bold text-danger-text">

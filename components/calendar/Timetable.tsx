@@ -13,6 +13,8 @@ export type TBlock = {
   tone: BlockTone;
   title?: string;
   sub?: string;
+  /** 제목 앞 남색 배지 (카테고리 색으로 그린 확정 모임의 "모임") */
+  badge?: string;
   /** 전날에서 이어진 조각 */
   continued?: boolean;
   /** 색을 바꿀 때 (일정 색). 없으면 tone 색 */
@@ -291,7 +293,7 @@ export default function Timetable({ blocks, routine = [], dayOff, onEmptyClick, 
               {b.tone === "short" ? (
                 <span className="max-w-full self-start truncate rounded-full bg-surface px-2 py-0.5 text-[12px] font-bold leading-tight text-gray-text shadow-[0_0_0_1px_var(--color-border)]">{b.title}</span>
               ) : (
-                <span className={`${b.side ? "line-clamp-2" : "truncate"} text-[13px] font-bold leading-tight`}>{b.title}</span>
+                <span className={`${b.side ? "line-clamp-2" : "truncate"} text-[13px] font-bold leading-tight`}>{b.badge && <span className="mr-1 rounded-xs bg-navy px-1 text-[10px] text-white">{b.badge}</span>}{b.title}</span>
               )}
               {h > 34 && b.tone !== "short" && <span className={`${b.side ? "" : "truncate"} text-[11px] ${b.tone === "meeting" || b.tone === "avail" ? "text-white/80" : "text-sub"}`}>{b.sub ?? rangeLabel(b.start, b.end)}</span>}
             </button>

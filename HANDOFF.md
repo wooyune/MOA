@@ -152,6 +152,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 응답 요청 `ask_response`는 방장이 같은 멤버에게 하루 한 번. 최소 인원·날짜 범위는 만든 뒤 못 바꿈(보기만).
   - 게스트에게는 회원 id 대신 별칭만 감(`app/api/guest/route.ts`).
   - 다음에: 되는 날이 없을 때 특정 멤버에게 다시 묻는 "일정 재확인 요청"(0040)은 따로.
+- **확정 모임을 내 카테고리 색으로**(마이그레이션 없음, 이누 요청 2026-12-24): 사람마다 모임에 쓸 카테고리를 고르고(`room_members.category_id`, 기록에 쓰던 값 그대로), `lib/data.ts` `fetchMyEvents`가 그 색을 확정 모임에 붙임(`withMeetingCategories`). `events` 줄은 바꾸지 않음. 고르는 곳은 홈 모임 카드, 확정된 모임방, 조율 중 [모임 설정](`records/MeetingCategory.tsx`). 고르지 않으면 남색(`isNavyMeeting`). 모임방이 삭제되면 다시 남색.
 - **오프라인 플레이 가능 시간 등록 안내**(마이그레이션 없음, 2026-12-23): 조율 중인 오프라인 모임방을 열 때 `routine_offline`이 없으면 창으로 물음(`RoomView.tsx` `offlineAsk`, 새로 들어온 사람·이미 있는 사람 공통, 이미 낸 응답은 그대로). [괜찮아요]나 바깥을 누르면 `user_settings.notify.offline_routine=false`로 남아 모든 방·기기에서 다시 묻지 않음. 방식 미정 방에서는 안 뜨고, 방장이 오프라인으로 정하면 뜸. 알림·푸시 종류 `offline_routine`은 자동으로 보내는 곳이 없고 필요할 때 `notify()`로 직접 넣음.
 - **루틴 = 평소 플레이 가능 시간** (`0041_routine_active.sql`, 실DB 적용됨 2026-12-23, 앞뒤 데이터 해시 같음. 되돌리기 `supabase/rollback/0041.sql`): 이누 결정 2026-12-23. 새로 저장한 루틴은 줄마다 `active: true`가 붙고 그 시간 안에서만 계산(14~22시 + 8시간 = 14시 시작만). 표시가 없는 예전 값은 지우거나 바꾸지 않고, 본인이 평소 플레이 가능 시간 창에서 다시 저장할 때까지 예전처럼 플레이타임만큼 늘림(`lib/avail.ts` `startOnly`, 서버 `_home_day`). 하루 종일(0~24시)은 그날 언제 시작해도 됨.
 - 방장 안내(`room/HostGuide.tsx`, 마이그레이션 없음, 2026-12-23): 조율 중인 자기 방을 방장이 처음 열 때(새 방은 친구 불러오기 시트를 닫은 뒤) 진행 방식 · 추천 일정 · 확정 3단계를 한 번만 보여 줌. 끝내거나 [건너뛰기]하면 `user_settings.notify.host_guide=false`로 남아 모든 기기에서 다시 안 뜸. 밝게 비출 곳은 `data-guide`(mode · recs · main). 떠 있는 동안 `RoomView`의 다른 묻는 창은 `guiding`으로 기다림.

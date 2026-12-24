@@ -12,10 +12,10 @@ import { sb } from "@/lib/supabase/client";
 import RecordsOnboarding from "./RecordsOnboarding";
 
 /**
- * R-05 확정 모임의 "내 카테고리" 줄 (나만 씀). 연결된 카테고리를 고르면 모임이 끝난 뒤 기록에 모임.
- * 기록을 안 켠 사람이 카테고리를 고르면 L-00을 엶
+ * 모임의 "내 카테고리" 줄 (나만 씀). 확정 모임이 내 캘린더에 이 카테고리 색으로 보이고,
+ * 연결된 카테고리면 모임이 끝난 뒤 기록에 모임. 확정 화면(askRecords)에서만 기록을 안 켠 사람에게 L-00을 엶
  */
-export default function MeetingCategory({ roomId, me }: { roomId: string; me: string }) {
+export default function MeetingCategory({ roomId, me, askRecords = true, onSaved }: { roomId: string; me: string; askRecords?: boolean; onSaved?: () => void }) {
   const toast = useToast();
   const { settings } = useSession();
   const categories = useCategories();
@@ -45,6 +45,7 @@ export default function MeetingCategory({ roomId, me }: { roomId: string; me: st
     setCat(id);
     try {
       await setMeetingCategory(roomId, id);
+      onSaved?.();
     } catch {
       setCat(prev);
       setSaving(false);
@@ -54,10 +55,10 @@ export default function MeetingCategory({ roomId, me }: { roomId: string; me: st
     try {
       if (settings?.records_enabled) {
         await loadRecords({ force: true });
-      } else if (id) {
+      } else if (id && askRecords) {
         return setOnboard(id);
       }
-      toast(id ? "내 카테고리를 정했어요" : "카테고리를 뺐어요");
+      toast(id ? "내 캘린더에 이 카테고리 색으로 보여요" : "카테고리를 뺐어요");
     } catch {
       toast("카테고리는 저장했어요. 기록을 다시 열어 주세요.");
     } finally {
@@ -71,7 +72,7 @@ export default function MeetingCategory({ roomId, me }: { roomId: string; me: st
       <button type="button" disabled={saving} onClick={() => setOpen(true)} className="flex min-h-[52px] items-center gap-2 rounded-xl bg-surface px-4 text-left shadow-[0_0_0_1px_var(--color-line)]">
         <span className="min-w-0 flex-1">
           <span className="block text-body font-semibold">내 카테고리</span>
-          <span className="block text-caption text-sub">나만 보여요 · 기록에 모을 때 써요</span>
+          <span className="block text-caption text-sub">내 캘린더에 이 색으로 보여요 · 나만 보여요</span>
         </span>
         {current ? (
           <span className="flex items-center gap-1.5 text-sm font-semibold">

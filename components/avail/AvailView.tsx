@@ -36,7 +36,7 @@ import { setHomeDays, undoChange } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
 import { eventColor } from "@/lib/eventColors";
 import type { RoomWithMembers } from "@/lib/rooms";
-import { isActive, marksOn, routineByDay, type EventRow, type Occupied } from "@/lib/schedule";
+import { isActive, isNavyMeeting, marksOn, routineByDay, type EventRow, type Occupied } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { DAY, dateLabel, hhmm, monthStart, shortDate, today, weekday, type DateStr } from "@/lib/time";
 import AutoApply from "./AutoApply";
@@ -543,7 +543,7 @@ function DaySection({
             <ul className="border-t border-line px-3.5 py-1">
               {hits.map((x) => (
                 <li key={`${x.event.id}-${x.date}`} className="flex min-h-11 items-center gap-2.5 py-1">
-                  <span aria-hidden className={`w-1 self-stretch rounded-full ${isMeeting(x) ? "bg-navy" : eventColor(x.event.color).dot}`} />
+                  <span aria-hidden className={`w-1 self-stretch rounded-full ${isNavyMeeting(x.event) ? "bg-navy" : eventColor(x.event.color).dot}`} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{x.event.title}</span>
                     <span className="block text-caption font-normal text-sub">
