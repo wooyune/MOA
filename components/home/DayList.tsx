@@ -22,7 +22,6 @@ export default function DayList({
   untimed,
   onOpenUntimed,
   onOpen,
-  onAdd,
   onTimetable,
 }: {
   date: DateStr;
@@ -31,7 +30,6 @@ export default function DayList({
   untimed: EventRow[];
   onOpenUntimed: (ev: EventRow) => void;
   onOpen: (s: Segment) => void;
-  onAdd: () => void;
   onTimetable: () => void;
 }) {
   const sorted = [...segs].sort((a, b) => a.start - b.start || a.end - b.end);
@@ -102,16 +100,10 @@ export default function DayList({
           <ul className="flex flex-col gap-2">{carried.map(row)}</ul>
         </section>
       )}
-      <div className="flex gap-2">
-        <button type="button" onClick={onTimetable} className="flex h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-surface text-sm font-bold shadow-[0_0_0_1px_var(--color-border)]">
-          시간표 보기
-          <Icon name="forward" size={16} />
-        </button>
-        <button type="button" onClick={onAdd} className="flex h-11 flex-1 items-center justify-center gap-1 rounded-lg bg-navy text-sm font-bold text-white">
-          <Icon name="plus" size={16} className="text-lime" />
-          일정 추가
-        </button>
-      </div>
+      <button type="button" onClick={onTimetable} className="flex h-11 w-full items-center justify-center gap-1 rounded-lg bg-surface text-sm font-bold shadow-[0_0_0_1px_var(--color-border)]">
+        시간표 보기
+        <Icon name="forward" size={16} />
+      </button>
     </div>
   );
 }

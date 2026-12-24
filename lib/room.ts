@@ -202,6 +202,12 @@ export const roomTotal = (room: Pick<RoomRow, "capacity">, memberCount: number) 
 /** 루틴이 있는 방장은 생성할 때 제출되고, 나머지는 방에서 직접 제출 */
 export const isRegistered = (m: Pick<MemberRow, "submitted_at">) => !!m.submitted_at;
 
+/** 목록·상세·설정이 같이 쓰는 인원 문구. 참여 = 들어온 사람/정원, 응답 = 낸 사람/들어온 사람 (빈자리는 응답 대기로 세지 않음) */
+export const peopleText = (joined: number, answered: number, total: number) => (joined ? `참여 ${joined}/${total}명 · 응답 ${answered}/${joined}명` : "아직 참여한 사람이 없어요");
+
+/** 응답 전인 사람과 빈자리를 나눠 셈 */
+export const waitingOf = (joined: number, answered: number, total: number) => ({ answer: Math.max(0, joined - answered), seats: Math.max(0, total - joined) });
+
 /** 들어와 있는 사람이 모두 등록함(둘 이상): 총원이 덜 차도 이때부터 방장이 추천 일정으로 확정할 수 있음 */
 export const roomReady = (members: Pick<MemberRow, "submitted_at">[]) => members.length >= 2 && members.every(isRegistered);
 

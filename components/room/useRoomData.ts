@@ -8,6 +8,7 @@ import type { EventRow } from "@/lib/schedule";
 import { rowsMap, type AvailRow, type BusyRow } from "@/lib/room";
 import type { DaysSource } from "@/lib/roomDays";
 import { fetchRoom, type RoomWithMembers } from "@/lib/rooms";
+import { reportFail } from "@/lib/report";
 import { rpc, sb } from "@/lib/supabase/client";
 import type { DateStr } from "@/lib/time";
 
@@ -71,7 +72,9 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
     } catch (e) {
       // 방에서 나가졌거나(강퇴·삭제) 권한이 없으면 없어진 방으로 봄
       const msg = (e as { message?: string })?.message ?? "";
-      setState(/not a member/.test(msg) ? "gone" : "failed");
+      const gone = /not a member/.test(msg);
+      if (!gone) reportFail("room", "load", e);
+      setState(gone ? "gone" : "failed");
     }
   }, [id, me, applyEvents]);
 

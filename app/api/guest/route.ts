@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { reportFail } from "@/lib/report";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { freeMaps, startOkMaps, type RoomRow, type BusyRow, type AvailRow } from "@/lib/room";
 import { guestMember, slotRows, type Guest } from "@/lib/roomGuests";
@@ -56,7 +57,10 @@ export async function POST(req: NextRequest) {
   if (req.headers.get("origin") !== req.nextUrl.origin || !req.headers.get("content-type")?.startsWith("application/json"))
     return reply({ error: "invalid" }, 403);
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) return reply({ error: "offline" }, 503);
+  if (!key) {
+    reportFail("guest", "settings", { status: 500 });
+    return reply({ error: "offline" }, 503);
+  }
   if (Number(req.headers.get("content-length")) > 256000) return reply({ error: "slots" }, 413);
   const input = await req.json().catch(() => null);
   const { code, action, name, slots, recovery } = input ?? {};
@@ -94,6 +98,7 @@ export async function POST(req: NextRequest) {
     const reason = error.code === "23505" ? "duplicate" : error.message;
     if (["duplicate", "nickname", "invalid", "slots", "gone", "closed", "confirmed"].includes(reason))
       return reply({ error: reason }, reason === "invalid" ? 401 : 409);
+    reportFail("guest", action === "read" ? "load" : "respond", error);
     return reply({ error: "offline" }, 503);
   }
   const res = reply(data.left ? { left: true } : publicView(data));

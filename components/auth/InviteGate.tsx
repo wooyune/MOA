@@ -4,10 +4,12 @@ import { useRouter } from "next/navigation";
 import Logo from "@/components/common/Logo";
 import Skeleton from "@/components/common/Skeleton";
 import Button from "@/components/common/Button";
+import SessionFailed from "@/components/layout/SessionFailed";
 import { needsOnboarding } from "@/components/layout/SessionGate";
 import { rememberNext } from "@/lib/auth";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
+import { sessionStatus } from "@/lib/sessionStore";
 import { MODE_NAME, type Mode } from "@/lib/avail";
 import { dateLabel, durationLabel } from "@/lib/time";
 import { Note, Pairs } from "@/components/room/RoomParts";
@@ -31,7 +33,19 @@ type Preview = {
   range_end?: string;
 };
 
+/**
+ * 초대 링크. 회원인지 비회원인지 확실할 때만 화면을 고름: 확인하지 못했으면 로그인·게스트 버튼 대신 재시도 화면.
+ * 계정이 바뀌면 앞사람 기준으로 받은 초대 정보(참여 여부)와 게스트 화면을 버리고 새로 시작
+ */
 export default function InviteGate({ code }: { code: string }) {
+  const session = useSession();
+  const status = sessionStatus(session);
+  if (status === "failed") return <SessionFailed />;
+  if (status === "loading") return <Skeleton className="h-16 w-full rounded-xl" />;
+  return <Invite key={session.user?.id ?? "guest"} code={code} />;
+}
+
+function Invite({ code }: { code: string }) {
   const session = useSession();
   const router = useRouter();
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -52,11 +66,11 @@ export default function InviteGate({ code }: { code: string }) {
     return () => {
       live = false;
     };
-  }, [code, session.user?.id]);
+  }, [code]);
   useEffect(() => {
-    if (session.loading || !session.user || !preview) return;
+    if (!session.user || !preview) return;
     if ((preview.is_member || preview.status === "past") && preview.room_id) router.replace("/rooms/" + preview.room_id);
-  }, [session.loading, session.user, preview, router]);
+  }, [session.user, preview, router]);
   const join = async () => {
     const target = needsOnboarding(session);
     if (target) {
@@ -74,7 +88,7 @@ export default function InviteGate({ code }: { code: string }) {
     }
   };
   if (failed) return <Button onClick={() => location.reload()}>초대 다시 불러오기</Button>;
-  if (!preview || session.loading) return <Skeleton className="h-16 w-full rounded-xl" />;
+  if (!preview) return <Skeleton className="h-16 w-full rounded-xl" />;
   const full = preview.status === "full";
   const reason =
     blocked ??

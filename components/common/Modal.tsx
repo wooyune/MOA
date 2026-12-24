@@ -11,6 +11,8 @@ type Action = {
   danger?: boolean;
   /** 버튼 3개 팝업에서 두 번째 선택지를 연한 색으로 */
   soft?: boolean;
+  /** 처리하는 중: 빙글이 + 다시 못 누름 */
+  busy?: boolean;
 };
 
 type Props = {
@@ -57,9 +59,10 @@ export default function Modal({ open, title, description, actions, cancelLabel =
       <div
         ref={boxRef}
         role="dialog"
+        tabIndex={-1} // 글자를 눌러도 초점이 창 안에 남아 Esc가 듣게
         aria-modal="true"
         aria-labelledby={titleId}
-        className="max-h-[88dvh] w-full max-w-[340px] overflow-y-auto rounded-card bg-cream px-[18px] pb-[18px] pt-[22px] shadow-[0_16px_40px_rgba(31,42,68,0.18)]"
+        className="max-h-[88dvh] w-full max-w-[340px] overflow-y-auto rounded-card bg-cream px-[18px] outline-none pb-[18px] pt-[22px] shadow-[0_16px_40px_rgba(31,42,68,0.18)]"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 id={titleId} className="text-subtitle font-bold">
@@ -69,7 +72,7 @@ export default function Modal({ open, title, description, actions, cancelLabel =
         {stacked ? (
           <div className="mt-4 flex flex-col gap-2">
             {actions.map((a, i) => (
-              <Button key={a.label} size="lg" block variant={a.danger ? "danger" : a.soft || i > 0 ? "soft" : "primary"} onClick={a.onClick}>
+              <Button key={a.label} size="lg" block loading={a.busy} variant={a.danger ? "danger" : a.soft || i > 0 ? "soft" : "primary"} onClick={a.onClick}>
                 {a.label}
               </Button>
             ))}
@@ -83,7 +86,7 @@ export default function Modal({ open, title, description, actions, cancelLabel =
               {cancelLabel}
             </Button>
             {actions.map((a) => (
-              <Button key={a.label} variant={a.danger ? "danger" : "primary"} block onClick={a.onClick}>
+              <Button key={a.label} loading={a.busy} variant={a.danger ? "danger" : "primary"} block onClick={a.onClick}>
                 {a.label}
               </Button>
             ))}

@@ -90,7 +90,7 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
       )}
       <div className="flex flex-col gap-2 pt-3">
         {short && <Note tone="keep">{short}</Note>}
-        <Note>확정하면 회원 모두의 캘린더에 들어가고 알림이 가요. 낸 응답은 그대로 남고, 일정 관리에서 다시 조율할 수 있어요.</Note>
+        <Note>확정하면 지금 참여한 회원의 캘린더에 들어가고 알림이 가요. 낸 응답은 그대로 남고, 일정 관리에서 다시 조율할 수 있어요.</Note>
       </div>
     </Sheet>
   );

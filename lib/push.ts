@@ -29,10 +29,35 @@ export async function syncPush() {
     await sub.unsubscribe().catch(() => {});
     sub = null;
   }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
-  const json = sub.toJSON() as { endpoint: string; keys?: { p256dh: string; auth: string } };
-  if (!json.keys) return;
-  await sb().from("push_subscriptions").upsert({ endpoint: json.endpoint, user_id: data.session.user.id, p256dh: json.keys.p256dh, auth: json.keys.auth });
+  const uid = data.session.user.id;
+  const save = async (s: PushSubscription) => {
+    const json = s.toJSON() as { endpoint: string; keys?: { p256dh: string; auth: string } };
+    if (!json.keys) return null;
+    return (await sb().from("push_subscriptions").upsert({ endpoint: json.endpoint, user_id: uid, p256dh: json.keys.p256dh, auth: json.keys.auth })).error;
+  };
+  const subscribe = () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  sub ??= await subscribe();
+  const error = await save(sub);
+  // 이 기기가 앞사람 것으로 등록돼 있으면 보안 규칙(42501)에 막힘 → 풀고 새 주소로 등록. 앞사람 알림도 더 안 옴
+  if (error?.code === "42501" && (await sb().auth.getSession()).data.session?.user.id === uid) {
+    await sub.unsubscribe();
+    await save(await subscribe());
+  }
+}
+
+/**
+ * 로그아웃 전에: 이 기기의 푸시 등록만 없앰(다른 기기는 그대로). 다시 로그인하면 syncPush가 새로 등록함.
+ * 서버 줄을 못 지워도 브라우저 등록을 풀면 알림이 오지 않고, 남은 줄은 다음 보내기 때 서버가 지움(410).
+ * 푸시가 대답하지 않아도 로그아웃이 막히지 않게 시간 제한을 둠
+ */
+export async function dropPush() {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+  const drop = async () => {
+    const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription();
+    if (!sub) return;
+    await Promise.allSettled([sb().from("push_subscriptions").delete().eq("endpoint", sub.endpoint), sub.unsubscribe()]);
+  };
+  await within(drop(), 3000).catch(() => {});
 }
 
 /** 권한을 묻고 허락하면 구독까지 */

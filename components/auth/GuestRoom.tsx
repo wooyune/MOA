@@ -12,6 +12,7 @@ import { Note } from "@/components/room/RoomParts";
 import { usePage } from "@/components/room/usePage";
 import type { AvailRow } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
+import { reportFail } from "@/lib/report";
 import { slotRows } from "@/lib/roomGuests";
 
 type View = { me: string; room: RoomWithMembers; avail: AvailRow[]; recovery?: string };
@@ -41,13 +42,22 @@ export default function GuestRoom({ code, canJoin, canReturn, onBack }: { code: 
   const request = useCallback(
     async (action: string, fields: Record<string, unknown> = {}) => {
       const ticket = ++serial.current;
-      const res = await fetch("/api/guest", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code, action, ...fields }),
-      });
-      const data = await res.json();
-      if (ticket !== serial.current) return;
+      let res: Response;
+      let data;
+      try {
+        res = await fetch("/api/guest", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ code, action, ...fields }),
+        });
+        data = await res.json();
+      } catch (e) {
+        reportFail("guest", action === "read" ? "load" : "respond", e);
+        throw new Error("연결하지 못했어요. 다시 시도해 주세요.");
+      }
+      if (action === "read") {
+        if (ticket !== serial.current) return;
+      } else serial.current++; // 저장 결과는 늘 확인하고, 그 전에 시작한 새로 고침은 버림
       if (!res.ok) {
         if (action === "read" && ["invalid", "gone"].includes(data.error)) {
           setView(null);

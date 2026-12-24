@@ -9,6 +9,9 @@ import { formatPhone, nicknameLogin, phoneDigits, phoneSignup, RECOVERY_QUESTION
 import { NICK_TAKEN, nicknameError } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
+import { sessionStatus } from "@/lib/sessionStore";
+import { failCode } from "@/lib/report";
+import SessionFailed from "@/components/layout/SessionFailed";
 import SelectField from "@/components/common/SelectField";
 import InviteCard from "./InviteCard";
 
@@ -99,11 +102,15 @@ export default function LoginView() {
       // 앱의 로그인 상태를 먼저 채우고 이동해야 SessionGate가 로그인 전으로 보고 /login으로 되돌리지 않음
       await session.refresh();
       router.replace(next ?? "/");
-    } catch {
-      toast(mode === "login" ? "닉네임이나 비밀번호가 맞지 않아요" : mode === "reset" ? "바꾸지 못했어요. 다시 시도해 주세요" : "가입하지 못했어요. 다시 시도해 주세요");
+    } catch (e) {
+      const offline = ["network", "server"].includes(failCode(e));
+      toast(offline ? "연결하지 못했어요. 잠시 뒤 다시 시도해 주세요" : mode === "login" ? "닉네임이나 비밀번호가 맞지 않아요" : mode === "reset" ? "바꾸지 못했어요. 다시 시도해 주세요" : "가입하지 못했어요. 다시 시도해 주세요");
       setBusy(false);
     }
   };
+
+  // 로그인은 남아 있는데 확인하지 못한 것. 비회원처럼 로그인 칸을 보이지 않음
+  if (sessionStatus(session) === "failed" && !busy) return <SessionFailed />;
 
   return (
     <div className="flex flex-col gap-3">

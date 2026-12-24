@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Badge from "@/components/common/Badge";
 import { MODE_NAME } from "@/lib/avail";
-import { isDateOnly, isRegistered, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
+import { isDateOnly, isRegistered, peopleText, playLabel, roomComplete, roomTotal, whenLabel } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { dday } from "@/lib/time";
 import { Tag } from "./RoomParts";
@@ -18,7 +18,7 @@ export default function RoomListItem({ room, me }: { room: RoomWithMembers; me: 
   const keep = !confirmed && !ended && room.kept && (isHost || todo);
   const total = roomTotal(room, members.length);
   const allIn = !confirmed && roomComplete(room, members);
-  const people = members.length < total ? `참여 ${members.length}/${total}명 · 응답 ${submitted}/${total}명` : `응답 ${submitted}/${total}명`;
+  const people = peopleText(members.length, submitted, total);
   const [state, sub] = confirmed
     ? [whenLabel(room, room.confirmed_date!, room.confirmed_start!, { end: false }), `참여 ${members.length}명`]
     : ended

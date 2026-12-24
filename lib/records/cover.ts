@@ -58,11 +58,23 @@ export async function removeAllCovers(uid: string) {
 const urls = new Map<string, { url: string; until: number }>();
 const subs = new Set<() => void>();
 let version = 0;
+let generation = 0;
 let pending: Set<string> = new Set();
 const inflight = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 
+/** 계정이 바뀌면 비움 */
+export function clearCoverUrls() {
+  generation++;
+  urls.clear();
+  pending = new Set();
+  inflight.clear();
+  version++;
+  subs.forEach((f) => f());
+}
+
 function flush() {
+  const mine = generation;
   timer = null;
   const list = [...pending];
   pending = new Set();
@@ -72,12 +84,13 @@ function flush() {
     .storage.from(BUCKET)
     .createSignedUrls(list, 3600)
     .then(({ data }) => {
+      if (mine !== generation) return;
       const until = Date.now() + 55 * 60 * 1000;
       for (const x of data ?? []) if (x.signedUrl && x.path) urls.set(x.path, { url: x.signedUrl, until });
       version++;
       subs.forEach((f) => f());
     })
-    .finally(() => list.forEach((p) => inflight.delete(p)));
+    .finally(() => mine === generation && list.forEach((p) => inflight.delete(p)));
 }
 
 function want(path: string) {

@@ -108,7 +108,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
 - `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
 - 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업만 건너뜀. Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
-- 복원: 아티팩트를 받아 `gpg -d moa-YYYYMMDD.dump.gpg > moa.dump` → `pg_restore --no-owner -d "<DB 연결 문자열>" moa.dump`.
+- **2026-12-24 확인: 비밀값이 없어 백업 단계는 지금까지 모두 건너뜀(워크플로는 초록색 "성공"으로 보임). 운영 DB 백업은 하나도 없음.** 상태 확인법, 빠지는 것(`guest_private`·`record_private`·사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔(깨우기는 Vercel Cron이 하니 백업만 멈춤). GitHub가 메일로 알려 주면 Actions 탭에서 다시 켬.
 - `supabase/migrations/0022_cron_log_cleanup.sql`: pg_cron `moa-cron-log-cleanup`이 매일 7일 지난 `cron.job_run_details`를 지움(5분마다 도는 `moa-jobs` 기록이 쌓이지 않게).
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).
@@ -124,6 +124,8 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `app/robots.txt`: 검색엔진에는 `/login`만 열고 나머지(초대 링크, 개인 화면)는 막음. `proxy.ts`에서 로그인 검사 제외.
 
 **테스트**
+- 계정 전환·초대 링크·로그인/로그아웃 브라우저 테스트(가짜 서버, 운영에 접속하지 않음): `bash tests/session-browser.sh`. `.next`를 가짜 주소로 다시 빌드하니 끝나면 `npm run build`. 규칙만 보는 테스트는 `lib/sessionStore.test.ts`
+- 백업 복구 연습(로컬 가짜 데이터): `bash supabase/tests/run-local.sh && bash supabase/tests/restore-drill.sh`
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
 - 전체 회귀(2026-12-17): SQL 점검 6개(0001~0027 새 DB), `insights`·`search` 테스트, tsc·lint·build 통과. 임시 계정 2개로 일정 추가·고치기, 친구 요청·수락, 모임 만들기 → 링크 참여 → 등록 → 후보 → 확정 → 알림 → 변경 요청 → 다시 협의, 할 일 추가·체크, 내 정보, 기록 켜기, PC(1280) 7개 화면을 확인하고 계정·방을 지움.
@@ -153,10 +155,18 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 게스트에게는 회원 id 대신 별칭만 감(`app/api/guest/route.ts`).
   - 다음에: 되는 날이 없을 때 특정 멤버에게 다시 묻는 "일정 재확인 요청"(0040)은 따로.
 - **확정 모임을 내 카테고리 색으로**(마이그레이션 없음, 이누 요청 2026-12-24): 사람마다 모임에 쓸 카테고리를 고르고(`room_members.category_id`, 기록에 쓰던 값 그대로), `lib/data.ts` `fetchMyEvents`가 그 색을 확정 모임에 붙임(`withMeetingCategories`). `events` 줄은 바꾸지 않음. 고르는 곳은 홈 모임 카드, 확정된 모임방, 조율 중 [모임 설정](`records/MeetingCategory.tsx`). 고르지 않으면 남색(`isNavyMeeting`). 모임방이 삭제되면 다시 남색.
-- **오프라인 플레이 가능 시간 등록 안내**(마이그레이션 없음, 2026-12-23): 조율 중인 오프라인 모임방을 열 때 `routine_offline`이 없으면 창으로 물음(`RoomView.tsx` `offlineAsk`, 새로 들어온 사람·이미 있는 사람 공통, 이미 낸 응답은 그대로). [괜찮아요]나 바깥을 누르면 `user_settings.notify.offline_routine=false`로 남아 모든 방·기기에서 다시 묻지 않음. 방식 미정 방에서는 안 뜨고, 방장이 오프라인으로 정하면 뜸. 알림·푸시 종류 `offline_routine`은 자동으로 보내는 곳이 없고 필요할 때 `notify()`로 직접 넣음.
+- **오프라인 플레이 가능 시간 등록 안내**(마이그레이션 없음, 2026-12-23): 조율 중인 오프라인 모임방을 열 때 `routine_offline`이 없으면 창으로 물음(`RoomView.tsx` `offlineAsk`, 새로 들어온 사람·이미 있는 사람 공통, 이미 낸 응답은 그대로). [나중에]·바깥·Esc는 이번에 연 동안만 닫히고 계정에 아무것도 남기지 않음(다시 들어오면 또 물음). [다시 보지 않기]를 골랐을 때만 `user_settings.notify.offline_routine=false`로 남아 모든 방·기기에서 다시 묻지 않음(2026-12-24에 바꿈. 그 전에 [괜찮아요]로 꺼진 계정은 그대로 둠). 방식 미정 방에서는 안 뜨고, 방장이 오프라인으로 정하면 뜸. 알림·푸시 종류 `offline_routine`은 자동으로 보내는 곳이 없고 필요할 때 `notify()`로 직접 넣음.
 - **루틴 = 평소 플레이 가능 시간** (`0041_routine_active.sql`, 실DB 적용됨 2026-12-23, 앞뒤 데이터 해시 같음. 되돌리기 `supabase/rollback/0041.sql`): 이누 결정 2026-12-23. 새로 저장한 루틴은 줄마다 `active: true`가 붙고 그 시간 안에서만 계산(14~22시 + 8시간 = 14시 시작만). 표시가 없는 예전 값은 지우거나 바꾸지 않고, 본인이 평소 플레이 가능 시간 창에서 다시 저장할 때까지 예전처럼 플레이타임만큼 늘림(`lib/avail.ts` `startOnly`, 서버 `_home_day`). 하루 종일(0~24시)은 그날 언제 시작해도 됨.
 - 방장 안내(`room/HostGuide.tsx`, 마이그레이션 없음, 2026-12-23): 조율 중인 자기 방을 방장이 처음 열 때(새 방은 친구 불러오기 시트를 닫은 뒤) 진행 방식 · 추천 일정 · 확정 3단계를 한 번만 보여 줌. 끝내거나 [건너뛰기]하면 `user_settings.notify.host_guide=false`로 남아 모든 기기에서 다시 안 뜸. 밝게 비출 곳은 `data-guide`(mode · recs · main). 떠 있는 동안 `RoomView`의 다른 묻는 창은 `guiding`으로 기다림.
 - 진행 방식 필수(이누 요청 2026-12-23, 마이그레이션 없음): 모임 만들기에서 온라인/오프라인을 골라야 만들 수 있고, 버튼 옆에 아직 안 정한 필수 항목을 보여 줌. 화면에서만 막고 서버 `create_room`은 `p_meet_mode` null을 그대로 받음. 이미 있는 미정 방은 그대로 두고 방장에게만 방 맨 위에 안내 카드(`RoomFlow.tsx` `modeCard`).
+- **2.0 1차: 헷갈림 줄이기**(마이그레이션 없음, 2026-12-24, 요구사항은 `docs/moa-2.0/phase-1.md`)
+  - 인원 문구는 `lib/room.ts` `peopleText` 하나로: 참여 = 들어온 사람/정원, 응답 = 낸 사람/**들어온 사람**. 빈자리는 응답 대기로 세지 않음(`waitingOf`).
+  - 최종 확정 창은 "19:00~22:00 · 시간 변경"으로 시작하고 [시간 변경]을 눌러야 시작 시간 칩이 펼쳐짐(되는 시간이 없으면 처음부터 펼침). 확정은 처리 중에 다시 눌러도 한 번만 보냄(`RoomFlow.tsx` `confirming`).
+  - 실패 기록은 `lib/report.ts` `reportFail(화면, 동작, 오류)`: 브라우저·서버 콘솔에 `[moa] room confirm network`처럼 정해진 말만 남김. 오류 원문·주소·초대 코드·id·제목은 넣지 않음. 모아 보는 곳은 아직 없음.
+  - **로그인 정보는 `lib/sessionStore.ts`**(화면은 `lib/session.tsx`): 담긴 정보는 늘 한 사람 것이고, 저장된 로그인의 id가 달라지면 새 정보를 읽기 전에 먼저 비움(프로필·설정·알림 수·친구 요청 수 + 카테고리·기록·표지 주소 캐시). 요청마다 순번을 받아 늦게 끝난 앞사람 것은 버림. 같은 사람의 통신 실패는 보던 화면을 그대로 두고, 화면으로 돌아오거나 인터넷이 돌아오면 다시 읽음.
+  - 회원·비회원 판단은 `sessionStatus()` 하나로(`loading | failed | guest | member`). `!session.user`만 보고 비회원으로 여기지 않음. `failed`면 `layout/SessionFailed.tsx`(초대 링크·로그인·가입 단계·앱 화면 공통). 화면들은 회원 id를 `key`로 써서 계정이 바뀌면 목록·입력도 새로 시작.
+  - 로그아웃은 서버에 닿지 못해도 이 기기에서는 꼭 됨(`lib/auth.ts` `signOut`). 이때 이 기기의 푸시 등록도 풀고(`lib/push.ts` `dropPush`, 다른 기기는 그대로), 예전에 앞사람 등록이 남은 기기는 다음 로그인 때 새 주소로 다시 등록함(`syncPush`).
+  - 고친 조용한 실패: 토스트가 시트·팝업 뒤에 가려지던 것(z-90), 게스트 저장이 다른 요청과 겹치면 실패해도 성공으로 보이던 것, 내 정보를 못 불러오면 가입 화면으로 보내던 것, 할 일을 못 불러오면 빈 목록으로 보이던 것.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).
@@ -180,7 +190,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 **모임방**
 - 개설 설정: 날짜 범위 기본 2개월, [직접 설정]은 내년 같은 달까지. 최소 인원 기본값은 전원
-- 날짜 표시: 전원 가능 = 진한 강조색 / 1명만 안 됨 = 연한 색 + "-1" 배지(항상) / 최소 인원 이상 = 연한 색 + "4/6" / 미만 = 회색
+- 날짜 표시: 전원 가능 = 진한 강조색 / 1명만 안 됨 = 연한 색(항상) / 최소 인원 이상 = 더 연한 색 / 미만 = 회색. 색과 함께 실제로 되는 사람 수("4명")를 글자로 보여 줌. "전원"은 정원이 차고 모두 응답했고 모두 되는 날만
 - 모임방 목록 거르기: 전체 · 조율 중 · 확정 · 지난 모임(읽기 전용)
 - 총원이 차면 모두에게 "후보가 나왔어요" 알림. 총원이 덜 차도 들어온 사람이 모두 응답했으면 방장이 추천 일정을 눌러 확정 가능. 응답 안 한 사람이 있으면 임시 후보만 보이고 추천으로는 확정 불가(방장이 날짜를 직접 정하면 가능). 방장은 [후보 보고 확정하기], 멤버는 [후보 보기]
 - 추천 후보: 전원 가능 최대 3개 + 1명만 안 됨 최대 2개, 각각 가까운 날짜순, 하루에 하나(가장 이른 시작 시간). 최종 선택은 방장

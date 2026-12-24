@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
@@ -28,6 +28,7 @@ import { fetchAvail } from "@/lib/availApi";
 import { deleteEvent, errorText, fetchMyEvents } from "@/lib/data";
 import { createTodo, deleteTodo, fetchTodos, moveTodos, setTodoDone, TodoBook, type Todo, type TodoCheck, type TodoItem } from "@/lib/todos";
 import { elapsedLabel, isNavyMeeting, lengthOf, marksOn, periodLines, periodOn, routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
+import { reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { useIsPC } from "@/lib/useMedia";
 import { addDays, addMonths, DAY, dateLabel, dday, durationLabel, endLabel, hhmm, monthStart, parseDate, rangeLabel, shortDate, today, weekStart, type DateStr } from "@/lib/time";
@@ -74,6 +75,7 @@ export default function HomeView() {
     todos: Todo[];
     checks: TodoCheck[];
   } | null>(null);
+  const [todoFailed, setTodoFailed] = useState(false);
   const [todoEditor, setTodoEditor] = useState<TodoTarget | null>(null);
   const [converting, setConverting] = useState<{
     todo: Todo;
@@ -84,8 +86,11 @@ export default function HomeView() {
   const loadTodos = useCallback(async () => {
     try {
       setTodoData(await fetchTodos(today()));
-    } catch {
+      setTodoFailed(false);
+    } catch (e) {
       // 할 일을 못 불러와도 캘린더는 그대로 써요
+      setTodoFailed(true);
+      reportFail("todo", "load", e);
     }
   }, []);
 
@@ -95,8 +100,9 @@ export default function HomeView() {
       setEvents(e);
       setAvail(a);
       setFailed(false);
-    } catch {
+    } catch (e) {
       setFailed(true);
+      reportFail("home", "load", e);
     }
   }, []);
 
@@ -164,11 +170,18 @@ export default function HomeView() {
           label: "되돌리기",
           onClick: async () => {
             setCheck(item, false);
-            await setTodoDone(item.todo.id, item.date, false).catch(() => {});
+            try {
+              await setTodoDone(item.todo.id, item.date, false);
+            } catch (e) {
+              setCheck(item, true);
+              reportFail("todo", "save", e);
+              toast("되돌리지 못했어요. 다시 시도해주세요.");
+            }
           },
         });
-    } catch {
+    } catch (e) {
       setCheck(item, !on);
+      reportFail("todo", "save", e);
       toast("저장하지 못했어요. 다시 시도해주세요.");
     }
   };
@@ -341,19 +354,17 @@ export default function HomeView() {
   ) : null;
 
   const addEvent = () => setEditor({ mode: "new", date: selected, start: 19 * 60, end: 20 * 60 });
+  const dayPick = <DatePickTitle value={selected} min={minMonth} max={maxDay} onChange={goToDay} />;
+  const daySummary = <p className="text-caption font-normal text-sub">{summary}</p>;
   const dayTitle = (
     <>
-      <DatePickTitle
-        value={selected}
-        min={minMonth}
-        max={maxDay}
-        onChange={goToDay}
-      />
-      <p className="text-caption font-normal text-sub">{summary}</p>
+      {dayPick}
+      {daySummary}
     </>
   );
   const timeButtons = (
-    <Button size="sm" onClick={addEvent}>
+    // 보이는 높이는 36, 누르는 높이는 44
+    <Button size="sm" className="relative shrink-0 after:absolute after:-inset-y-1 after:inset-x-0" onClick={addEvent}>
       <Icon name="plus" size={16} className="text-lime" />
       일정 추가
     </Button>
@@ -447,7 +458,14 @@ export default function HomeView() {
         }}
       />
   );
-  const todoPane = !todoData ? (
+  const todoPane = !todoData && todoFailed ? (
+    <div className="flex flex-col items-center gap-2 rounded-xl bg-surface p-5 text-center shadow-[0_0_0_1px_var(--color-line)]">
+      <p className="text-body font-bold">할 일을 불러오지 못했어요</p>
+      <Button size="sm" variant="soft" onClick={loadTodos}>
+        다시 시도
+      </Button>
+    </div>
+  ) : !todoData ? (
     <div className="flex flex-col gap-2 pt-2">
       <Skeleton className="h-11 w-full" />
       <Skeleton className="h-11 w-3/4" />
@@ -477,7 +495,12 @@ export default function HomeView() {
           void load();
           if (converting) {
             // 할 일 → 일정: 일정이 저장되면 할 일은 지워요 (반복이면 그날만)
-            void deleteTodo(converting.todo, converting.date, converting.todo.repeat ? "this" : "all").finally(loadTodos);
+            void deleteTodo(converting.todo, converting.date, converting.todo.repeat ? "this" : "all")
+              .catch((e) => {
+                reportFail("todo", "delete", e);
+                toast("일정은 추가했지만 할 일을 지우지 못했어요. 할 일에서 지워 주세요.");
+              })
+              .then(loadTodos);
             setTab("time");
           }
         }}
@@ -587,12 +610,19 @@ export default function HomeView() {
       {calendar}
       {below}
       <section aria-label="그날" className="flex flex-col gap-3">
-        <div>{dayTitle}</div>
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            {dayPick}
+            {timeButtons}
+          </div>
+          {daySummary}
+        </div>
         {tabs}
         {tab === "todo" ? (
           todoPane
         ) : !events ? (
-          <Skeleton className="h-14 w-full rounded-xl" />
+          // 못 불러왔으면 위에 안내가 있으니 불러오는 중처럼 보이지 않게
+          !failed && <Skeleton className="h-14 w-full rounded-xl" />
         ) : (
           <DayList
             date={selected}
@@ -600,7 +630,6 @@ export default function HomeView() {
             untimed={untimed}
             onOpenUntimed={openUntimed}
             onOpen={openSeg}
-            onAdd={addEvent}
             onTimetable={() => setPanel(true)}
           />
         )}
@@ -802,6 +831,7 @@ function MeetingCard({ seg, onClose, onRemoved, onCategory }: { seg: Segment | n
   const toast = useToast();
   const me = useSession().user?.id;
   const [confirm, setConfirm] = useState(false);
+  const removing = useRef(false);
   if (!seg) return null;
   const ev = seg.event;
   const gone = !ev.meeting_room_id;
@@ -862,7 +892,17 @@ function MeetingCard({ seg, onClose, onRemoved, onCategory }: { seg: Segment | n
             label: "삭제",
             danger: true,
             onClick: async () => {
-              await deleteEvent(ev, seg.occurrence, "all").catch(() => {});
+              if (removing.current) return;
+              removing.current = true;
+              try {
+                await deleteEvent(ev, seg.occurrence, "all");
+              } catch (e) {
+                // 창을 닫지 않고 그대로 두어 다시 누를 수 있게
+                reportFail("event", "delete", e);
+                return toast(errorText(e, "지우지 못했어요. 다시 시도해주세요."));
+              } finally {
+                removing.current = false;
+              }
               setConfirm(false);
               onClose();
               toast("내 캘린더에서 지웠어요");
