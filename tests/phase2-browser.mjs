@@ -1,4 +1,4 @@
-// tests/session-browser.sh가 부름. 가짜 Supabase(메모리)로 2.0 2차 기능(의견 보내기)을 회원과 운영자 양쪽에서 확인. 운영에 접속하지 않음
+// tests/session-browser.sh가 부름. 가짜 Supabase(메모리)로 2.0 2차 기능(의견 보내기 · 새 소식)을 회원과 운영자 양쪽에서 확인. 운영에 접속하지 않음
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import http from "node:http";
@@ -14,11 +14,13 @@ const ID = { ga: "f0000000-0000-4000-8000-000000000001", na: "f0000000-0000-4000
 const NICK = { [ID.ga]: "가람", [ID.na]: "나루", [ID.ops]: "운영하나" };
 let w;
 const row = (id, o = {}) => ({ id, user_id: ID.na, kind: "bug", screen: "home", body: `예시 의견 ${id}번이에요`, wide: false, want_reply: true, status: "new", dup_of: null, reply: null, created_at: "2026-12-01T15:30:00Z", ...o });
-const reset = (o = {}) => (w = { keys: ["feedback"], rows: [], notis: [], calls: [], down: null, wait: null, answer: null, ...o });
+const reset = (o = {}) => (w = { keys: ["feedback"], rows: [], notis: [], calls: [], down: null, wait: null, answer: null, news: [], seen: "2026-12-01T00:00:00Z", ...o });
 reset();
 const user = (id) => ({ id, aud: "authenticated", role: "authenticated", email: "x@fake.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z", identities: [] });
 const session = (id, aal) => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", aal, exp: 4000000000, iat: 1700000000, session_id: id })}.c2ln`, token_type: "bearer", expires_in: 999999, expires_at: 4000000000, refresh_token: "r", user: user(id) });
 const cookie = (id, aal) => ({ name: "sb-localhost-auth-token", value: "base64-" + b64(session(id, aal)), domain: "localhost", path: "/" });
+const post = (id, o = {}) => ({ id, kind: "update", title: `소식 ${id}번`, body: `본문 ${id}번이에요`, help: null, status: "published", published_at: `2026-12-${10 + id}T01:00:00Z`, updated_at: "2026-12-01T00:00:00Z", ...o });
+const posted = () => w.news.filter((n) => n.status === "published").sort((a, b) => (a.published_at < b.published_at ? 1 : -1));
 const profile = (id) => ({ id, nickname: NICK[id], tag: "0001", avatar_url: null, kakao_nickname: null });
 const tables = {
   profiles: (id) => [profile(id)],
@@ -27,7 +29,17 @@ const tables = {
 };
 const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 const rpcs = {
-  my_features: () => ({ keys: w.keys }),
+  my_features: () => ({ keys: w.keys, news: w.keys.includes("news") ? posted().filter((n) => n.published_at > w.seen).length : 0 }),
+  news_list: () => posted().map((n) => ({ ...without(n, "status", "updated_at"), is_new: n.published_at > w.seen })),
+  news_seen: (_, b) => (b.p_until > w.seen && (w.seen = b.p_until), null),
+  admin_news: () => [...w.news.filter((n) => n.status === "draft"), ...posted()],
+  admin_news_save: (_, b) => {
+    const v = { kind: b.p_kind, title: b.p_title, body: b.p_body, help: b.p_help };
+    if (b.p_id) return Object.assign(w.news.find((n) => n.id === b.p_id), v).id;
+    w.news.push(post(w.news.length + 1, { ...v, status: "draft", published_at: null }));
+    return w.news.length;
+  },
+  admin_news_publish: (_, b) => (Object.assign(w.news.find((n) => n.id === b.p_id), b.p_on ? { status: "published", published_at: "2026-12-24T01:00:00Z" } : { status: "draft", published_at: null }), null),
   send_feedback: (me, b) => {
     if (w.answer) return w.answer;
     w.rows.unshift(row(Math.max(0, ...w.rows.map((r) => r.id)) + 1, { user_id: me, kind: b.p_kind, screen: b.p_screen, body: b.p_body, wide: b.p_wide, want_reply: b.p_reply }));
@@ -72,11 +84,11 @@ const server = http.createServer((q, s) => {
     if (path === "/auth/v1/logout") return send(204);
     if (path.startsWith("/rest/v1/rpc/")) {
       const name = path.slice(13);
-      if (/feedback/.test(name)) w.calls.push([name, body]);
+      if (/feedback|news/.test(name)) w.calls.push([name, body]);
       if (w.wait) await w.wait;
       if (w.down === name) return send(500, { code: "XX000", message: body.p_body });
       if (name === "admin_state") return send(200, me?.sub !== ID.ops ? "none" : me.aal === "aal2" ? "owner" : "mfa");
-      if ((name.startsWith("admin_") && (me?.sub !== ID.ops || me.aal !== "aal2")) || (name === "send_feedback" && !w.keys.includes("feedback"))) return send(403, { code: "42501", message: "closed" });
+      if ((name.startsWith("admin_") && (me?.sub !== ID.ops || me.aal !== "aal2")) || (name === "send_feedback" && !w.keys.includes("feedback")) || (name === "news_list" && !w.keys.includes("news"))) return send(403, { code: "42501", message: "closed" });
       return send(200, rpcs[name]?.(me?.sub, body) ?? null);
     }
     const table = path.slice(9);
@@ -315,6 +327,99 @@ const T = {
     assert.equal(w.calls.length, 0);
     await c.close();
   },
+  async "새 글이 있으면 ⋯에 점과 숫자, 열어 보면 사라지고 이번에 본 표시는 남음"() {
+    reset({ keys: ["feedback", "news"], news: [post(1, { published_at: "2026-11-01T00:00:00Z" }), post(2, { help: "days" }), post(3, { body: "<script>window.hacked = 1</script>\n- **굵은** 목록" }), post(4, { status: "draft", published_at: null })] });
+    const c = await open();
+    const p = await go(c, "/rooms");
+    await btn(p, "메뉴, 새 소식 있음").waitFor();
+    assert.equal(await p.getByRole("dialog").count(), 0, "팝업을 띄우지 않음");
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/news-dot.png` });
+    await btn(p, "메뉴, 새 소식 있음").click();
+    if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/news-menu.png` });
+    await p.getByRole("menuitem", { name: "새 소식, 새 글 2개" }).click();
+    await sees(p, "소식 1번");
+    assert.equal(await p.getByText("새 글", { exact: true }).count(), 2);
+    assert.equal(await p.getByText("소식 4번").count(), 0);
+    await p.waitForFunction(() => performance.getEntriesByType("resource").filter((r) => r.name.includes("my_features")).length >= 2);
+    assert.equal(w.seen, "2026-12-13T01:00:00Z", "목록에서 본 데까지만 읽음");
+    assert.equal(await p.getByText("새 글", { exact: true }).count(), 2, "떠날 때까지 남음");
+    await p.getByRole("button", { name: /소식 3번/ }).click();
+    await sees(p, "<script>window.hacked = 1</script>");
+    assert.equal(await p.evaluate(() => window.hacked), undefined);
+    await p.getByRole("button", { name: /소식 2번/ }).click();
+    await btn(p, "관련 도움말 보기").click();
+    await p.getByRole("dialog").getByText("여러 날을 한 번에 바꾸려면요?").waitFor();
+    await btn(p.getByRole("dialog"), "닫기").click();
+    await btn(p, "뒤로").click();
+    await btn(p, "메뉴").waitFor();
+    assert.equal(await btn(p, "메뉴, 새 소식 있음").count(), 0);
+    await c.close();
+  },
+  async "새 소식을 못 불러오면 읽은 것으로 하지 않음, 꺼져 있으면 메뉴에 없음"() {
+    reset({ keys: ["news"], news: [post(1)], down: "news_list" });
+    const c = await open();
+    const p = await go(c, "/news");
+    await btn(p, "다시 시도").waitFor();
+    assert.ok(!w.calls.some(([n]) => n === "news_seen"));
+    w.down = null;
+    await btn(p, "다시 시도").click();
+    await sees(p, "소식 1번");
+    w.keys = [];
+    await p.goto(base + "/news");
+    await sees(p, "지금은 새 소식을 볼 수 없어요");
+    await p.goto(base + "/rooms");
+    await menu(p);
+    assert.equal(await p.getByRole("menuitem", { name: /새 소식/ }).count(), 0);
+    await c.close();
+  },
+  async "운영자: 소식을 쓰고 임시 저장, 확인한 뒤 게시, 고치기, 내리기"() {
+    reset({ keys: ["news"] });
+    const c = await open(ID.ops, { width: 1280, height: 800 });
+    const p = await go(c, "/admin/news");
+    await sees(p, "아직 쓴 소식이 없어요");
+    await btn(p, "소식 쓰기").click();
+    assert.ok(await btn(p, "게시하기").isDisabled());
+    await radio(p, "공지").click();
+    await p.getByLabel("제목").fill("연휴 안내");
+    await p.getByRole("textbox", { name: "내용" }).fill("**연휴**에는 답변이 늦어요\n|");
+    await p.getByLabel("연결할 도움말").selectOption({ label: "여러 날을 한 번에 바꾸려면요?" });
+    await p.getByRole("region", { name: "회원에게 보이는 모습" }).getByText("연휴", { exact: true }).waitFor();
+    // 게시가 실패해도 쓴 글은 하나로 남고, 다시 누르면 이어서 됨
+    w.down = "admin_news_publish";
+    await btn(p, "게시하기").click();
+    assert.equal(w.news.length, 0, "묻기 전에 저장함");
+    await btn(p.getByRole("dialog"), "게시").click();
+    await sees(p, "임시 저장은 했지만 게시하지 못했어요");
+    w.down = null;
+    await btn(p.getByRole("dialog"), "게시").click();
+    await sees(p, "소식을 게시했어요");
+    assert.deepEqual(w.news.map((n) => [n.kind, n.title, n.help, n.status]), [["notice", "연휴 안내", "days", "published"]]);
+    // 고치기
+    await p.getByRole("button", { name: /연휴 안내/ }).click();
+    await p.getByLabel("제목").fill("연휴 답변 안내");
+    w.down = "admin_news_save";
+    await btn(p, "고친 내용 게시").click();
+    await sees(p, "저장하지 못했어요");
+    assert.equal(await p.getByLabel("제목").inputValue(), "연휴 답변 안내");
+    w.down = null;
+    await btn(p, "고친 내용 게시").click();
+    await sees(p, "고친 내용을 게시했어요");
+    // 쓰다가 목록에 갔다 와도 남음
+    await btn(p, "소식 쓰기").click();
+    await p.getByLabel("제목").fill("쓰다 만 소식");
+    await p.goBack();
+    await btn(p, "소식 쓰기").click();
+    assert.equal(await p.getByLabel("제목").inputValue(), "쓰다 만 소식");
+    await p.getByRole("textbox", { name: "내용" }).fill("내용");
+    await btn(p, "임시 저장").click();
+    await sees(p, "임시 저장했어요");
+    await p.getByRole("button", { name: /연휴 답변 안내/ }).click();
+    await btn(p, "게시 내리기").click();
+    await btn(p.getByRole("dialog"), "내리기").click();
+    await sees(p, "게시를 내렸어요");
+    assert.deepEqual(w.news.map((n) => n.status), ["draft", "draft"]);
+    await c.close();
+  },
   async "좁은 화면부터 PC까지 가로로 넘치지 않음"() {
     layoutRows();
     await Promise.all(
@@ -333,13 +438,23 @@ const T = {
         await a.getByRole("button", { name: /example/ }).first().click();
         await sees(a, "처리 상태");
         await fits(a, "admin-one");
+        await p.goto(base + "/news");
+        await p.getByRole("button", { name: /소식 1번/ }).click();
+        await sees(p, "줄을 바꿔 쓴");
+        await fits(p, "news");
+        await a.goto(base + "/admin/news");
+        await sees(a, "소식 1번");
+        await fits(a, "admin-news");
+        await a.getByRole("button", { name: /소식 1번/ }).click();
+        await sees(a, "회원에게 보이는 모습");
+        await fits(a, "admin-news-one");
         await o.close();
         await c.close();
       }),
     );
   },
 };
-const layoutRows = () => reset({ rows: [row(3, { user_id: ID.ga }), row(2, { user_id: ID.ga, status: "done", kind: "pain", body: "https://example.invalid/" + "a".repeat(120) + "\n줄을 바꿔 쓴 의견이에요.", reply: "https://example.invalid/" + "b".repeat(120) }), row(1, { dup_of: 2, want_reply: false, status: "done" })] });
+const layoutRows = () => reset({ keys: ["feedback", "news"], news: [post(1, { help: "days", body: "## 바뀐 점\n" + "a".repeat(120) + "\n- 줄을 바꿔 쓴 소식" }), post(2, { kind: "notice", title: "a".repeat(40) }), post(3, { status: "draft", published_at: null })], rows: [row(3, { user_id: ID.ga }), row(2, { user_id: ID.ga, status: "done", kind: "pain", body: "https://example.invalid/" + "a".repeat(120) + "\n줄을 바꿔 쓴 의견이에요.", reply: "https://example.invalid/" + "b".repeat(120) }), row(1, { dup_of: 2, want_reply: false, status: "done" })] });
 
 // ── 실행 ─────────────────────────────────────────────────
 await new Promise((r) => server.listen(API, r));

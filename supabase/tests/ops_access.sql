@@ -19,7 +19,7 @@ exception when insufficient_privilege then null; end $$;
 do $$
 declare
   f record; w text; t text; op text; args text;
-  tables text[] := array['app_admins','admin_log','feature_flags','feature_testers','feedback'];
+  tables text[] := array['app_admins','admin_log','feature_flags','feature_testers','feedback','announcements'];
   -- 통계만 보는 운영자도 되는 함수
   viewer_ok text[] := array['admin_stats'];
 begin
@@ -86,17 +86,17 @@ begin
   assert public.admin_tester('  운영TESTER ', true)='ok', '띄어쓰기·대소문자';
   assert public.admin_tester('운영tester', true)='ok', '두 번 넣어도 하나';
   assert public.admin_tester('없는사람', true)='not_found';
-  perform pg_temp.act('tester'); assert public.my_features()='{"keys":[]}'::jsonb;
+  perform pg_temp.act('tester'); assert public.my_features()->'keys'='[]'::jsonb;
   perform pg_temp.act('owner'); perform public.admin_set_flag('demo',1);
-  perform pg_temp.act('tester'); assert public.my_features()='{"keys":["demo"]}'::jsonb;
-  perform pg_temp.act('member'); assert public.my_features()='{"keys":[]}'::jsonb;
+  perform pg_temp.act('tester'); assert public.my_features()->'keys'='["demo"]'::jsonb;
+  perform pg_temp.act('member'); assert public.my_features()->'keys'='[]'::jsonb;
   reset role;
   assert (select first_on_at is null from public.feature_flags where key='demo'), '테스트 공개는 처음 켠 날이 아님';
   assert not public._outsider((select id from who where name='tester')) and not public._outsider((select id from who where name='viewer')) and public._outsider((select id from who where name='member'));
   update public.feature_flags set changed_at='2020-01-01' where key='demo';
   set local role authenticated;
   perform pg_temp.act('owner'); perform public.admin_set_flag('demo',2);
-  perform pg_temp.act('member'); assert public.my_features()='{"keys":["demo"]}'::jsonb;
+  perform pg_temp.act('member'); assert public.my_features()->'keys'='["demo"]'::jsonb;
   reset role;
   select first_on_at, changed_at into first, prev from public.feature_flags where key='demo';
   assert first is not null and prev > '2020-01-02';
@@ -138,7 +138,8 @@ begin
 end $$;
 
 -- 6. 되돌리기: 기존 표는 그대로
-create temp table before as select md5(string_agg(x,'|' order by x)) h from (select p::text x from public.profiles p union all select s::text from public.user_settings s union all select r::text from public.rooms r) q;
+create temp table before as select md5(string_agg(x,'|' order by x)) h from (select p::text x from public.profiles p union all select (to_jsonb(s) - 'news_seen_at')::text from public.user_settings s union all select r::text from public.rooms r) q;
+\ir ../rollback/0045.sql
 \ir ../rollback/0044.sql
 \ir ../rollback/0043.sql
 do $$
@@ -146,6 +147,6 @@ begin
   assert to_regclass('public.app_admins') is null and to_regclass('public.feature_flags') is null and to_regprocedure('public.admin_state()') is null;
   assert not exists(select 1 from pg_proc where pronamespace='public'::regnamespace and (proname like 'admin\_%' or proname in ('_ops_role','_admin','_log','_feature','_outsider','ops_nightly','my_features')));
   assert not exists(select 1 from cron.job where jobname='moa-ops-nightly');
-  assert (select h from before) = (select md5(string_agg(x,'|' order by x)) from (select p::text x from public.profiles p union all select s::text from public.user_settings s union all select r::text from public.rooms r) q);
+  assert (select h from before) = (select md5(string_agg(x,'|' order by x)) from (select p::text x from public.profiles p union all select (to_jsonb(s) - 'news_seen_at')::text from public.user_settings s union all select r::text from public.rooms r) q);
 end $$;
 rollback;
