@@ -75,6 +75,20 @@ export function periodDraft(from: DateStr, to: DateStr, time: { start: number; e
   return { date: from, start_min: time.start, end_min: DAY, all_day: false, period_end_min: end };
 }
 
+export type MeetingCategoryRow = { room_id: string; category: { id: string; color: string | null } | null };
+
+/** 확정 모임에 내가 고른 카테고리와 그 색을 붙임 */
+export function withMeetingCategories(events: EventRow[], rows: MeetingCategoryRow[]): EventRow[] {
+  const by = new Map(rows.map((r) => [r.room_id, r.category]));
+  return events.map((ev) => {
+    const c = ev.kind === "meeting" && ev.meeting_room_id ? by.get(ev.meeting_room_id) : null;
+    return c ? { ...ev, category_id: c.id, color: c.color } : ev;
+  });
+}
+
+/** 남색으로 그릴 확정 모임. 카테고리를 고른 모임은 그 색으로 그리고 "모임" 표시만 따로 붙임 */
+export const isNavyMeeting = (ev: EventRow) => ev.kind === "meeting" && !ev.category_id;
+
 export function isRepeating(ev: EventRow) {
   return !!ev.repeat_days && ev.repeat_days.length > 0;
 }

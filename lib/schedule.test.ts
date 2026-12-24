@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { busyMap, elapsedLabel, lengthOf, marksOn, occupiedOn, periodDraft, periodLines, segmentsOn, untimedOn, weekCellItems, type EventRow } from "./schedule";
+import { busyMap, elapsedLabel, isNavyMeeting, lengthOf, marksOn, occupiedOn, periodDraft, periodLines, segmentsOn, untimedOn, weekCellItems, withMeetingCategories, type EventRow } from "./schedule";
 import { addDays } from "./time";
 
 const D = "2026-12-23";
@@ -18,6 +18,19 @@ test("주 보기: 확정 모임은 +N 뒤로 숨지 않고 시간순 자리를 �
   assert.deepEqual(ids([ev("a", 600), ev("b", 700), ev("모임", 1260, { kind: "meeting" })]), ["a,모임", 1]);
   const m = [1, 2, 3].map((n) => ev(`모임${n}`, 600 + n * 60, { kind: "meeting" }));
   assert.deepEqual(ids([ev("a", 0), ...m]), ["모임1,모임2,모임3", 1]);
+});
+
+test("확정 모임: 카테고리를 고른 방만 그 색, 나머지는 남색. 개인 일정은 그대로", () => {
+  const meet = (id: string, room: string | null) => ev(id, 1200, { kind: "meeting", meeting_room_id: room });
+  const out = withMeetingCategories(
+    [meet("머미", "r1"), meet("회색", "r2"), meet("안고름", "r3"), meet("방없음", null), ev("내일정", 600, { category_id: "c9", color: "blue" })],
+    [
+      { room_id: "r1", category: { id: "c1", color: "red" } },
+      { room_id: "r2", category: { id: "c2", color: null } },
+    ],
+  );
+  assert.deepEqual(out.map((e) => [e.color ?? null, isNavyMeeting(e)]), [["red", false], [null, false], [null, true], [null, true], ["blue", false]]);
+  assert.ok(out.slice(0, 4).every((e) => e.kind === "meeting"));
 });
 
 // ── 달력 표시(marksOn)와 실제 시간 점유(segmentsOn·occupiedOn·busyMap)는 역할이 다름 ──

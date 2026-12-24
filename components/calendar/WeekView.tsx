@@ -1,6 +1,7 @@
 "use client";
 
-import { periodLines, weekCellItems, type EventRow } from "@/lib/schedule";
+import Icon from "@/components/common/Icon";
+import { isNavyMeeting, periodLines, weekCellItems, type EventRow } from "@/lib/schedule";
 import { eventColor } from "@/lib/eventColors";
 import { addDays, hhmm, today, WEEKDAYS, type DateStr } from "@/lib/time";
 
@@ -49,10 +50,13 @@ export default function WeekView({
             {items.map(({ event, timed }) => (
               <span
                 key={event.id}
-                className={`rounded-xs px-1 py-0.5 text-[10px] font-bold leading-tight ${event.kind === "meeting" ? "bg-navy text-white" : `${eventColor(event.color).chip} text-ink`}`}
+                className={`rounded-xs px-1 py-0.5 text-[10px] font-bold leading-tight ${isNavyMeeting(event) ? "bg-navy text-white" : `${eventColor(event.color).chip} text-ink`}`}
               >
                 {timed && <span className="block font-semibold tabular-nums opacity-80">{hhmm(event.start_min)}</span>}
-                <span className="line-clamp-2">{event.title}</span>
+                <span className="line-clamp-2">
+                  {event.kind === "meeting" && !isNavyMeeting(event) && <Icon name="room" size={11} label="모임" className="mr-0.5 inline align-[-2px] text-navy" />}
+                  {event.title}
+                </span>
               </span>
             ))}
             {more > 0 && <span className="text-center text-[10px] font-bold text-sub">+{more}</span>}

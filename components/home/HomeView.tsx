@@ -19,14 +19,15 @@ import Timetable, { type TBlock } from "@/components/calendar/Timetable";
 import WeekView from "@/components/calendar/WeekView";
 import TodoEditor, { type TodoTarget } from "./TodoEditor";
 import TodoList from "./TodoList";
-import AvailView from "@/components/avail/AvailView";
+import AvailView, { MeetingMark } from "@/components/avail/AvailView";
+import MeetingCategory from "@/components/records/MeetingCategory";
 import DayList, { periodText } from "./DayList";
 import DayPanel from "./DayPanel";
 import { offBoth, type HomeAvail } from "@/lib/avail";
 import { fetchAvail } from "@/lib/availApi";
 import { deleteEvent, errorText, fetchMyEvents } from "@/lib/data";
 import { createTodo, deleteTodo, fetchTodos, moveTodos, setTodoDone, TodoBook, type Todo, type TodoCheck, type TodoItem } from "@/lib/todos";
-import { elapsedLabel, lengthOf, marksOn, periodLines, periodOn, routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
+import { elapsedLabel, isNavyMeeting, lengthOf, marksOn, periodLines, periodOn, routineSegments, segmentsOn, untimedOn, type EventRow, type Segment } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import { useIsPC } from "@/lib/useMedia";
 import { addDays, addMonths, DAY, dateLabel, dday, durationLabel, endLabel, hhmm, monthStart, parseDate, rangeLabel, shortDate, today, weekStart, type DateStr } from "@/lib/time";
@@ -241,8 +242,9 @@ export default function HomeView() {
     key: `${s.event.id}-${s.occurrence}-${s.start}`,
     start: s.start,
     end: s.end,
-    tone: s.event.kind === "meeting" ? "meeting" : "mine",
-    className: s.event.kind === "meeting" ? undefined : `${eventColor(s.event.color).block} ${eventColor(s.event.color).line} text-ink`,
+    tone: isNavyMeeting(s.event) ? "meeting" : "mine",
+    badge: s.event.kind === "meeting" && !isNavyMeeting(s.event) ? "모임" : undefined,
+    className: isNavyMeeting(s.event) ? undefined : `${eventColor(s.event.color).block} ${eventColor(s.event.color).line} text-ink`,
     // 제목 앞에 시작 시간: [14:00] 오버워치
     ...(s.event.period_end_min
       ? { title: s.event.title ?? "", sub: s.continued ? `~ ${hhmm(s.end)} 끝` : `${hhmm(s.start)} 시작 · ${elapsedLabel(lengthOf(s.event))}`, side: true }
@@ -290,8 +292,8 @@ export default function HomeView() {
             if (!events) return { flower: { colors: [] } };
             const off = !!home && offBoth(home, d);
             const ss = marksOn(list, d);
-            // 꽃 색: 확정 모임(남색) 먼저, 그다음 카테고리 색을 나온 순서대로 (같은 색은 한 번만)
-            const keys = [...new Set(ss.map((e) => (e.kind === "meeting" ? "meeting" : (e.color ?? "gray"))))].sort((a, b) => Number(b === "meeting") - Number(a === "meeting"));
+            // 꽃 색: 카테고리를 안 고른 확정 모임(남색) 먼저, 그다음 카테고리 색을 나온 순서대로 (같은 색은 한 번만)
+            const keys = [...new Set(ss.map((e) => (isNavyMeeting(e) ? "meeting" : (e.color ?? "gray"))))].sort((a, b) => Number(b === "meeting") - Number(a === "meeting"));
             const spans = ss.flatMap((e) => (e.period_end_min && e.all_day ? [`${e.title} ${periodOn(e, d)!.nth}일차`] : []));
             const b = book && d.slice(0, 7) === month.slice(0, 7) ? book.badge(d, t) : { left: 0, total: 0 };
             return {
@@ -301,6 +303,8 @@ export default function HomeView() {
               },
               label: [off ? "모임 불가능" : null, ...spans, ss.length ? `일정 ${ss.length}개` : null, b.total ? (b.left ? `할 일 ${b.left}개 남음` : "할 일 다 함") : null].filter(Boolean).join(", ") || undefined,
               corner: b.left ? <TodoDot /> : undefined,
+              // 꽃이 카테고리 색이면 모임인지 안 보여서 게임 패드로 표시
+              marks: ss.some((e) => e.kind === "meeting" && !isNavyMeeting(e)) ? <MeetingMark /> : undefined,
             };
           }}
         />
@@ -386,10 +390,10 @@ export default function HomeView() {
               key={ev.id}
               type="button"
               onClick={() => openUntimed(ev)}
-              className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${ev.kind === "meeting" ? "bg-navy text-white" : eventColor(ev.color).chip}`}
+              className={`flex h-9 max-w-full items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold ${isNavyMeeting(ev) ? "bg-navy text-white" : eventColor(ev.color).chip}`}
             >
               <span className="truncate">{ev.title}</span>
-              {ev.kind === "meeting" ? <span className="shrink-0 text-caption text-white/80">· 모임</span> : ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 모임 불가능</span>}
+              {ev.kind === "meeting" ? <span className={`shrink-0 text-caption ${isNavyMeeting(ev) ? "text-white/80" : "text-navy"}`}>· 모임</span> : ev.blocks_day && <span className="shrink-0 text-caption text-gray-text">· 모임 불가능</span>}
             </button>
           ))}
         </div>
@@ -498,7 +502,7 @@ export default function HomeView() {
           });
         }}
       />
-      <MeetingCard seg={meeting} onClose={() => setMeeting(null)} onRemoved={load} />
+      <MeetingCard seg={meeting} onClose={() => setMeeting(null)} onRemoved={load} onCategory={load} />
       <Modal open={legend} title="캘린더 표시" actions={[]} cancelLabel="닫기" onClose={() => setLegend(false)} description={<Legend />} />
     </>
   );
@@ -746,7 +750,13 @@ function Legend() {
     </span>
   );
   const rows: [React.ReactNode, string][] = [
-    [f([flowerColor("meeting")]), "확정된 모임 (남색)"],
+    [f([flowerColor("meeting")]), "확정된 모임 (카테고리를 고르지 않으면 남색)"],
+    [
+      <span key="m" className="relative flex size-6 items-center justify-center">
+        <MeetingMark inline />
+      </span>,
+      "카테고리를 고른 모임 (꽃은 카테고리 색)",
+    ],
     [f([flowerColor("red")]), "내 일정 (카테고리 색, 기본은 회색)"],
     [f([flowerColor("meeting"), flowerColor("blue"), flowerColor("green")]), "여러 일정이면 꽃잎을 나눠 섞어요"],
     [<span key="p" className="h-[3px] w-6 rounded-full bg-ev-green" />, "여러 날 이어지는 일정"],
@@ -787,9 +797,10 @@ export function MiniAvatars({ names, max = 3 }: { names: string[]; max?: number 
 }
 
 /** 확정된 모임 블록을 누르면: 모임 카드 (고칠 수 없음, 모임방으로 가기 / 방이 삭제됐으면 내 캘린더에서 지우기) */
-function MeetingCard({ seg, onClose, onRemoved }: { seg: Segment | null; onClose: () => void; onRemoved: () => void }) {
+function MeetingCard({ seg, onClose, onRemoved, onCategory }: { seg: Segment | null; onClose: () => void; onRemoved: () => void; onCategory: () => void }) {
   const router = useRouter();
   const toast = useToast();
+  const me = useSession().user?.id;
   const [confirm, setConfirm] = useState(false);
   if (!seg) return null;
   const ev = seg.event;
@@ -836,6 +847,7 @@ function MeetingCard({ seg, onClose, onRemoved }: { seg: Segment | null; onClose
               </span>
             ))}
           </div>
+          {ev.meeting_room_id && me && <MeetingCategory roomId={ev.meeting_room_id} me={me} askRecords={false} onSaved={onCategory} />}
           <p className="rounded-lg bg-cream p-3 text-caption font-normal text-sub">
             {gone ? "모임방은 없어졌지만 내 캘린더에는 기록으로 남아 있어요." : "확정된 모임은 여기서 고칠 수 없어요. 바꾸려면 모임방에서 변경을 요청해요."}
           </p>
