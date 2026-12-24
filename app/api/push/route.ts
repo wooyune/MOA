@@ -21,6 +21,7 @@ const KEY_OF: Record<string, string> = {
   record_request: "record_request",
   friend_request: "friend_request",
   offline_routine: "offline_routine",
+  feedback_reply: "feedback_reply",
 };
 
 const LABEL: Record<string, string> = {
@@ -39,6 +40,7 @@ const LABEL: Record<string, string> = {
   record_request: "기록 요청",
   friend_request: "친구 요청",
   offline_routine: "오프라인 시간 등록",
+  feedback_reply: "의견 답변",
 };
 
 type Noti = { id: number; user_id: string; type: string; room_id: string | null; data: Record<string, unknown> };
@@ -76,6 +78,8 @@ function body(n: Noti): string {
       return "새 요청이 도착했어요. 요청함에서 확인해 주세요.";
     case "friend_request":
       return `${actor}님이 친구 요청을 보냈어요.`;
+    case "feedback_reply":
+      return "보낸 의견에 답변이 왔어요.";
     default:
       return "새 알림이 있어요.";
   }
@@ -107,7 +111,7 @@ export async function POST(req: Request) {
   const payload = JSON.stringify({
     title: room ? `${room} · ${LABEL[n.type] ?? "알림"}` : `MOA · ${LABEL[n.type] ?? "알림"}`,
     body: body(n),
-    url: n.type === "record_request" ? "/records?inbox=1" : n.type === "friend_request" ? "/friends" : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
+    url: n.type === "record_request" ? "/records?inbox=1" : n.type === "friend_request" ? "/friends" : n.type === "feedback_reply" ? "/feedback?tab=mine" : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
     tag: `moa-${n.id}`,
   });
 

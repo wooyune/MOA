@@ -5,12 +5,11 @@ import Button from "@/components/common/Button";
 import EmptyState from "@/components/common/EmptyState";
 import Skeleton from "@/components/common/Skeleton";
 import { useToast } from "@/components/common/Toast";
-import { logText, type LogRow } from "@/lib/admin";
+import { logText, when, type LogRow } from "@/lib/admin";
 import LoadFailed from "./LoadFailed";
 import { useAdminLoad, useAdminRpc } from "./useAdminLoad";
 
 const PAGE = 50; // DB admin_logs와 같음
-const when = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
 
 /** 작업 기록: 운영자가 바꾼 것. 최근 것부터 */
 export default function LogView() {
@@ -50,7 +49,7 @@ export default function LogView() {
               <li key={r.id} className="flex flex-col gap-0.5 border-b border-line py-3 last:border-0">
                 <span className="text-body font-semibold">{logText(r)}</span>
                 <span className="text-caption text-sub">
-                  {when.format(new Date(r.at))} · {r.admin ?? "탈퇴한 운영자"}
+                  {when(r.at)} · {r.admin ?? "탈퇴한 운영자"}
                 </span>
               </li>
             ))}

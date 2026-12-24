@@ -172,6 +172,10 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 서비스 운영자(`app_admins`, owner · viewer)는 방장과 별개. 명단은 DB에서만 바꿈. 모든 `admin_*` 함수는 첫 줄에서 `_admin()`으로 명단과 2단계 인증(aal2)을 확인하고, 새 표는 아무에게도 권한이 없음. 점검 `supabase/tests/ops_access.sql`이 `admin_` 이름의 함수를 DB에서 찾아 모두 확인하니 **새 운영자 함수는 이름을 `admin_`으로 시작**하고, viewer도 되는 함수와 새 표는 그 파일의 목록에 더함.
   - `/admin`(`components/admin/*`)은 화면마다 `AdminPage`로 감쌈. 운영자가 아니거나 DB에 함수가 없으면 없는 페이지(`app/not-found.tsx`)와 같음.
   - 기능 공개 `lib/features.ts`(`useFeatures().on("news")`): 앱을 열 때와 돌아올 때 `my_features`를 10분에 한 번 물음. 못 읽으면 꺼진 것으로 보고 조용히 넘어감. 기능 이름은 그 기능의 마이그레이션이 넣음.
+- **2.0 2차: 의견 보내기**(`0044_feedback.sql`, 2026-12-24. **실DB 적용 전**, 0043 다음에 적용, 되돌리기 `supabase/rollback/0044.sql`): 회원은 ⋯ > [의견 보내기] `/feedback`(기능 `feedback`이 켜졌을 때만), 운영자는 `/admin/feedback`에서 상태 · 같은 의견 묶기 · 답변.
+  - 하루 5개(한국 날짜), 1분 안에 같은 내용은 한 번만 받음. 표는 함수로만 읽고 쓰고, `admin_feedback`은 보낸 사람을 돌려주지 않음. 첫 답변만 알림 `feedback_reply`(본문 없음). 완료 1년 뒤·탈퇴 때 지움.
+  - 이름·글자 수·쓰던 내용은 `lib/feedback.ts`. 쓰던 내용은 이 탭의 sessionStorage에 회원 id와 함께 두고, 보내거나 계정이 바뀌면 지움. 보던 화면은 주소에 방 id가 들어가지 않게 정해진 이름(`?from=room`)으로만 넘김.
+  - 점검 `supabase/tests/feedback.sql`, 브라우저 `tests/phase2-browser.mjs`(가짜 서버).
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).

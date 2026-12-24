@@ -9,17 +9,20 @@ import MoreMenu from "@/components/common/MoreMenu";
 import Avatar from "@/components/common/Avatar";
 import Icon from "@/components/common/Icon";
 import Logo from "@/components/common/Logo";
+import { useFeatures } from "@/lib/features";
+import { screenOf } from "@/lib/feedback";
 import { isDetail } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 import NavMenu from "./NavMenu";
 
-// C-01 헤더: 왼쪽 내 프로필(→ 내 정보), 가운데 로고, 오른쪽 알림(→ 알림창) + ⋯(카테고리 관리, 평소 플레이 가능 시간, 도움말)
+// C-01 헤더: 왼쪽 내 프로필(→ 내 정보), 가운데 로고, 오른쪽 알림(→ 알림창) + ⋯(카테고리 관리, 평소 플레이 가능 시간, 도움말, 의견 보내기)
 // PC(768px 이상)는 프로필 옆에 메뉴가 붙음. 모바일 상세 화면에서는 숨기고 화면의 위쪽 바를 씀
 export default function Header() {
   const pathname = usePathname();
   const { user, profile, unread } = useSession();
   const hasUnread = unread > 0;
   const router = useRouter();
+  const features = useFeatures();
   const [categories, setCategories] = useState(false);
   return (
     <header
@@ -48,6 +51,7 @@ export default function Header() {
             { label: "카테고리 관리", onSelect: () => setCategories(true) },
             { label: "평소 플레이 가능 시간", onSelect: () => router.push("/me?routine=1") },
             { label: "도움말", divider: true, onSelect: () => router.push("/help") },
+            ...(features.on("feedback") ? [{ label: "의견 보내기", onSelect: () => router.push(`/feedback?from=${screenOf(pathname)}`) }] : []),
           ]}
         />
       </div>
