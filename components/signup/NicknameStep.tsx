@@ -8,14 +8,18 @@ import { validNickname } from "@/lib/nickname";
 import { rpc } from "@/lib/supabase/client";
 import { useSession } from "@/lib/session";
 import NicknameFields, { useNicknameForm } from "./NicknameForm";
+import SignupGate from "./SignupGate";
 import SignupTop from "./SignupTop";
 
 /** A-03 닉네임 설정 */
 export default function NicknameStep() {
   const session = useSession();
-  if (session.loading) return null;
   const kakao = session.profile?.kakao_nickname;
-  return <Inner initialNick={session.profile?.nickname ?? (validNickname(kakao) ? kakao : "")} initialTag={session.profile?.tag ?? ""} />;
+  return (
+    <SignupGate>
+      <Inner initialNick={session.profile?.nickname ?? (validNickname(kakao) ? kakao : "")} initialTag={session.profile?.tag ?? ""} />
+    </SignupGate>
+  );
 }
 
 function Inner({ initialNick, initialTag }: { initialNick: string; initialTag: string }) {

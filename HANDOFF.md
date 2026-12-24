@@ -124,6 +124,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `app/robots.txt`: 검색엔진에는 `/login`만 열고 나머지(초대 링크, 개인 화면)는 막음. `proxy.ts`에서 로그인 검사 제외.
 
 **테스트**
+- 계정 전환·초대 링크·로그인/로그아웃 브라우저 테스트(가짜 서버, 운영에 접속하지 않음): `bash tests/session-browser.sh`. `.next`를 가짜 주소로 다시 빌드하니 끝나면 `npm run build`. 규칙만 보는 테스트는 `lib/sessionStore.test.ts`
 - 백업 복구 연습(로컬 가짜 데이터): `bash supabase/tests/run-local.sh && bash supabase/tests/restore-drill.sh`
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
@@ -162,7 +163,10 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 인원 문구는 `lib/room.ts` `peopleText` 하나로: 참여 = 들어온 사람/정원, 응답 = 낸 사람/**들어온 사람**. 빈자리는 응답 대기로 세지 않음(`waitingOf`).
   - 최종 확정 창은 "19:00~22:00 · 시간 변경"으로 시작하고 [시간 변경]을 눌러야 시작 시간 칩이 펼쳐짐(되는 시간이 없으면 처음부터 펼침). 확정은 처리 중에 다시 눌러도 한 번만 보냄(`RoomFlow.tsx` `confirming`).
   - 실패 기록은 `lib/report.ts` `reportFail(화면, 동작, 오류)`: 브라우저·서버 콘솔에 `[moa] room confirm network`처럼 정해진 말만 남김. 오류 원문·주소·초대 코드·id·제목은 넣지 않음. 모아 보는 곳은 아직 없음.
-  - 고친 조용한 실패: 토스트가 시트·팝업 뒤에 가려지던 것(z-90), 게스트 저장이 다른 요청과 겹치면 실패해도 성공으로 보이던 것, 내 정보를 못 불러오면 가입 화면으로 보내던 것(`session.failed`), 할 일을 못 불러오면 빈 목록으로 보이던 것.
+  - **로그인 정보는 `lib/sessionStore.ts`**(화면은 `lib/session.tsx`): 담긴 정보는 늘 한 사람 것이고, 저장된 로그인의 id가 달라지면 새 정보를 읽기 전에 먼저 비움(프로필·설정·알림 수·친구 요청 수 + 카테고리·기록·표지 주소 캐시). 요청마다 순번을 받아 늦게 끝난 앞사람 것은 버림. 같은 사람의 통신 실패는 보던 화면을 그대로 두고, 화면으로 돌아오거나 인터넷이 돌아오면 다시 읽음.
+  - 회원·비회원 판단은 `sessionStatus()` 하나로(`loading | failed | guest | member`). `!session.user`만 보고 비회원으로 여기지 않음. `failed`면 `layout/SessionFailed.tsx`(초대 링크·로그인·가입 단계·앱 화면 공통). 화면들은 회원 id를 `key`로 써서 계정이 바뀌면 목록·입력도 새로 시작.
+  - 로그아웃은 서버에 닿지 못해도 이 기기에서는 꼭 됨(`lib/auth.ts` `signOut`).
+  - 고친 조용한 실패: 토스트가 시트·팝업 뒤에 가려지던 것(z-90), 게스트 저장이 다른 요청과 겹치면 실패해도 성공으로 보이던 것, 내 정보를 못 불러오면 가입 화면으로 보내던 것, 할 일을 못 불러오면 빈 목록으로 보이던 것.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).

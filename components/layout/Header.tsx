@@ -17,7 +17,7 @@ import NavMenu from "./NavMenu";
 // PC(768px 이상)는 프로필 옆에 메뉴가 붙음. 모바일 상세 화면에서는 숨기고 화면의 위쪽 바를 씀
 export default function Header() {
   const pathname = usePathname();
-  const { profile, unread } = useSession();
+  const { user, profile, unread } = useSession();
   const hasUnread = unread > 0;
   const router = useRouter();
   const [categories, setCategories] = useState(false);
@@ -51,7 +51,7 @@ export default function Header() {
         />
       </div>
       {/* 헤더(sticky z-30) 밖에 띄워야 하단 탭 위로 올라옴 */}
-      {categories && createPortal(<CategorySheet onClose={() => setCategories(false)} />, document.body)}
+      {categories && user && createPortal(<CategorySheet key={user.id} onClose={() => setCategories(false)} />, document.body)}
     </header>
   );
 }

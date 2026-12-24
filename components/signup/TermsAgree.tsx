@@ -8,13 +8,22 @@ import Modal from "@/components/common/Modal";
 import { useToast } from "@/components/common/Toast";
 import { signOut, takeNext, TERMS_CHANGES, TERMS_VERSION } from "@/lib/auth";
 import { useSession } from "@/lib/session";
+import SignupGate from "./SignupGate";
 import SignupTop from "./SignupTop";
 import TermsViewer from "./TermsViewer";
 
 type Key = "age" | "terms" | "privacy";
 
 /** A-02 약관 동의 (처음 가입) / 약관이 바뀌었을 때 재동의 */
-export default function TermsAgree({ terms, privacy }: { terms: string; privacy: string }) {
+export default function TermsAgree(props: { terms: string; privacy: string }) {
+  return (
+    <SignupGate>
+      <Terms {...props} />
+    </SignupGate>
+  );
+}
+
+function Terms({ terms, privacy }: { terms: string; privacy: string }) {
   const router = useRouter();
   const toast = useToast();
   const session = useSession();
@@ -52,8 +61,6 @@ export default function TermsAgree({ terms, privacy }: { terms: string; privacy:
       )}
     </div>
   );
-
-  if (session.loading) return null;
 
   return (
     <div className="flex flex-1 flex-col">

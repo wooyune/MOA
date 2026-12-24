@@ -68,7 +68,9 @@ export async function resetPassword(nickname: string, phone: string, question: s
 export async function signOut() {
   clearCategories();
   clearRecords();
-  await sb().auth.signOut();
+  const { error } = await sb().auth.signOut();
+  // 서버에 닿지 못해도 이 기기에서는 꼭 로그아웃함 (남겨 두면 다음 사람에게 보임)
+  if (error) await sb().auth.signOut({ scope: "local" });
 }
 
 /** 로그인 실패 토스트 문구 (기능 정의서 A-01 예외) */

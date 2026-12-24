@@ -8,12 +8,21 @@ import { takeNext } from "@/lib/auth";
 import { asActive } from "@/lib/schedule";
 import { useSession } from "@/lib/session";
 import RoutineEditor, { useRoutineState } from "./RoutineEditor";
+import SignupGate from "./SignupGate";
 import SignupTop from "./SignupTop";
 
 export const WELCOME_KEY = "moa:welcome";
 
 /** A-04 루틴 설정 */
 export default function RoutineStep() {
+  return (
+    <SignupGate>
+      <Routine />
+    </SignupGate>
+  );
+}
+
+function Routine() {
   const router = useRouter();
   const toast = useToast();
   const session = useSession();
