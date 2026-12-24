@@ -12,7 +12,7 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-/** C-01 토스트. 진한 남색 바탕, 3초 뒤 사라짐. 하단 탭 위(모바일) / 화면 아래 가운데(PC) */
+/** C-01 토스트. 진한 남색 바탕, 3초 뒤 사라짐. 시트·팝업이 열린 채 저장에 실패해도 보이게 맨 위(z-90). 하단 탭 위(모바일) / 화면 아래 가운데(PC) */
 export function ToastProvider({
   children,
   bottomClassName = "bottom-[76px] md:bottom-6",
@@ -35,7 +35,7 @@ export function ToastProvider({
   return (
     <ToastContext.Provider value={show}>
       {children}
-      <div aria-live="polite" className={`pointer-events-none fixed inset-x-3.5 z-40 flex justify-center ${bottomClassName}`}>
+      <div aria-live="polite" className={`pointer-events-none fixed inset-x-3.5 z-[90] flex justify-center ${bottomClassName}`}>
         {item && (
           <div
             key={item.id}

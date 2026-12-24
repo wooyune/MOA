@@ -13,6 +13,7 @@ import { useToast } from "@/components/common/Toast";
 import { createEvent, createEvents, deleteEvent, errorText, updateEvent, type EventDraft } from "@/lib/data";
 import { playsFromEvent } from "@/lib/records/api";
 import { resolveSource } from "@/lib/records/store";
+import { reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { isRepeating, ordered, periodDraft, type EventRow } from "@/lib/schedule";
 import { addDays, dateLabel, DAY, diffDays, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
@@ -125,7 +126,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
     setShowDate(false);
   };
 
-  const run = async (fn: () => Promise<void>, msg: string) => {
+  const run = async (fn: () => Promise<void>, msg: string, work: "save" | "delete" = "save") => {
     setBusy(true);
     try {
       await fn();
@@ -133,6 +134,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
       onSaved();
       onClose();
     } catch (e) {
+      reportFail("event", work, e);
       toast(errorText(e));
       setBusy(false);
     }
@@ -150,7 +152,14 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const remove = async (scope: "all" | "this" | "after") => {
     if (target.mode !== "edit") return;
     if (settings?.records_enabled) {
-      const ids = await playsFromEvent(target.event, target.occurrence, scope).catch(() => []);
+      let ids: string[];
+      try {
+        ids = await playsFromEvent(target.event, target.occurrence, scope);
+      } catch (e) {
+        // 기록이 있는지 모른 채 지우지 않음
+        reportFail("event", "delete", e);
+        return toast(errorText(e, "연결된 기록을 확인하지 못해 지우지 않았어요. 다시 시도해주세요."));
+      }
       if (ids.length) {
         setAsk(null);
         setRecordAsk({ scope, ids });
@@ -164,7 +173,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
       if (target.mode !== "edit") return;
       if (records) await resolveSource(records.ids, records.keep);
       await deleteEvent(target.event, target.occurrence, scope);
-    }, records?.keep ? "일정을 삭제하고 기록은 남겼어요" : "일정을 삭제했어요");
+    }, records?.keep ? "일정을 삭제하고 기록은 남겼어요" : "일정을 삭제했어요", "delete");
 
   const onSave = () => {
     if (!title.trim()) {

@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import * as webpush from "web-push";
+import { reportFail } from "@/lib/report";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 
 type Sub = { endpoint: string; p256dh: string; auth: string };
@@ -17,7 +18,7 @@ export async function sendAll(db: SupabaseClient, subs: Sub[], payload: string):
       } catch (e) {
         const err = e as { statusCode?: number; body?: string; message?: string };
         out.errors.push({ status: err.statusCode, body: String(err.body ?? err.message ?? "").slice(0, 160) });
-        console.error("push failed", err.statusCode, err.body ?? err.message);
+        reportFail("push", "send", { status: err.statusCode });
         // 만료(404·410), 또는 지금 키와 안 맞는 예전 구독(403)이면 지워요. 앱을 다시 열면 새로 구독돼요
         if (err.statusCode === 404 || err.statusCode === 410 || err.statusCode === 403) await db.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
       }

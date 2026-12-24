@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { syncPush } from "@/lib/push";
+import { failCode, reportFail } from "@/lib/report";
 import { sb } from "@/lib/supabase/client";
 import type { Routine } from "@/lib/schedule";
 import type { Profile } from "@/lib/room";
@@ -31,6 +32,8 @@ export type Settings = {
 
 type SessionValue = {
   loading: boolean;
+  /** 로그인 확인이나 내 정보를 불러오지 못함(인터넷·서버). 로그아웃이나 가입 전과 다름 */
+  failed: boolean;
   user: User | null;
   profile: Profile | null;
   settings: Settings | null;
@@ -52,6 +55,7 @@ export function useSession() {
 /** 로그인한 사람, 프로필, 설정, 안 읽은 알림 수를 앱 전체에 나눠 줍니다 */
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -72,9 +76,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
-    const { data } = await sb().auth.getUser();
+    const { data, error } = await sb().auth.getUser();
     const u = data.user;
+    // 인터넷·서버 문제면 로그아웃으로 보지 않음
+    if (!u && error && failCode(error) !== "auth" && (failCode(error) === "network" || (error.status ?? 0) >= 500)) {
+      reportFail("app", "load", error);
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
     if (!u) {
+      setFailed(false);
       setUser(null);
       setProfile(null);
       setSettings(null);
@@ -85,6 +97,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sb().from("profiles").select("*").eq("id", u.id).maybeSingle(),
       sb().from("user_settings").select("*").eq("user_id", u.id).maybeSingle(),
     ]);
+    // 못 읽은 것을 "가입이 덜 끝남"으로 보고 약관·루틴 화면으로 보내지 않음
+    if (p.error || s.error) {
+      reportFail("app", "load", p.error ?? s.error);
+      setFailed(true);
+      setLoading(false);
+      return;
+    }
+    setFailed(false);
     // 프로필·설정과 같이 바꿔야 가입 단계 검사가 잠깐 잘못 보내지 않음
     setUser(u);
     setProfile(p.data as Profile | null);
@@ -134,8 +154,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [uid, refreshCounts]);
 
   const value = useMemo(
-    () => ({ loading, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings }),
-    [loading, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings],
+    () => ({ loading, failed, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings }),
+    [loading, failed, user, profile, settings, unread, friendRequests, refresh, refreshCounts, patchSettings],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
