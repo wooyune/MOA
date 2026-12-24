@@ -6,6 +6,7 @@ import Button from "@/components/common/Button";
 import Chip from "@/components/common/Chip";
 import EmptyState from "@/components/common/EmptyState";
 import Icon from "@/components/common/Icon";
+import HelpButton from "@/components/help/HelpButton";
 import Modal from "@/components/common/Modal";
 import MoreMenu from "@/components/common/MoreMenu";
 import Skeleton from "@/components/common/Skeleton";
@@ -47,7 +48,10 @@ export default function RecordsView() {
   if (!settings?.records_enabled)
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 md:px-6">
-        <h1 className="pt-2 text-title1 md:pt-6">나의 기록</h1>
+        <div className="flex items-center justify-between pt-2 md:pt-6">
+          <h1 className="text-title1">나의 기록</h1>
+          <HelpButton id="record" />
+        </div>
         <EmptyState
           title="나만의 기록을 모아보세요"
           description="카테고리를 연결하면 끝난 일정이 작품별로 모여요"
@@ -147,6 +151,7 @@ function Records() {
         items={[
           { label: "컬렉션 관리", onSelect: () => setSheet("collections") },
           { label: "제외한 기록", onSelect: () => setSheet("excluded") },
+          { label: "기록 도움말", onSelect: () => router.push("/help#record") },
           { label: "기록 전체 삭제", danger: true, onSelect: () => setAskDelete(true) },
         ]}
       />

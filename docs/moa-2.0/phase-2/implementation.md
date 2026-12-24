@@ -106,7 +106,7 @@ test("찾기는 띄어쓰기와 대소문자를 무시하고 설명 글도 봄",
 - [ ] **Step 2:** `node --import ./node_modules/jiti/lib/jiti-register.mjs --test lib/guide.test.ts` → 모듈이 없어 실패.
 - [ ] **Step 3: `lib/guide.ts`** 를 쓴다. 문구는 `prototype.html`의 `GUIDE`를 옮기되(`home` → `tabs`), 각 단계를 실제 화면에서 눌러 보며 버튼 이름이 맞는지 확인해 고친다. `event`(일정을 추가하고 고치려면요?)는 새로 쓴다.
 - [ ] **Step 4:** Step 2 → 통과.
-- [ ] **Step 5: 화면.** `/help`는 검색칸, 묶음 `Chip`, 펼치는 목록. `/help#<id>`로 오면 그 항목이 펼쳐진 채 보인다. `isDetail`에 `/help`를 더하고 `TopBar`를 쓴다. 페이지는 `export const instant = false`. Header 메뉴 맨 아래에 구분선과 [도움말]. `HelpButton`은 모임 가능일 위쪽 줄(`days`), 추천 일정 제목 줄(`answer`, 게스트에게는 숨김), 기록 첫 화면(`record`)에 둔다. 시트에는 설명과 [도움말 모두 보기]만 있다.
+- [ ] **Step 5: 화면.** `/help`는 검색칸, 묶음 `Chip`, 펼치는 목록. `/help#<id>`로 오면 그 항목이 펼쳐진 채 보인다. `isDetail`에 `/help`를 더하고 `TopBar`를 쓴다. 페이지는 `export const instant = false`. Header 메뉴 맨 아래에 구분선과 [도움말]. `HelpButton`은 모임 가능일 위쪽 줄(`days`), 모임방 상세 꼬리표 줄과 내 응답 수정 위쪽 바(`answer`, 게스트에게는 숨김), 기록 안내 화면과 기록 ⋯ 메뉴(`record`)에 둔다. 시트에는 설명과 [도움말 모두 보기]만 있고, 고치던 내용이 있는 내 응답 수정에서는 그 버튼도 숨긴다.
 - [ ] **Step 6: 눌러 보기.** 390·320·1280에서 가로 넘침이 없고, 응답을 고치던 중 시트를 열었다 닫아도 고친 값이 남고, `HostGuide`가 떠 있을 때 겹치지 않는지 본다.
 - [ ] **Step 7:** 전체 확인 → 커밋 `도움말 추가`.
 

@@ -28,6 +28,7 @@ export function isDetail(pathname: string) {
     /^\/friends\/.+/.test(pathname) ||
     /^\/records\/.+/.test(pathname) ||
     pathname.startsWith("/me") ||
-    pathname.startsWith("/notifications")
+    pathname.startsWith("/notifications") ||
+    pathname.startsWith("/help")
   );
 }
