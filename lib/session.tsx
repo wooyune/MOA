@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { User } from "@supabase/supabase-js";
 import { clearCategories } from "@/lib/categories";
+import { clearFeatures, loadFeatures } from "@/lib/features";
 import { syncPush } from "@/lib/push";
 import { clearCoverUrls } from "@/lib/records/cover";
 import { clearRecords } from "@/lib/records/store";
@@ -86,9 +87,13 @@ const makeStore = () =>
       clearCategories();
       clearRecords();
       clearCoverUrls();
+      clearFeatures();
     },
     onFail: (e) => reportFail("app", "load", e),
-    onReady: () => void syncPush().catch(() => {}),
+    onReady: () => {
+      void syncPush().catch(() => {});
+      void loadFeatures();
+    },
   });
 
 /** 로그인한 사람, 프로필, 설정, 안 읽은 알림 수를 앱 전체에 나눠 줍니다. 계정이 바뀔 때의 규칙은 sessionStore.ts */
@@ -105,7 +110,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
     // 다른 탭의 소식을 놓쳤을 수 있어 돌아올 때 확인하고, 인터넷이 돌아오면 실패한 것을 다시 읽음
     const check = () => {
-      if (!document.hidden) void store.check();
+      if (document.hidden) return;
+      void store.check();
+      if (store.get().user) void loadFeatures();
     };
     window.addEventListener("focus", check);
     window.addEventListener("pageshow", check);

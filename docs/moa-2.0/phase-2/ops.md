@@ -1,0 +1,79 @@
+# 서비스 운영자 안내 (`/admin`)
+
+운영자는 모임방의 방장과 상관없는 별도 권한입니다. 명단은 DB의 `app_admins`에만 있고, 화면이나 API로는 넣거나 뺄 수 없습니다.
+
+| 권한 | 볼 수 있는 것 |
+|---|---|
+| `owner` | 전체 |
+| `viewer` | 이용 통계만 (통계 화면이 생기기 전에는 빈 화면) |
+
+아래 SQL은 모두 Supabase 대시보드 > SQL Editor에서 실행합니다.
+
+## 처음 켤 때 (순서대로)
+
+1. [운영-백업복구.md](../../운영-백업복구.md) 5장 1~6번(백업과 시험 복구)이 끝났는지 확인합니다.
+2. `supabase/migrations/0043_ops_base.sql`을 적용합니다.
+3. Supabase 대시보드 Authentication에서 인증 앱(TOTP) 방식이 켜져 있는지 확인합니다.
+4. 아래 "운영자 넣기"를 실행하고 **바로** `/admin`을 열어 인증 앱을 등록합니다. 등록하기 전에는 비밀번호만 아는 사람이 먼저 등록할 수 있으므로 미루지 않습니다.
+5. 기능 공개 화면에서 `beta1~3` 계정의 닉네임(`HANDOFF.md` "테스트")을 테스트 사용자로 넣습니다. 이용 통계에서 빠집니다.
+
+## 운영자 넣기와 빼기
+
+닉네임이 정확한지 먼저 봅니다. 한 줄이 나와야 합니다.
+
+```sql
+select id, nickname from public.profiles where lower(nickname) = lower('닉네임');
+```
+
+```sql
+insert into public.app_admins(user_id, role)
+select id, 'owner' from public.profiles where lower(nickname) = lower('닉네임');
+```
+
+```sql
+delete from public.app_admins
+where user_id = (select id from public.profiles where lower(nickname) = lower('닉네임'));
+```
+
+지금 명단:
+
+```sql
+select p.nickname, a.role, a.created_at from public.app_admins a join public.profiles p on p.id = a.user_id;
+```
+
+## 2단계 인증에서 알아 둘 것
+
+- **인증 번호를 확인하면 그 계정으로 로그인한 다른 기기가 모두 로그아웃됩니다**([Supabase 문서](https://supabase.com/docs/reference/javascript/auth-mfa-enroll)). 휴대폰 앱에서도 다시 로그인해야 합니다. 번거로우면 평소 쓰는 계정과 운영자 계정을 따로 둡니다.
+- 앱의 다른 화면은 지금처럼 비밀번호만으로 씁니다.
+- 로그아웃하면 다음에 `/admin`을 열 때 번호를 다시 넣습니다.
+
+**인증 앱을 잃어버렸을 때**: Supabase 대시보드 Authentication > Users에서 그 계정의 인증 기기를 지운 뒤, 바로 `/admin`에서 다시 등록합니다. 대시보드에 없으면 먼저 아래로 확인하고 지웁니다.
+
+```sql
+select f.id, f.status, f.created_at from auth.mfa_factors f
+join public.profiles p on p.id = f.user_id where lower(p.nickname) = lower('닉네임');
+```
+
+```sql
+delete from auth.mfa_factors where id = '위에서 확인한 id';
+```
+
+## 기능 공개
+
+| 단계 | 보이는 사람 |
+|---|---|
+| 비활성 | 아무도 |
+| 테스트 | 테스트 사용자만 |
+| 전체 | 모든 회원 |
+
+- 문제가 생기면 [비활성]으로 바꿉니다. 저장된 내용은 지워지지 않습니다. 열려 있던 화면에는 길면 10분 뒤, 화면으로 돌아올 때 반영됩니다.
+- 기능 이름은 그 기능의 마이그레이션(`0044`~)이 넣습니다. 그래서 `0043`만 적용한 때에는 목록이 비어 있습니다.
+- `/admin`을 열 수 없을 때는 SQL로 끕니다.
+
+```sql
+update public.feature_flags set level = 0, changed_at = now() where key = 'feedback';
+```
+
+## 되돌리기
+
+`supabase/rollback/0043.sql`. 회원의 기존 표는 건드리지 않습니다. 운영자 명단과 작업 기록이 지워지니 먼저 내보냅니다. 코드는 그대로 두어도 `/admin`은 "페이지를 찾을 수 없어요"가 되고 앱은 지금처럼 동작합니다.

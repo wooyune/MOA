@@ -159,7 +159,7 @@ foreach t in array array['app_admins','admin_log','feature_flags','feature_teste
 -- 알 수 없는 key·범위 밖 level은 거절. 바꾼 것은 admin_log에 한 줄
 ```
 - [ ] **Step 2:** `run-local.sh`에서 `.sql` 점검이 실패하면 끝값도 실패(`ok=1`)가 되게 고친다(지금은 글자만 나옴). 돌려서 `ops_access.sql` 실패를 본다.
-- [ ] **Step 3: `0043_ops_base.sql`** 을 쓴다. `feature_flags`에는 `feedback`, `news`, `stats`를 모두 0으로 넣는다. `cron.schedule('moa-ops-nightly', '20 15 * * *', ...)`(한국 시간 00:20). 운영자를 넣는 함수는 만들지 않고, 넣는 SQL을 파일 맨 위 주석에 적는다.
+- [ ] **Step 3: `0043_ops_base.sql`** 을 쓴다. `feature_flags`의 기능 이름(`feedback`, `news`, `stats`)은 **그 기능의 마이그레이션**(0044 · 0045 · 0046)이 0으로 넣고 되돌리기에서 뺀다. 만들기 전에 전체로 켜서 `first_on_at`(통계 시작일)이 틀어지지 않게. `cron.schedule('moa-ops-nightly', '20 15 * * *', ...)`(한국 시간 00:20). 운영자를 넣는 함수는 만들지 않고, 넣는 SQL을 파일 맨 위 주석에 적는다.
 - [ ] **Step 4: 되돌리기 파일.** 먼저 예약 작업과 함수, 그다음 표. 맨 위에 "표를 지우기 전에 내보내기"를 적는다. 점검에서 되돌린 뒤 기존 표 해시가 같은지 본다.
 - [ ] **Step 5:** `bash supabase/tests/run-local.sh` → 모두 `ok`, 끝값 0. 커밋 `운영자 권한과 기능 공개 설정 DB`.
 
@@ -201,7 +201,8 @@ test("앞사람 답이 늦게 와도 다음 사람에게 보이지 않음", ...)
 export type AdminState = "none" | "mfa" | "viewer" | "owner";
 export type AdminTab = { href: string; label: string; icon: IconName; ownerOnly: boolean };
 export const ADMIN_TABS: readonly AdminTab[]; // 이 PR: 기능 공개, 작업 기록. 뒤 PR이 자기 줄을 더함
-// app/(admin)/layout.tsx: 서버에서 admin_state를 부름. none·오류·함수 없음 → notFound()
+// components/admin/AdminPage.tsx: 화면마다 감쌈. 서버에서 admin_state를 부름. none·오류·함수 없음 → notFound()
+// (틀에서만 막으면 화면 내용이 HTML에 함께 실릴 수 있어 화면마다 확인)
 ```
 
 - [ ] **Step 1: 브라우저 테스트** `tests/admin-browser.mjs`(기존 `session-browser` 방식의 가짜 서버). 시나리오: `none`이면 `/admin`과 `/admin/flags` 모두 "페이지를 찾을 수 없어요"이고 운영자 문구가 HTML에 없음 / 함수가 없어도 같은 화면 / `mfa`이고 등록된 기기가 있으면 6자리 입력만 / 등록하다 만 기기(unverified)가 있으면 지우고 새 QR / `viewer`에게 기능 공개 탭이 없음 / `owner`가 끄면 확인 창 뒤에 저장, 실패하면 원래 값으로 돌아감.

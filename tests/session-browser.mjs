@@ -21,6 +21,8 @@ const unread = { A: 5, B: 0 };
 /** 고장: { path, who, wait(약속) | down } */
 let faults = [];
 const guestCalls = [];
+/** 운영 DB에 0043이 없을 때처럼 늘 404 */
+let featureCalls = 0;
 /** 기기 등록: endpoint → 회원. 보안 규칙처럼 남의 줄은 못 고치고 못 지움 */
 const devices = new Map();
 const tables = {
@@ -61,6 +63,7 @@ const server = http.createServer((q, s) => {
     if (path === "/auth/v1/user") return me ? send(200, userRow(me)) : send(401, { msg: "no" });
     if (path === "/auth/v1/token") return send(200, session(body.email?.startsWith("a@") ? "A" : "B"));
     if (path === "/auth/v1/logout") return send(204, {});
+    if (path === "/rest/v1/rpc/my_features") return featureCalls++, send(404, { code: "PGRST202", message: "no function" });
     if (path.startsWith("/rest/v1/rpc/")) return send(200, rpcs[path.slice(13)]?.(me, body) ?? null);
     if (!path.startsWith("/rest/v1/")) return send(404, {});
     const table = path.slice(9);
@@ -391,6 +394,16 @@ const T = {
     // 뒤로 가면 여전히 버릴지 물음
     await btn(p, "뒤로").first().click();
     await sees(p, "바꾼 내용을 버릴까요?");
+    await c.close();
+  },
+  async "기능 공개 함수가 DB에 없어도 홈과 ⋯ 메뉴가 그대로"() {
+    featureCalls = 0;
+    const c = await open("A");
+    const p = await go(c, "/");
+    await until(async () => featureCalls > 0, "기능 공개를 묻지 않음");
+    await btn(p, "메뉴").click();
+    assert.deepEqual(await p.getByRole("menuitem").allInnerTexts(), ["카테고리 관리", "평소 플레이 가능 시간", "도움말"]);
+    assert.equal(await p.getByText("못했어요").count(), 0);
     await c.close();
   },
 };

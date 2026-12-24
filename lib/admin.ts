@@ -1,0 +1,36 @@
+import type { FeatureKey } from "./features";
+import type { IconName } from "./icons";
+
+/** 서비스 운영자 상태(DB `admin_state`). 모임방의 방장과 상관없음. mfa = 명단에는 있지만 2단계 인증 전 */
+export type AdminState = "none" | "mfa" | "viewer" | "owner";
+export type AdminTab = { href: "/admin/flags" | "/admin/log"; label: string; icon: IconName; ownerOnly: boolean };
+
+export const ADMIN_TABS: readonly AdminTab[] = [
+  { href: "/admin/flags", label: "기능 공개", icon: "lock", ownerOnly: true },
+  { href: "/admin/log", label: "작업 기록", icon: "list", ownerOnly: true },
+];
+
+/** 이 권한으로 볼 수 있는 메뉴. 진짜 확인은 DB 함수가 함 */
+export const adminTabs = (state: AdminState) => (state === "owner" ? ADMIN_TABS : state === "viewer" ? ADMIN_TABS.filter((t) => !t.ownerOnly) : []);
+
+export const FEATURES: Record<FeatureKey, { name: string; note: string }> = {
+  feedback: { name: "의견 보내기", note: "회원이 불편한 점과 바라는 점을 보내요" },
+  news: { name: "새 소식", note: "바뀐 점을 앱 안에서 알려요" },
+  stats: { name: "이용 통계 수집", note: "이용 추세를 합계로 모아요" },
+};
+/** DB에는 있는데 이 화면이 모르는 이름이면 그대로 보임 */
+export const featureName = (key: string) => FEATURES[key as FeatureKey]?.name ?? key;
+
+export type Level = 0 | 1 | 2;
+export const LEVELS = ["비활성", "테스트", "전체"] as const;
+
+export type LogRow = { id: number; at: string; admin: string | null; action: string; target: string | null };
+export function logText({ action, target }: LogRow): string {
+  if (action === "flag") {
+    const [key, level] = (target ?? "").split(":");
+    return `기능 공개: ${featureName(key)} → ${LEVELS[Number(level)] ?? level}`;
+  }
+  if (action === "tester_on") return "테스트 사용자 추가";
+  if (action === "tester_off") return "테스트 사용자 빼기";
+  return [action, target].filter(Boolean).join(" ");
+}

@@ -124,7 +124,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - `app/robots.txt`: 검색엔진에는 `/login`만 열고 나머지(초대 링크, 개인 화면)는 막음. `proxy.ts`에서 로그인 검사 제외.
 
 **테스트**
-- 계정 전환·초대 링크·로그인/로그아웃 브라우저 테스트(가짜 서버, 운영에 접속하지 않음): `bash tests/session-browser.sh`. `.next`를 가짜 주소로 다시 빌드하니 끝나면 `npm run build`. 규칙만 보는 테스트는 `lib/sessionStore.test.ts`
+- 계정 전환·초대 링크·로그인/로그아웃·운영자 화면 브라우저 테스트(가짜 서버, 운영에 접속하지 않음): `bash tests/session-browser.sh`. `.next`를 가짜 주소로 다시 빌드하니 끝나면 `npm run build`. 규칙만 보는 테스트는 `lib/sessionStore.test.ts`
 - 백업 복구 연습(로컬 가짜 데이터): `bash supabase/tests/run-local.sh && bash supabase/tests/restore-drill.sh`
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
@@ -168,6 +168,10 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 로그아웃은 서버에 닿지 못해도 이 기기에서는 꼭 됨(`lib/auth.ts` `signOut`). 이때 이 기기의 푸시 등록도 풀고(`lib/push.ts` `dropPush`, 다른 기기는 그대로), 예전에 앞사람 등록이 남은 기기는 다음 로그인 때 새 주소로 다시 등록함(`syncPush`).
   - 고친 조용한 실패: 토스트가 시트·팝업 뒤에 가려지던 것(z-90), 게스트 저장이 다른 요청과 겹치면 실패해도 성공으로 보이던 것, 내 정보를 못 불러오면 가입 화면으로 보내던 것, 할 일을 못 불러오면 빈 목록으로 보이던 것.
 - **2.0 2차: 도움말**(마이그레이션 없음, 2026-12-24, 설계 `docs/moa-2.0/phase-2/plan.md`, 계획 `implementation.md`): ⋯ > [도움말] `/help`(`/help#days`처럼 열면 그 항목이 펼쳐짐), 화면 안 버튼 `help/HelpButton.tsx`(모임 가능일 · 모임방 상세 · 내 응답 수정 · 기록). 글은 `lib/guide.ts`에 있고 실제 버튼 이름을 그대로 쓰니, **화면의 버튼 이름을 바꾸면 여기도 고침**. 게스트에게는 안 보임. 홈은 `/?avail=1`(모임 가능일)·`/?avail=0`(내 일정)으로 탭을 골라 열 수 있음.
+- **2.0 2차: 운영자 기반**(`0043_ops_base.sql`, 2026-12-24. **실DB 적용 전**: 백업과 시험 복구 뒤 따로 승인받고 적용, 되돌리기 `supabase/rollback/0043.sql`). 쓰는 법은 `docs/moa-2.0/phase-2/ops.md`
+  - 서비스 운영자(`app_admins`, owner · viewer)는 방장과 별개. 명단은 DB에서만 바꿈. 모든 `admin_*` 함수는 첫 줄에서 `_admin()`으로 명단과 2단계 인증(aal2)을 확인하고, 새 표는 아무에게도 권한이 없음. 점검 `supabase/tests/ops_access.sql`이 `admin_` 이름의 함수를 DB에서 찾아 모두 확인하니 **새 운영자 함수는 이름을 `admin_`으로 시작**하고, viewer도 되는 함수와 새 표는 그 파일의 목록에 더함.
+  - `/admin`(`components/admin/*`)은 화면마다 `AdminPage`로 감쌈. 운영자가 아니거나 DB에 함수가 없으면 없는 페이지(`app/not-found.tsx`)와 같음.
+  - 기능 공개 `lib/features.ts`(`useFeatures().on("news")`): 앱을 열 때와 돌아올 때 `my_features`를 10분에 한 번 물음. 못 읽으면 꺼진 것으로 보고 조용히 넘어감. 기능 이름은 그 기능의 마이그레이션이 넣음.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).
