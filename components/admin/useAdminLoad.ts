@@ -13,7 +13,7 @@ export function useAdminRpc() {
       try {
         return await rpc<T>(fn, args);
       } catch (e) {
-        reportFail("admin", fn.startsWith("admin_set") || fn === "admin_tester" ? "save" : "load", e);
+        reportFail("admin", /_(set|reply|tester)/.test(fn) ? "save" : "load", e);
         if (["denied", "auth"].includes(failCode(e))) router.refresh();
         throw e;
       }

@@ -1,0 +1,370 @@
+// tests/session-browser.sh가 부름. 가짜 Supabase(메모리)로 2.0 2차 기능(의견 보내기)을 회원과 운영자 양쪽에서 확인. 운영에 접속하지 않음
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import http from "node:http";
+import { createRequire } from "node:module";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const API = 3990, APP = 3991, base = `http://localhost:${APP}`;
+const only = process.argv[2];
+
+// ── 가짜 서버 ─────────────────────────────────────────────
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const ID = { ga: "f0000000-0000-4000-8000-000000000001", na: "f0000000-0000-4000-8000-000000000002", ops: "f0000000-0000-4000-8000-000000000009" };
+const NICK = { [ID.ga]: "가람", [ID.na]: "나루", [ID.ops]: "운영하나" };
+let w;
+const row = (id, o = {}) => ({ id, user_id: ID.na, kind: "bug", screen: "home", body: `예시 의견 ${id}번이에요`, wide: false, want_reply: true, status: "new", dup_of: null, reply: null, created_at: "2026-12-01T15:30:00Z", ...o });
+const reset = (o = {}) => (w = { keys: ["feedback"], rows: [], notis: [], calls: [], down: null, wait: null, answer: null, ...o });
+reset();
+const user = (id) => ({ id, aud: "authenticated", role: "authenticated", email: "x@fake.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z", identities: [] });
+const session = (id, aal) => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", aal, exp: 4000000000, iat: 1700000000, session_id: id })}.c2ln`, token_type: "bearer", expires_in: 999999, expires_at: 4000000000, refresh_token: "r", user: user(id) });
+const cookie = (id, aal) => ({ name: "sb-localhost-auth-token", value: "base64-" + b64(session(id, aal)), domain: "localhost", path: "/" });
+const profile = (id) => ({ id, nickname: NICK[id], tag: "0001", avatar_url: null, kakao_nickname: null });
+const tables = {
+  profiles: (id) => [profile(id)],
+  user_settings: (id) => [{ user_id: id, routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: false, records_paused_at: null, records_gaps: [], records_synced_at: null }],
+  notifications: (id) => w.notis.filter((n) => n.user_id === id),
+};
+const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+const rpcs = {
+  my_features: () => ({ keys: w.keys }),
+  send_feedback: (me, b) => {
+    if (w.answer) return w.answer;
+    w.rows.unshift(row(Math.max(0, ...w.rows.map((r) => r.id)) + 1, { user_id: me, kind: b.p_kind, screen: b.p_screen, body: b.p_body, wide: b.p_wide, want_reply: b.p_reply }));
+    return "ok";
+  },
+  my_feedback: (me) => w.rows.filter((r) => r.user_id === me).map((r) => without(r, "user_id", "wide", "dup_of")),
+  admin_feedback: (_, b) => ({
+    items: w.rows.filter((r) => (!b.p_status || r.status === b.p_status) && (!b.p_before || r.id < b.p_before)).slice(0, 50).map((r) => ({ ...without(r, "user_id"), dups: w.rows.filter((d) => d.dup_of === r.id).length })),
+    counts: Object.fromEntries(["new", "reviewing", "planned", "done"].map((s) => [s, w.rows.filter((r) => r.status === s).length])),
+  }),
+  admin_feedback_set: (_, b) => {
+    const r = w.rows.find((x) => x.id === b.p_id);
+    r.dup_of = b.p_dup;
+    const s = b.p_dup ? w.rows.find((x) => x.id === b.p_dup).status : b.p_status;
+    w.rows.forEach((x) => (x === r || x.dup_of === r.id) && (x.status = s));
+    return null;
+  },
+  admin_feedback_reply: (_, b) => {
+    const r = w.rows.find((x) => x.id === b.p_id);
+    if (!r.reply) w.notis.push({ id: 1, user_id: r.user_id, type: "feedback_reply", room_id: null, actor_id: null, data: {}, read_at: null, result: null, created_at: new Date().toISOString() });
+    r.reply = b.p_text;
+    return null;
+  },
+};
+const server = http.createServer((q, s) => {
+  let raw = "";
+  q.on("data", (c) => (raw += c));
+  q.on("end", async () => {
+    const cors = { "access-control-allow-origin": q.headers.origin ?? "*", "access-control-allow-headers": q.headers["access-control-request-headers"] ?? "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" };
+    const send = (code, o, h = {}) => {
+      s.writeHead(code, { "content-type": "application/json", "x-supabase-api-version": "2024-01-01", ...cors, ...h });
+      s.end(q.method === "HEAD" || code === 204 ? undefined : JSON.stringify(o));
+    };
+    if (q.method === "OPTIONS") return send(200, {});
+    const path = q.url.split("?")[0];
+    let me = null;
+    try {
+      me = JSON.parse(Buffer.from(q.headers.authorization.split(".")[1], "base64url"));
+    } catch {}
+    const body = raw ? JSON.parse(raw) : {};
+    if (path === "/auth/v1/user") return me ? send(200, user(me.sub)) : send(401, { msg: "no" });
+    if (path === "/auth/v1/logout") return send(204);
+    if (path.startsWith("/rest/v1/rpc/")) {
+      const name = path.slice(13);
+      if (/feedback/.test(name)) w.calls.push([name, body]);
+      if (w.wait) await w.wait;
+      if (w.down === name) return send(500, { code: "XX000", message: body.p_body });
+      if (name === "admin_state") return send(200, me?.sub !== ID.ops ? "none" : me.aal === "aal2" ? "owner" : "mfa");
+      if ((name.startsWith("admin_") && (me?.sub !== ID.ops || me.aal !== "aal2")) || (name === "send_feedback" && !w.keys.includes("feedback"))) return send(403, { code: "42501", message: "closed" });
+      return send(200, rpcs[name]?.(me?.sub, body) ?? null);
+    }
+    const table = path.slice(9);
+    const list = me && tables[table] ? tables[table](me.sub) : [];
+    if (q.method === "HEAD") return send(200, null, { "content-range": `*/${table === "notifications" ? list.filter((n) => !n.read_at).length : 0}` });
+    if (q.method === "PATCH" && table === "notifications") list.forEach((n) => Object.assign(n, body));
+    send(200, list);
+  });
+});
+
+// ── 도우미 ────────────────────────────────────────────────
+let browser;
+const logs = [];
+const open = async (id = ID.ga, size = { width: 390, height: 844 }) => {
+  const c = await browser.newContext({ viewport: size, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+  if (id) await c.addCookies([cookie(id, id === ID.ops ? "aal2" : "aal1")]);
+  c.on("console", (m) => logs.push(m.text()));
+  return c;
+};
+const go = async (c, path) => {
+  const p = await c.newPage();
+  p.setDefaultTimeout(8000);
+  await p.goto(base + path);
+  return p;
+};
+const sees = (p, t) => p.getByText(t).first().waitFor();
+const btn = (p, name) => p.getByRole("button", { name, exact: true });
+const radio = (p, name) => p.getByRole("radio", { name, exact: true });
+const body = (p) => p.getByRole("textbox", { name: "내용" });
+const text = (p) => p.locator("body").innerText();
+const sent = () => w.calls.filter(([n]) => n === "send_feedback");
+const fits = async (p, what) => {
+  const { width } = p.viewportSize();
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} ${what} 가로로 넘침`);
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/fb-${width}-${what}.png`, fullPage: true });
+};
+const menu = async (p) => {
+  await btn(p, "메뉴").click();
+  await p.getByRole("menuitem", { name: "도움말" }).waitFor();
+};
+
+const T = {
+  async "⋯ 메뉴에서 열면 보던 화면이 골라져 있고, 보내면 [내가 보낸 의견]에 보임"() {
+    reset();
+    const c = await open();
+    const p = await go(c, "/rooms");
+    await p.waitForFunction(() => performance.getEntriesByType("resource").some((r) => r.name.includes("my_features")));
+    await menu(p);
+    await p.getByRole("menuitem", { name: "의견 보내기" }).click();
+    await body(p).waitFor();
+    assert.equal(await p.getByLabel("어느 화면인가요?").inputValue(), "모임방");
+    assert.ok(!/rooms/.test(p.url()), "주소에 방 주소를 넣지 않음");
+    await radio(p, "기능 제안").click();
+    assert.ok(await btn(p, "보내기").isDisabled());
+    await body(p).fill("  네글자야  ");
+    assert.ok(await btn(p, "보내기").isDisabled(), "앞뒤 빈칸은 세지 않음");
+    await body(p).fill("이름으로 찾고 싶어요");
+    await btn(p, "보내기").click();
+    await sees(p, "의견을 보냈어요");
+    assert.deepEqual(sent()[0][1], { p_kind: "idea", p_screen: "room", p_body: "이름으로 찾고 싶어요", p_wide: false, p_reply: true });
+    await btn(p, "보낸 의견 보기").click();
+    await sees(p, "이름으로 찾고 싶어요");
+    await sees(p, "접수");
+    await sees(p, "답변이 오면 알림창에 알려 드려요");
+    // 다시 쓰면 빈칸부터
+    await radio(p, "보내기").click();
+    assert.equal(await body(p).inputValue(), "");
+    await c.close();
+  },
+  async "빠르게 두 번 눌러도 한 번만 보냄"() {
+    reset();
+    const c = await open();
+    const p = await go(c, "/feedback");
+    await body(p).fill("두 번 눌러 볼게요");
+    let done;
+    w.wait = new Promise((r) => (done = r));
+    await btn(p, "보내기").evaluate((b) => (b.click(), b.click(), b.click()));
+    await p.waitForTimeout(300);
+    w.wait = null;
+    done();
+    await sees(p, "의견을 보냈어요");
+    assert.equal(sent().length, 1);
+    await c.close();
+  },
+  async "실패하면 쓴 내용이 남고, 콘솔에 본문이 없음"() {
+    reset({ down: "send_feedback" });
+    logs.length = 0;
+    const c = await open();
+    const p = await go(c, "/feedback");
+    await body(p).fill("콘솔에 남으면 안 되는 글");
+    await btn(p, "보내기").click();
+    await sees(p, "보내지 못했어요. 다시 시도해 주세요.");
+    assert.equal(await body(p).inputValue(), "콘솔에 남으면 안 되는 글");
+    w.down = null;
+    w.answer = "limit";
+    await btn(p, "보내기").click();
+    await sees(p, "오늘은 5개까지 보낼 수 있어요");
+    assert.equal(await body(p).inputValue(), "콘솔에 남으면 안 되는 글");
+    w.answer = "same"; // 앞에서 이미 받은 것
+    await btn(p, "보내기").click();
+    await sees(p, "의견을 보냈어요");
+    assert.ok(logs.some((l) => l.includes("[moa] feedback send server")), logs.join("\n"));
+    assert.ok(!logs.some((l) => l.includes("콘솔에 남으면")), logs.join("\n"));
+    await c.close();
+  },
+  async "쓰던 내용은 다른 화면에 갔다 와도 남고, 보내거나 로그아웃하면 지워짐"() {
+    reset();
+    const c = await open();
+    const p = await go(c, "/feedback?from=home");
+    await body(p).fill("쓰다가 만 의견이에요");
+    await radio(p, "사용 불편").click();
+    await p.goto(base + "/me");
+    await btn(p, "로그아웃").first().waitFor();
+    await p.goto(base + "/feedback?from=account");
+    await body(p).waitFor();
+    assert.equal(await body(p).inputValue(), "쓰다가 만 의견이에요");
+    assert.equal(await radio(p, "사용 불편").getAttribute("aria-checked"), "true");
+    assert.equal(await p.getByLabel("어느 화면인가요?").inputValue(), "홈 · 내 일정", "쓰던 것이 먼저");
+    const kept = () => p.evaluate(() => JSON.stringify({ ...sessionStorage, ...localStorage }));
+    assert.match(await kept(), /쓰다가 만/);
+    await p.goto(base + "/me");
+    await btn(p, "로그아웃").first().click();
+    await btn(p.getByRole("dialog"), "로그아웃").click();
+    await p.waitForURL(/\/login/);
+    assert.doesNotMatch(await kept(), /쓰다가 만/);
+    await c.addCookies([cookie(ID.na, "aal1")]);
+    await p.goto(base + "/feedback");
+    assert.equal(await body(p).inputValue(), "");
+    await body(p).fill("보내면 지워지는 글");
+    await btn(p, "보내기").click();
+    await sees(p, "의견을 보냈어요");
+    assert.doesNotMatch(await kept(), /보내면 지워지는/);
+    await c.close();
+  },
+  async "꺼져 있으면 메뉴에 없고 주소로 열어도 못 보내지만, 보낸 목록은 보임"() {
+    reset({ keys: [], rows: [row(3, { user_id: ID.ga, body: "예전에 보낸 의견" })] });
+    const c = await open();
+    const p = await go(c, "/feedback");
+    await sees(p, "지금은 의견을 받지 않아요");
+    assert.equal(await body(p).count(), 0);
+    await radio(p, "내가 보낸 의견").click();
+    await sees(p, "예전에 보낸 의견");
+    await p.goto(base + "/rooms");
+    await menu(p);
+    assert.equal(await p.getByRole("menuitem", { name: "의견 보내기" }).count(), 0);
+    await p.goto(base + "/me");
+    await sees(p, "알림 설정");
+    assert.equal(await p.getByRole("switch", { name: "의견 답변" }).count(), 0);
+    await c.close();
+  },
+  async "보낸 목록을 못 불러오면 빈 목록으로 보이지 않음"() {
+    reset({ down: "my_feedback" });
+    const c = await open();
+    const p = await go(c, "/feedback?tab=mine");
+    await btn(p, "다시 시도").waitFor();
+    w.down = null;
+    await btn(p, "다시 시도").click();
+    await sees(p, "아직 보낸 의견이 없어요");
+    await c.close();
+  },
+  async "운영자가 답하면 알림창에서 답변으로 이어짐"() {
+    reset({ rows: [row(2), row(1, { user_id: ID.ga, body: "테스트 알림이 안 와요", want_reply: true })] });
+    const o = await open(ID.ops, { width: 1280, height: 800 });
+    const a = await go(o, "/admin/feedback");
+    await a.getByRole("button", { name: /테스트 알림이 안 와요/ }).click();
+    assert.doesNotMatch(await text(a), /가람|나루/, "보낸 사람은 나오지 않음");
+    await btn(a, "답변 보내기").waitFor();
+    assert.ok(await btn(a, "답변 보내기").isDisabled());
+    await a.getByLabel("답변", { exact: true }).fill("앱을 설치하면 받을 수 있어요");
+    await btn(a, "답변 보내기").click();
+    await sees(a, "답변을 보냈어요");
+    await btn(a, "답변 고치기").waitFor();
+    const c = await open(ID.ga);
+    const p = await go(c, "/notifications");
+    await btn(p, /./).first().waitFor();
+    assert.doesNotMatch(await text(p), /앱을 설치하면 받을/);
+    await p.getByText("보낸 의견에 답변이 왔어요").click();
+    await p.waitForURL(/\/feedback\?tab=mine/);
+    await sees(p, "앱을 설치하면 받을 수 있어요");
+    await p.goto(base + "/me");
+    await p.getByRole("switch", { name: "의견 답변" }).waitFor();
+    await o.close();
+    await c.close();
+  },
+  async "운영자: 상태 바꾸기와 묶기, 거르기, 답변을 원하지 않은 의견"() {
+    reset({ rows: [row(3, { want_reply: false }), row(2), row(1)] });
+    const c = await open(ID.ops, { width: 1280, height: 800 });
+    const p = await go(c, "/admin/feedback");
+    const item = (id) => p.getByRole("button", { name: new RegExp(`예시 의견 ${id}번`) });
+    await item(3).click();
+    await sees(p, "답변을 원하지 않은 의견");
+    assert.equal(await p.getByLabel("답변", { exact: true }).count(), 0);
+    const st = (n) => p.getByRole("radiogroup", { name: "처리 상태" }).getByRole("radio", { name: n, exact: true });
+    await st("검토 중").click();
+    await btn(p, "검토 중 1").waitFor();
+    await item(2).click();
+    await p.getByLabel("같은 의견으로 묶기").selectOption({ label: "#3 예시 의견 3번이에요" });
+    await btn(p, "검토 중 2").waitFor();
+    assert.deepEqual([w.rows[1].dup_of, w.rows[1].status], [3, "reviewing"]);
+    await sees(p, "#3의 상태를 따라가요");
+    assert.equal(await st("완료").count(), 0);
+    // 딸린 것이 있으면 다른 의견에 묶을 수 없음
+    await item(3).click();
+    await sees(p, "이 의견에 1개가 묶여 있어요");
+    assert.equal(await p.getByLabel("같은 의견으로 묶기").count(), 0);
+    w.down = "admin_feedback_set";
+    await st("완료").click();
+    await sees(p, "저장하지 못했어요");
+    assert.equal(await st("검토 중").getAttribute("aria-checked"), "true");
+    w.down = null;
+    await st("완료").click();
+    await btn(p, "완료 2").click();
+    await item(2).waitFor();
+    assert.equal(await item(1).count(), 0);
+    await c.close();
+  },
+  async "운영자: 50개씩 이어서 보고, 모바일에서 뒤로 가면 목록"() {
+    reset({ rows: Array.from({ length: 51 }, (_, i) => row(51 - i)) });
+    const c = await open(ID.ops);
+    const p = await go(c, "/admin/feedback");
+    await btn(p, "더 보기").click();
+    const last = p.getByRole("button", { name: /예시 의견 1번/ });
+    await last.click();
+    await sees(p, "처리 상태");
+    assert.equal(await last.count(), 0, "모바일은 상세만");
+    await p.goBack();
+    await last.waitFor();
+    assert.equal(await btn(p, "더 보기").count(), 0);
+    await c.close();
+  },
+  async "회원은 운영자 의견 화면을 볼 수 없음"() {
+    reset({ rows: [row(1)] });
+    const c = await open(ID.ga);
+    const p = await go(c, "/admin/feedback");
+    await sees(p, "페이지를 찾을 수 없어요");
+    assert.equal(w.calls.length, 0);
+    await c.close();
+  },
+  async "좁은 화면부터 PC까지 가로로 넘치지 않음"() {
+    layoutRows();
+    await Promise.all(
+      [320, 390, 768, 1280].map(async (width) => {
+        const c = await open(ID.ga, { width, height: 844 });
+        const p = await go(c, "/feedback");
+        await body(p).waitFor();
+        await fits(p, "form");
+        await p.goto(base + "/feedback?tab=mine");
+        await sees(p, "운영자 답변");
+        await fits(p, "mine");
+        const o = await open(ID.ops, { width, height: 844 });
+        const a = await go(o, "/admin/feedback");
+        await sees(a, "답변 희망");
+        await fits(a, "admin");
+        await a.getByRole("button", { name: /example/ }).first().click();
+        await sees(a, "처리 상태");
+        await fits(a, "admin-one");
+        await o.close();
+        await c.close();
+      }),
+    );
+  },
+};
+const layoutRows = () => reset({ rows: [row(3, { user_id: ID.ga }), row(2, { user_id: ID.ga, status: "done", kind: "pain", body: "https://example.invalid/" + "a".repeat(120) + "\n줄을 바꿔 쓴 의견이에요.", reply: "https://example.invalid/" + "b".repeat(120) }), row(1, { dup_of: 2, want_reply: false, status: "done" })] });
+
+// ── 실행 ─────────────────────────────────────────────────
+await new Promise((r) => server.listen(API, r));
+const app = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(APP)], { stdio: "ignore" });
+let bad = 0;
+try {
+  for (let i = 0; i < 60 && !(await fetch(base + "/login").then((r) => r.ok, () => false)); i++) await new Promise((r) => setTimeout(r, 250));
+  browser = await chromium.launch();
+  for (const [name, run] of Object.entries(T)) {
+    if (only && !name.includes(only)) continue;
+    const t = Date.now();
+    try {
+      await run();
+      console.log(`ok   ${name} (${Date.now() - t}ms)`);
+    } catch (e) {
+      bad++;
+      console.log(`실패 ${name}\n     ${String(e.message).split("\n").slice(0, 9).join("\n     ")}`);
+      if (process.env.DUMP) for (const p of browser.contexts().flatMap((c) => c.pages())) console.log("     화면", p.url(), JSON.stringify((await p.locator("body").innerText()).slice(0, 400)), JSON.stringify(w.calls));
+      for (const c of browser.contexts()) await c.close();
+    }
+  }
+} finally {
+  await browser?.close();
+  app.kill();
+  server.close();
+  server.closeAllConnections();
+}
+process.exitCode = bad ? 1 : 0;

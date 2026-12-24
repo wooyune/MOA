@@ -3,7 +3,7 @@
  * 원문 오류·주소·초대 코드·사람 id·제목·메모는 절대 넣지 않음. 외부로 보내지 않음.
  */
 export type FailCode = "network" | "auth" | "denied" | "conflict" | "rejected" | "missing" | "server" | "unknown";
-export type Screen = "admin" | "app" | "home" | "avail" | "event" | "todo" | "room" | "guest" | "push";
+export type Screen = "admin" | "app" | "home" | "avail" | "event" | "feedback" | "todo" | "room" | "guest" | "push";
 export type Work = "load" | "save" | "delete" | "respond" | "confirm" | "settings" | "send";
 
 /** 오류를 정해진 코드로만 바꿈. message는 분류에만 쓰고 돌려주지 않음 */

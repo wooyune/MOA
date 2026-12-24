@@ -188,7 +188,8 @@ const T = {
     reset();
     const c = await open("aal2");
     const p = await go(c, "/admin");
-    await p.waitForURL(/\/admin\/flags$/);
+    await p.waitForURL(/\/admin\/feedback$/);
+    await p.getByRole("link", { name: "기능 공개" }).click();
     await level(p, "의견 보내기", "비활성").click();
     assert.equal(w.flags.feedback, 2, "묻기 전에 저장함");
     await btn(p.getByRole("dialog"), "취소").click();

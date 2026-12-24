@@ -29,6 +29,7 @@ import { askPush, sendTestPush } from "@/lib/push";
 import { installState, promptInstall, subscribeInstall, type InstallState } from "@/lib/install";
 import { removeMyPhotos, uploadPhoto } from "@/lib/avatar";
 import { removeAllCovers } from "@/lib/records/cover";
+import { useFeatures } from "@/lib/features";
 import { useSession, type Settings } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 
@@ -51,6 +52,7 @@ export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string
     ],
   },
   { group: "친구", items: [{ key: "friend_request", label: "친구 요청", types: ["friend_request"] }, {key:"record_request",label:"기록·작품 비교 요청",types:["record_request"]}] },
+  { group: "문의", items: [{ key: "feedback_reply", label: "의견 답변", types: ["feedback_reply"] }] },
 ];
 
 const VIS: { v: Settings["visibility"]; label: string; desc: string }[] = [
@@ -64,6 +66,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const router = useRouter();
   const toast = useToast();
   const session = useSession();
+  const features = useFeatures();
   const { user, profile, settings, patchSettings } = session;
   const me = user!.id;
   const [sheet, setSheet] = useState<"profile" | "past" | "vis" | "recovery" | "install" | null>(null);
@@ -177,7 +180,7 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
             )}
           </div>
         )}
-        {NOTIFY_GROUPS.map((g) => (
+        {NOTIFY_GROUPS.filter((g) => g.group !== "문의" || features.on("feedback")).map((g) => (
           <div key={g.group} className="pt-2">
             <p className="text-caption font-bold text-sub">{g.group}</p>
             {g.items.map((it) => (

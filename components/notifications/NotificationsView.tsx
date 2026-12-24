@@ -33,10 +33,10 @@ type Ask = { title: string; description?: string; label: string; danger?: boolea
 
 const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "reminder", "change_request", "change_kept", "confirm_canceled", "submit_reminder", "deadline_member", "deadline_host", "member_left", "became_host", "offline_routine"]);
 
-/** 알림 종류별 아이콘 묶음 (모임 = 남색, 친구 = 연하늘, 방 소식 = 회색) */
+/** 알림 종류별 아이콘 묶음 (모임 = 남색, 친구 = 연하늘, 방 소식·의견 답변 = 회색) */
 function kindOf(type: string): Kind {
   if (type === "friend_request" || type === "record_request") return "friend";
-  if (["member_left", "became_host", "deadline_member", "deadline_host", "confirm_canceled"].includes(type)) return "room";
+  if (["member_left", "became_host", "deadline_member", "deadline_host", "confirm_canceled", "feedback_reply"].includes(type)) return "room";
   return "meeting";
 }
 
@@ -46,7 +46,7 @@ function iconOf(type: string): IconName {
   if (type === "confirmed" || type === "all_submitted" || type === "change_kept") return "check";
   if (type === "reminder" || type === "submit_reminder" || type === "offline_routine") return "bell";
   if (type === "became_host") return "crown";
-  if (type === "change_request") return "pen";
+  if (type === "change_request" || type === "feedback_reply") return "pen";
   return "room";
 }
 
@@ -99,6 +99,8 @@ function text(n: Noti): ReactNode {
       return <>{room} 모임방의 방장이 됐어요</>;
     case "friend_request":
       return <>{actor}님이 친구 요청을 보냈어요</>;
+    case "feedback_reply":
+      return <>보낸 의견에 답변이 왔어요</>;
     default:
       return <>새 알림이 있어요</>;
   }
@@ -169,6 +171,7 @@ export default function NotificationsView() {
     await markRead(n);
     if (n.type === "record_request") return router.push("/records?inbox=1");
     if (n.type === "friend_request") return router.push("/friends");
+    if (n.type === "feedback_reply") return router.push("/feedback?tab=mine");
     if (gone(n)) return toast("없어진 모임이에요");
     if (n.room_id) router.push(`/rooms/${n.room_id}`);
   };

@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState, useSyncExterna
 import type { User } from "@supabase/supabase-js";
 import { clearCategories } from "@/lib/categories";
 import { clearFeatures, loadFeatures } from "@/lib/features";
+import { dropDraft } from "@/lib/feedback";
 import { syncPush } from "@/lib/push";
 import { clearCoverUrls } from "@/lib/records/cover";
 import { clearRecords } from "@/lib/records/store";
@@ -88,6 +89,7 @@ const makeStore = () =>
       clearRecords();
       clearCoverUrls();
       clearFeatures();
+      dropDraft();
     },
     onFail: (e) => reportFail("app", "load", e),
     onReady: () => {
