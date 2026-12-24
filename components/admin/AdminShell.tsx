@@ -8,7 +8,7 @@ import type { AdminTab } from "@/lib/admin";
 import SameUser from "./SameUser";
 
 /** 운영자 화면 틀. PC는 왼쪽 메뉴, 모바일은 위쪽 가로 메뉴 */
-export default function AdminShell({ tabs, current, children }: { tabs: readonly AdminTab[]; current?: string; children: ReactNode }) {
+export default function AdminShell({ tabs, current, children }: { tabs: readonly AdminTab[]; current: string; children: ReactNode }) {
   return (
     <SameUser>
       <div className="flex min-h-dvh flex-1 flex-col md:flex-row">
@@ -39,7 +39,7 @@ export default function AdminShell({ tabs, current, children }: { tabs: readonly
             앱으로 가기
           </Link>
         </div>
-        <main className="mx-auto flex w-full min-w-0 max-w-3xl flex-1 flex-col gap-6 px-4 pb-[calc(32px+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pt-8">{children}</main>
+        <main className={`mx-auto ${current === "/admin" ? "max-w-5xl" : "max-w-3xl"} flex w-full min-w-0 flex-1 flex-col gap-6 px-4 pb-[calc(32px+env(safe-area-inset-bottom))] pt-5 md:px-8 md:pt-8`}>{children}</main>
       </div>
     </SameUser>
   );

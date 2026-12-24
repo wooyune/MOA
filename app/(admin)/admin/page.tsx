@@ -1,6 +1,10 @@
 import AdminPage from "@/components/admin/AdminPage";
+import Dashboard from "@/components/admin/Dashboard";
 
-// 볼 수 있는 첫 화면으로 보냄
 export default function Page() {
-  return <AdminPage />;
+  return (
+    <AdminPage href="/admin">
+      <Dashboard />
+    </AdminPage>
+  );
 }

@@ -4,9 +4,11 @@ import type { IconName } from "./icons";
 
 /** 서비스 운영자 상태(DB `admin_state`). 모임방의 방장과 상관없음. mfa = 명단에는 있지만 2단계 인증 전 */
 export type AdminState = "none" | "mfa" | "viewer" | "owner";
-export type AdminTab = { href: "/admin/feedback" | "/admin/news" | "/admin/flags" | "/admin/log"; label: string; icon: IconName; ownerOnly: boolean };
+export type AdminTab = { href: "/admin" | "/admin/analysis" | "/admin/feedback" | "/admin/news" | "/admin/flags" | "/admin/log"; label: string; icon: IconName; ownerOnly: boolean };
 
 export const ADMIN_TABS: readonly AdminTab[] = [
+  { href: "/admin", label: "현황", icon: "stats", ownerOnly: false },
+  { href: "/admin/analysis", label: "이용 분석", icon: "search", ownerOnly: false },
   { href: "/admin/feedback", label: "의견", icon: "pen", ownerOnly: true },
   { href: "/admin/news", label: "새 소식", icon: "bell", ownerOnly: true },
   { href: "/admin/flags", label: "기능 공개", icon: "lock", ownerOnly: true },
