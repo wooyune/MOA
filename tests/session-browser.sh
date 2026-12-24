@@ -4,6 +4,6 @@
 # .next를 가짜 서버 주소로 다시 빌드하니, 끝난 뒤 진짜 주소로 보려면 npm run build를 다시 함. 이미 이 주소로 빌드했으면 SKIP_BUILD=1
 set -e
 cd "$(dirname "$0")/.."
-export NEXT_PUBLIC_SUPABASE_URL=http://localhost:3990 NEXT_PUBLIC_SUPABASE_ANON_KEY=local-only NEXT_PUBLIC_VAPID_PUBLIC_KEY= SUPABASE_SERVICE_ROLE_KEY=local-only NEXT_TELEMETRY_DISABLED=1
+export NEXT_PUBLIC_SUPABASE_URL=http://localhost:3990 NEXT_PUBLIC_SUPABASE_ANON_KEY=local-only NEXT_PUBLIC_VAPID_PUBLIC_KEY=BAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA SUPABASE_SERVICE_ROLE_KEY=local-only NEXT_TELEMETRY_DISABLED=1
 [ -n "$SKIP_BUILD" ] || npx next build >/tmp/moa-session-build.log 2>&1 || { tail -30 /tmp/moa-session-build.log; exit 1; }
 node tests/session-browser.mjs "$@"

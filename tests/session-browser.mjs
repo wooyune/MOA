@@ -21,6 +21,8 @@ const unread = { A: 5, B: 0 };
 /** 고장: { path, who, wait(약속) | down } */
 let faults = [];
 const guestCalls = [];
+/** 기기 등록: endpoint → 회원. 보안 규칙처럼 남의 줄은 못 고치고 못 지움 */
+const devices = new Map();
 const tables = {
   profiles: (n) => [{ id: id(n), nickname: NAMES[n], tag: n === "A" ? "0001" : "0002", avatar_url: null, kakao_nickname: null }],
   user_settings: (n) => [{ user_id: id(n), routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: n === "A", records_paused_at: null, records_gaps: [], records_synced_at: null }],
@@ -57,6 +59,16 @@ const server = http.createServer((q, s) => {
     if (path.startsWith("/rest/v1/rpc/")) return send(200, rpcs[path.slice(13)]?.(me, body) ?? null);
     if (!path.startsWith("/rest/v1/")) return send(404, {});
     const table = path.slice(9);
+    if (table === "push_subscriptions") {
+      if (q.method === "DELETE") {
+        const e = new URL(q.url, "http://x").searchParams.get("endpoint")?.slice(3);
+        if (me && devices.get(e) === me) devices.delete(e);
+        return send(200, []);
+      }
+      if (!me || nameOf(body.user_id) !== me || (devices.get(body.endpoint) ?? me) !== me) return send(403, { code: "42501", message: "rls" });
+      devices.set(body.endpoint, me);
+      return send(201, []);
+    }
     if (q.method === "HEAD") return send(200, null, { "content-range": `*/${table === "notifications" ? unread[me] : 0}` });
     // 남의 id로 물으면 보안 규칙처럼 빈 답
     const asked = /(?:id|user_id)=eq\.([\w-]+)/.exec(q.url)?.[1];
@@ -107,7 +119,65 @@ const gate = () => {
 const bell = (p) => p.getByRole("link", { name: "알림, 안 읽은 알림 있음" });
 
 // ── 확인 ─────────────────────────────────────────────────
+/** 알림을 허락한 기기. 진짜 푸시 서버 대신 등록 하나를 localStorage에 둠(새로 고쳐도 남음) */
+const pushDevice = (c) =>
+  c.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    const KEY = "test-push";
+    const sub = (endpoint) => ({ endpoint, options: {}, toJSON: () => ({ endpoint, keys: { p256dh: "x", auth: "y" } }), unsubscribe: async () => (localStorage.removeItem(KEY), true) });
+    const manager = {
+      getSubscription: async () => (localStorage.getItem(KEY) ? sub(localStorage.getItem(KEY)) : null),
+      subscribe: async () => {
+        if (!localStorage.getItem(KEY)) localStorage.setItem(KEY, "https://device.invalid/" + crypto.randomUUID());
+        return sub(localStorage.getItem(KEY));
+      },
+    };
+    Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { get: () => manager });
+  });
+const device = (p) => p.evaluate(() => localStorage.getItem("test-push"));
+const until = async (f, what) => {
+  for (let i = 0; i < 80; i++) {
+    if (await f()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.fail(what);
+};
+
 const T = {
+  async "로그아웃하면 이 기기의 푸시 등록이 없어지고, 다음 사람 것으로 새로 등록됨"() {
+    // 다른 기기의 A 등록은 그대로여야 함
+    devices.clear();
+    devices.set("https://device.invalid/other", "A");
+    const c = await open("A");
+    await pushDevice(c);
+    const p = await go(c, "/me");
+    await until(async () => devices.get(await device(p)) === "A", "A 등록");
+    const old = await device(p);
+    await logout(p);
+    assert.equal(await device(p), null, "브라우저 등록이 남음");
+    assert.deepEqual([...devices], [["https://device.invalid/other", "A"]]);
+    await login(p, "B");
+    await until(async () => devices.get(await device(p)) === "B", "B 등록");
+    assert.notEqual(await device(p), old);
+    // 서버에서 못 지워도 브라우저 등록은 풀려 앞사람 알림이 뜨지 않음
+    await p.waitForURL((u) => u.pathname !== "/login");
+    await p.goto(base + "/me");
+    faults = [{ path: "/push_subscriptions", down: true }];
+    await logout(p);
+    assert.equal(await device(p), null);
+    await c.close();
+  },
+  async "예전에 앞사람 등록이 남은 기기도 다음 로그인 때 풀림"() {
+    devices.clear();
+    const c = await open("B");
+    await pushDevice(c);
+    await c.addInitScript(() => localStorage.getItem("seeded") || (localStorage.setItem("seeded", "1"), localStorage.setItem("test-push", "https://device.invalid/left-by-A")));
+    devices.set("https://device.invalid/left-by-A", "A");
+    const p = await go(c, "/me");
+    await until(async () => devices.get(await device(p)) === "B", "B로 새로 등록");
+    assert.notEqual(await device(p), "https://device.invalid/left-by-A");
+    await c.close();
+  },
   async "계정 A→B 뒤 B의 프로필·설정 조회 실패: A 것이 남지 않고 재시도, 복구되면 B"() {
     for (const path of ["/profiles", "/user_settings"]) {
       faults = [];
@@ -270,7 +340,8 @@ try {
       console.log(`ok   ${name} (${Date.now() - t}ms)`);
     } catch (e) {
       bad++;
-      console.log(`실패 ${name}\n     ${String(e.message).split("\n").slice(0, 6).join("\n     ")}`);
+      console.log(`실패 ${name}\n     ${String(e.message).split("\n").slice(0, 9).join("\n     ")}`);
+      if (process.env.DUMP) for (const p of browser.contexts().flatMap((c) => c.pages())) console.log("     화면", p.url(), JSON.stringify((await text(p)).slice(0, 200)));
       for (const c of browser.contexts()) await c.close();
     }
   }
