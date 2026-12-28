@@ -19,7 +19,7 @@ import FriendCalendar from "./FriendCalendar";
 /** F-01 친구 시간표 (/friends/[id]) */
 export default function FriendDetail({ id }: { id: string }) {
   const router = useRouter();
-  const { settings, user } = useSession();
+  const { user } = useSession();
   const toast = useToast();
   const [p, setP] = useState<Profile | null | undefined>(undefined);
   const [ask, setAsk] = useState<"remove" | "block" | null>(null);
@@ -63,7 +63,7 @@ export default function FriendDetail({ id }: { id: string }) {
                 label="친구 메뉴"
                 items={[
                   {label:"함께 모임 만들기",onSelect:()=>router.push(nextRoom(user!.id,[id]))},
-                  ...(settings?.records_enabled ? [{label:"함께한 기록", onSelect:()=>router.push("/records?friend="+id)}] : []),
+                  { label: "함께한 기록", onSelect: () => router.push("/records?friend=" + id) },
                   { label: "친구 삭제", danger: true, onSelect: () => setAsk("remove") },
                   { label: "차단", danger: true, onSelect: () => setAsk("block") },
                 ]}

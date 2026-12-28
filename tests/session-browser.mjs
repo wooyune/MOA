@@ -23,6 +23,8 @@ let faults = [];
 const guestCalls = [];
 /** 운영 DB에 0043이 없을 때처럼 늘 404 */
 let featureCalls = 0;
+/** 앱을 열 때 기록을 켠 회원 */
+const turnedOn = [];
 /** 기기 등록: endpoint → 회원. 보안 규칙처럼 남의 줄은 못 고치고 못 지움 */
 const devices = new Map();
 const tables = {
@@ -38,6 +40,7 @@ const rpcs = {
   login_email: (_, b) => Object.keys(NAMES).map((n) => (NAMES[n] === b.p_nick ? userRow(n).email : null)).find(Boolean) ?? null,
   invite_preview: (n) => ({ status: "ok", room_id: "f1000000-0000-4000-8000-000000000001", is_member: false, name: "시험 모임", game: "시험", inviter: "다온", meet_mode: "online", member_count: 1, guest_open: true, guest_return: false, playtime: 180, range_start: "2030-01-01", range_end: "2030-01-31", viewer: n }),
   nickname_available: () => true,
+  records_resume: (n) => (turnedOn.push(n), { skipped: false, added: 0, removed: 0, gone: 0 }),
 };
 const server = http.createServer((q, s) => {
   let raw = "";
@@ -186,20 +189,40 @@ const T = {
     assert.notEqual(await device(p), "https://device.invalid/left-by-A");
     await c.close();
   },
+  async "기록은 모두에게 늘 보이고, 꺼져 있던 회원은 앱을 열 때 켜짐"() {
+    turnedOn.length = 0;
+    const c = await open("B"), p = await go(c, "/me"); // B는 records_enabled: false
+    await sees(p, "바다#0002");
+    await until(async () => turnedOn.includes("B"), "B의 기록 켜기");
+    await none(p, /기록 모아보기/);
+    await p.getByRole("link", { name: "기록", exact: true }).first().click();
+    await p.waitForURL(base + "/records");
+    await sees(p, "나만의 기록을 모아보세요");
+    await btn(p, "카테고리 연결하기").click();
+    await sees(p, "어떤 일정을 모을까요?");
+    await p.setViewportSize({ width: 320, height: 640 });
+    await p.goto(base + "/");
+    const tabs = p.locator("[data-bottom-tab] a");
+    await tabs.first().waitFor();
+    assert.deepEqual((await tabs.allInnerTexts()).map((t) => t.trim()), ["홈", "모임방", "기록", "친구"]);
+    await c.close();
+    const a = await open("A"); // 이미 켜진 회원은 다시 부르지 않음
+    await sees(await go(a, "/me"), "가람#0001");
+    assert.ok(!turnedOn.includes("A"));
+    await a.close();
+  },
   async "계정 A→B 뒤 B의 프로필·설정 조회 실패: A 것이 남지 않고 재시도, 복구되면 B"() {
     for (const path of ["/profiles", "/user_settings"]) {
       faults = [];
       const c = await open("A"), p = await go(c, "/me");
       await sees(p, "가람#0001");
       await bell(p).waitFor();
-      await p.getByRole("link", { name: "기록" }).waitFor();
       faults = [{ path, who: "B", down: true }];
       const other = await switchInOtherTab(c, "B");
       for (const t of [p, other]) {
         await sees(t, RETRY);
         await none(t, /가람|a@fake/);
         assert.equal(await bell(t).count(), 0, "A의 알림 점");
-        assert.equal(await t.getByRole("link", { name: "기록" }).count(), 0, "A의 기록 탭");
       }
       faults = [];
       await p.bringToFront();

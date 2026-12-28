@@ -3,19 +3,15 @@
 import { useEffect, useMemo, useState } from "react";
 import Button from "@/components/common/Button";
 import Checkbox from "@/components/common/Checkbox";
-import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import { FlowerDot, useCategories, useDefaultCategoryName } from "@/components/calendar/CategorySheet";
 import { errorText } from "@/lib/data";
-import { collectFrom, enableRecords, previewRecords, resumeRecords, type Preview } from "@/lib/records/api";
+import { collectFrom, enableRecords, previewRecords, type Preview } from "@/lib/records/api";
 import { loadRecords } from "@/lib/records/store";
 import { COLLECT_RANGES, DEFAULT_KEY, type CollectRange, type SyncResult } from "@/lib/records/types";
-import { useSession } from "@/lib/session";
 import { sb } from "@/lib/supabase/client";
-import { SCALLOP_PATH } from "@/lib/icons";
-import { today } from "@/lib/time";
-import { RadioList, dotDate } from "./parts";
+import { RadioList } from "./parts";
 
 export { DEFAULT_KEY };
 
@@ -28,19 +24,13 @@ export function syncMessage(r: SyncResult | null | undefined) {
   return parts.join(" · ") || null;
 }
 
-/**
- * L-00 처음 켜기. 내 정보 스위치 · 카테고리 시트 · 확정 모임 카테고리에서 같은 시트를 엶.
- * initialCategory가 있으면 그 카테고리를 고른 채 2단계(지난 일정 범위)부터.
- * 예전에 켰다가 끈 사람(records_paused_at)은 "쉬는 동안의 일정도 가져올까요?"만 묻고 다시 켬.
- */
-export default function RecordsOnboarding({ onClose, onDone, initialCategory }: { onClose: () => void; onDone?: () => void; initialCategory?: string }) {
-  const { settings, refresh } = useSession();
+/** L-00 처음 연결하기: 모을 카테고리 → 지난 일정 범위 → 미리보기. 컬렉션이 없는 사람이 기록 탭에서 엶 */
+export default function RecordsOnboarding({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
-  const paused = settings?.records_paused_at ?? null;
-  const [step, setStep] = useState<"intro" | "pick" | "range" | "preview" | "resume">(paused ? "resume" : initialCategory ? "range" : "intro");
-  const [picked, setPicked] = useState<string[]>(initialCategory ? [initialCategory] : []);
+  const [step, setStep] = useState<"pick" | "range" | "preview">("pick");
+  const [picked, setPicked] = useState<string[]>([]);
   const [range, setRange] = useState<CollectRange>("all");
   const [names, setNames] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -91,13 +81,11 @@ export default function RecordsOnboarding({ onClose, onDone, initialCategory }: 
     setBusy(true);
     try {
       const res = await run();
-      await refresh();
       await loadRecords({ sync: false }).catch(() => {});
-      toast(syncMessage(res) ?? "기록 모아보기를 켰어요");
-      onDone?.();
+      toast(syncMessage(res) ?? "카테고리를 연결했어요");
       onClose();
     } catch (e) {
-      toast(errorText(e, "켜지 못했어요. 다시 시도해주세요."));
+      toast(errorText(e, "연결하지 못했어요. 다시 시도해주세요."));
       setBusy(false);
     }
   };
@@ -113,52 +101,9 @@ export default function RecordsOnboarding({ onClose, onDone, initialCategory }: 
   const countOf = (k: string) =>
     (preview?.by_category ?? []).filter((b) => (b.category_id ?? DEFAULT_KEY) === k && (k !== DEFAULT_KEY || b.kind === "event")).reduce((s, b) => s + b.count, 0);
 
-  if (step === "resume")
-    return (
-      // 묻기만 하는 창이라 바텀시트 대신 확인 팝업 (선택지 2개 + 취소)
-      <Modal
-        open
-        onClose={() => !busy && onClose()}
-        title="기록 모아보기를 다시 켤까요?"
-        description={
-          <>
-            쉬는 동안({dotDate(paused!.slice(0, 10))}~{dotDate(today())})의 일정도 가져올까요?
-            <br />
-            모아 둔 기록과 연결한 카테고리는 그대로예요. 건너뛰면 그 기간의 일정은 기록에 들어오지 않아요.
-          </>
-        }
-        actions={[
-          { label: "가져오기", onClick: () => !busy && finish(() => resumeRecords(true)) },
-          { label: "건너뛰기", soft: true, onClick: () => !busy && finish(() => resumeRecords(false)) },
-        ]}
-      />
-    );
-
-  if (step === "intro")
-    return (
-      <Sheet open onClose={onClose}>
-        <div className="flex flex-col items-center gap-2 px-2 pb-2 pt-6 text-center">
-          <svg width="80" height="80" viewBox="0 0 24 24" aria-hidden>
-            <path d={SCALLOP_PATH} className="fill-lime" />
-            <circle cx="12" cy="12" r="3.2" className="fill-navy" />
-          </svg>
-          <h2 className="pt-2 text-title2">나만의 기록을 모아보세요</h2>
-          <p className="text-body leading-normal text-sub">캘린더에 등록한 일정으로 작품과 함께한 친구를 모아볼 수 있어요</p>
-          <div className="flex w-full flex-col gap-1 pt-5">
-            <Button block size="lg" onClick={() => setStep("pick")}>
-              기록 시작하기
-            </Button>
-            <button type="button" onClick={onClose} className="h-11 text-body font-semibold text-sub">
-              다음에 할게요
-            </button>
-          </div>
-        </div>
-      </Sheet>
-    );
-
   const stepNo = step === "pick" ? 1 : step === "range" ? 2 : 3;
   const title = step === "pick" ? "어떤 일정을 모을까요?" : step === "range" ? "지난 일정도 넣을까요?" : `지난 일정 ${preview?.total ?? 0}개가 들어가요`;
-  const back = step === "pick" ? () => setStep("intro") : step === "range" ? () => setStep("pick") : () => setStep("range");
+  const back = step === "pick" ? onClose : step === "range" ? () => setStep("pick") : () => setStep("range");
 
   return (
     <Sheet
@@ -169,7 +114,7 @@ export default function RecordsOnboarding({ onClose, onDone, initialCategory }: 
       footer={
         <div className="flex gap-2">
           <Button variant="ghost" disabled={busy} onClick={back}>
-            이전
+            {step === "pick" ? "취소" : "이전"}
           </Button>
           {step === "pick" && (
             <Button block disabled={!picked.length} onClick={() => setStep("range")}>
@@ -207,7 +152,7 @@ export default function RecordsOnboarding({ onClose, onDone, initialCategory }: 
               </span>
             </Checkbox>
           ))}
-          <p className="pt-3 text-caption leading-normal text-sub">확정된 모임은 모임방 확정 화면에서 내 카테고리를 고르면 같이 모여요.</p>
+          <p className="pt-3 text-caption leading-normal text-sub">확정된 모임은 모임방에서 내 카테고리를 고르면 같이 모여요.</p>
         </div>
       )}
       {step === "range" && <RadioList label="지난 일정 범위" options={COLLECT_RANGES} value={range} onPick={setRange} />}

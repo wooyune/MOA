@@ -884,7 +884,7 @@ function MeetingCard({ seg, onClose, onRemoved, onCategory }: { seg: Segment | n
               </span>
             ))}
           </div>
-          {ev.meeting_room_id && me && <MeetingCategory roomId={ev.meeting_room_id} me={me} askRecords={false} onSaved={onCategory} />}
+          {ev.meeting_room_id && me && <MeetingCategory roomId={ev.meeting_room_id} me={me} onSaved={onCategory} />}
           <p className="rounded-lg bg-cream p-3 text-caption font-normal text-sub">
             {gone ? "모임방은 없어졌지만 내 캘린더에는 기록으로 남아 있어요." : "확정된 모임은 여기서 고칠 수 없어요. 바꾸려면 모임방에서 변경을 요청해요."}
           </p>

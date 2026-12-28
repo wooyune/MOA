@@ -44,14 +44,14 @@ export default function CreateRoom() {
   const me = user?.id;
   const [titles, setTitles] = useState<string[]>([]);
   useEffect(() => {
-    if (!me || !settings?.records_enabled) return;
+    if (!me) return;
     let live = true;
     void sb().from("record_works").select("title").eq("user_id", me).order("created_at", { ascending: false }).limit(200)
       .then(({ data }) => {
         if (live && data) setTitles([...new Set(data.map((row) => row.title as string).filter((v) => v.length <= 20))]);
       });
     return () => { live = false; };
-  }, [me, settings?.records_enabled]);
+  }, [me]);
   const [play, setPlay] = useState<number | null>(null);
   /** 진행 방식. 고르지 않으면 만들 수 없음 */
   const [mode, setMode] = useState<Mode | null>(null);
@@ -130,9 +130,9 @@ export default function CreateRoom() {
     <TextField
       label="작품명 또는 게임명"
       placeholder="예: 안개 속 저택"
-      hint={settings?.records_enabled ? "기록에 모을 때 작품명으로 쓰여요." : undefined}
+      hint="기록에 모을 때 작품명으로 쓰여요."
       autoFocus
-      list={settings?.records_enabled && titles.length ? "my-work-titles" : undefined}
+      list={titles.length ? "my-work-titles" : undefined}
       value={game}
       maxLength={20}
       showCount
@@ -233,7 +233,7 @@ export default function CreateRoom() {
           <div className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
             <div className="flex min-w-0 flex-col gap-5">
               {gameField}
-              {settings?.records_enabled && <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>}
+              <datalist id="my-work-titles">{titles.map((title) => <option key={title} value={title} />)}</datalist>
               <ModeField required mode={mode} setMode={setMode} hint="온라인과 오프라인 중 하나를 골라야 만들 수 있어요. 멤버마다 온라인과 오프라인 가능일을 따로 정해 둘 수 있어요." />
               {timeField}
               {capField}

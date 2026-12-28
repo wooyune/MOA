@@ -1,9 +1,9 @@
 import { Suspense } from "react";
-import WorkPage from "@/components/records/WorkPage";
+import WorkDetail from "@/components/records/WorkDetail";
 
 async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <WorkPage key={id} id={id} />;
+  return <WorkDetail key={id} id={id} />;
 }
 
 // L-04 작품 상세 (모바일 전체 화면. PC는 목록 오른쪽 패널로도 열림)

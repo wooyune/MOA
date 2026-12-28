@@ -14,7 +14,6 @@ import { createEvent, createEvents, deleteEvent, errorText, updateEvent, type Ev
 import { playsFromEvent } from "@/lib/records/api";
 import { resolveSource } from "@/lib/records/store";
 import { reportFail } from "@/lib/report";
-import { useSession } from "@/lib/session";
 import { isRepeating, ordered, periodDraft, type EventRow } from "@/lib/schedule";
 import { addDays, dateLabel, DAY, diffDays, rangeLabel, weekday, WEEKDAYS, type DateStr } from "@/lib/time";
 import DateField, { dayName, type Period } from "./DateField";
@@ -83,7 +82,6 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | "leave" | null>(null);
-  const { settings } = useSession();
   const repeating = !!ev && isRepeating(ev);
 
   const span = period && periodDraft(period.from, period.to, timed ? { start, end } : null);
@@ -147,24 +145,22 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
       else await updateEvent(target.event, target.occurrence, draft(), scope);
     }, picks && picks.length > 1 ? `일정 ${picks.length}개를 저장했어요` : "일정을 저장했어요");
 
-  // 나의 기록을 켰으면: 지우는 일정에서 나온 기록이 있을 때 남길지·같이 지울지 먼저 물음
+  // 지우는 일정에서 나온 기록이 있을 때 남길지·같이 지울지 먼저 물음
   const [recordAsk, setRecordAsk] = useState<{ scope: "all" | "this" | "after"; ids: string[] } | null>(null);
   const remove = async (scope: "all" | "this" | "after") => {
     if (target.mode !== "edit") return;
-    if (settings?.records_enabled) {
-      let ids: string[];
-      try {
-        ids = await playsFromEvent(target.event, target.occurrence, scope);
-      } catch (e) {
-        // 기록이 있는지 모른 채 지우지 않음
-        reportFail("event", "delete", e);
-        return toast(errorText(e, "연결된 기록을 확인하지 못해 지우지 않았어요. 다시 시도해주세요."));
-      }
-      if (ids.length) {
-        setAsk(null);
-        setRecordAsk({ scope, ids });
-        return;
-      }
+    let ids: string[];
+    try {
+      ids = await playsFromEvent(target.event, target.occurrence, scope);
+    } catch (e) {
+      // 기록이 있는지 모른 채 지우지 않음
+      reportFail("event", "delete", e);
+      return toast(errorText(e, "연결된 기록을 확인하지 못해 지우지 않았어요. 다시 시도해주세요."));
+    }
+    if (ids.length) {
+      setAsk(null);
+      setRecordAsk({ scope, ids });
+      return;
     }
     return removeWith(scope, null);
   };

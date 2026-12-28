@@ -60,10 +60,10 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 | L-00~L-06 (나의 기록 1단계) | `components/records/*`, `lib/records/*`, `app/(main)/records/*` | 완료 (실DB `0024` 적용, 임시 계정으로 켜기 → 카테고리 고르기 → 미리보기 → 목록·작품 상세·PC 확인 뒤 계정 삭제) |
 
 **나의 기록 (1단계, `0024_records.sql`)**
-- 계획 문서 "MOA 나의 기록 디자인·개발 계획"의 1단계. 켠 사람만(`user_settings.records_enabled`) 하단 탭에 "기록". 연결한 카테고리(또는 "기본", 확정 모임은 `room_members.category_id`)의 **끝난** 일정만 `record_plays`에 한 줄. 예정·진행 중은 저장하지 않고 `lib/records/upcoming.ts`가 계산.
+- 계획 문서 "MOA 나의 기록 디자인·개발 계획"의 1단계. 하단 탭 "기록"은 **모두에게 늘 보임**(이누 요청 2026-12-28, 마이그레이션 없음): 켜고 끄는 스위치와 [기록 시작하기] 단계를 없애고, `records_enabled`가 false면 앱을 열 때 `lib/session.tsx`가 `records_resume`으로 켬(서버 함수가 이 값을 봄). 어떤 일정을 모을지는 본인이 카테고리를 연결해야 정해짐. 연결한 카테고리(또는 "기본", 확정 모임은 `room_members.category_id`)의 **끝난** 일정만 `record_plays`에 한 줄. 예정·진행 중은 저장하지 않고 `lib/records/upcoming.ts`가 계산.
 - 원본 키: 개인 일정 `e:<events.series_id>:<날짜>`, 확정 모임 `m:<room_id>`. `events.series_id`는 반복 일정을 "이 날만/이후 전부"로 쪼개도 같은 묶음(`lib/data.ts`가 이어 줌, 새 일정은 트리거가 자기 id).
 - 수집은 `records_sync()`(security invoker, 1분 throttle). 기록 탭을 열 때·켜기·연결을 바꿀 때 부름. 사라진 회차는 입력이 없으면 지우고, 입력이 있으면 `source_gone`. 연결을 끊은 카테고리·`collect_from` 이전·쉬는 기간(`records_gaps`)은 건드리지 않음.
-- 지운 작품의 원본 키는 `record_skips`에 남아 다시 수집되지 않음(계획 문서에 없던 표). 기록 전체 삭제는 컬렉션·연결까지 지우고 메뉴를 숨김.
+- 지운 작품의 원본 키는 `record_skips`에 남아 다시 수집되지 않음(계획 문서에 없던 표). 기록 전체 삭제는 컬렉션·연결까지 지움(메뉴는 그대로).
 - 컬렉션 관리: 줄마다 ⋯(고치기 · 연결 해제 · 기록 옮기기 · 삭제). 연결을 끊을 때 "후기·별점 없는 자동 기록 지우기"를 고를 수 있음(`lib/records/api.ts` `pruneAutoRecords`, 손댄 회차·작품은 남김).
 - `0024b_records_collection_edited.sql`: 직접 옮긴 작품(`record_works.collection_edited`)은 수집이 연결 컬렉션으로 되돌리지 않음. 실DB 적용됨(2026-12-17).
 - `0024c_records_keep_source.sql`(실DB 적용됨, 2026-12-17): 일정 날짜를 옮기면 `records_move_occurrence`가 회차를 같은 줄 그대로 옮김(`lib/data.ts` updateEvent). 원본이 없어진 회차는 `records_resolve_source`로 남기기(직접 넣은 기록으로 전환, 다시 묻지 않음)·지우기. 일정 삭제 때 기록이 있으면 먼저 물음(EventEditor). 점검 `supabase/tests/records_0024c.sql`.
@@ -195,7 +195,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 ## 6. 반응형 규칙
 
 - 기준은 Tailwind `md` (768px). **768px 이상은 태블릿 포함 PC 화면**입니다.
-- 모바일: 하단 탭(홈 · 모임방 · 친구). 홈은 위 두 탭 [내 일정 | 모임 가능일], 내 일정은 캘린더 아래 그날 목록 + 전체 화면 시간표 칸, 모임방·친구 시간표는 캘린더 아래 바텀시트
+- 모바일: 하단 탭(홈 · 모임방 · 기록 · 친구). 홈은 위 두 탭 [내 일정 | 모임 가능일], 내 일정은 캘린더 아래 그날 목록 + 전체 화면 시간표 칸, 모임방·친구 시간표는 캘린더 아래 바텀시트
 - PC: 메뉴가 헤더 가운데로 올라가고 하단 탭은 숨김. 캘린더와 시간표를 나란히 보여주고 바텀시트는 쓰지 않음
 
 ## 7. 꼭 지켜야 할 핵심 결정 (요약, 자세한 건 docs)
