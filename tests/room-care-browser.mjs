@@ -554,6 +554,46 @@ const T = {
     await p.getByText("이때 되는지 다시 물었어요").waitFor({ state: "detached" });
     await c.close();
   },
+  async "홈 확정 안내: 모두 응답한 방을 방장에게만 보이고, [나중에]와 확정 뒤에는 숨김"() {
+    for (const wide of [false, true]) {
+      const long = "아주 긴 이름의 금요일 저녁 크툴루의 부름 캠페인 모임방";
+      const wait = room(4, { name: "응답 기다리는 방" });
+      wait.room_members[1].submitted_at = null;
+      reset({ rooms: [room(1, { name: long }), room(2), room(3), wait, room(5, { name: "자리 남은 방", capacity: 9 })] });
+      const card = (p) => p.getByRole("region", { name: "확정을 기다리는 모임" });
+      const g = await open(NA, wide);
+      const q = await go(g, "/");
+      await btn(q, "일정 추가").waitFor();
+      await q.waitForTimeout(500);
+      assert.equal(await card(q).count(), 0, "방장이 아니면 안 보임");
+      await g.close();
+      const c = await open(HOST, wide);
+      const p = await go(c, "/");
+      await card(p).getByText("3명 모두 응답 · 추천 일정 보기").first().waitFor();
+      assert.equal(await card(p).getByRole("listitem").count(), 2);
+      await card(p).getByRole("link", { name: "모임방 1개 더 보기" }).waitFor();
+      for (const t of ["응답 기다리는 방", "자리 남은 방"]) assert.equal(await card(p).getByText(t).count(), 0, t);
+      await fits(p, "확정안내-홈");
+      await card(p).getByRole("link", { name: new RegExp(long) }).click();
+      await p.waitForURL(`**/rooms/${R(1)}`);
+      // 확정하면 빠짐
+      Object.assign(w.rooms[0], { confirmed_date: day(3), confirmed_start: 1140 });
+      await p.goto(base + "/");
+      await card(p).waitFor();
+      assert.equal(await card(p).getByText(long).count(), 0);
+      // [나중에]는 다시 열어도 숨고, 새로 다 모인 방은 바로 보임
+      await card(p).getByRole("button", { name: "나중에" }).click();
+      await card(p).waitFor({ state: "detached" });
+      await p.reload();
+      await btn(p, "일정 추가").waitFor();
+      await p.waitForTimeout(500);
+      assert.equal(await card(p).count(), 0);
+      wait.room_members[1].submitted_at = "2026-01-02T00:00:00Z";
+      await p.reload();
+      await card(p).getByText("응답 기다리는 방").waitFor();
+      await c.close();
+    }
+  },
   async "처음 안내: 홈은 회원에게, 모임방은 방장과 참여자에게 저마다 한 번만"() {
     for (const wide of [false, true]) {
       const NEW = { notify: { offline_routine: false } };

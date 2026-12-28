@@ -2,8 +2,21 @@ import type { RoomLink } from "./links";
 import type { Options } from "./records/roomDraft";
 import type { Group } from "./records/social";
 import type { Person } from "./records/types";
-import { isDateOnly, memberName, PREF_OPTIONS, type MemberRow, type RoomRow } from "./room";
+import { isDateOnly, memberName, PREF_OPTIONS, roomComplete, type MemberRow, type RoomRow } from "./room";
 import { DAY, dateLabel, endLabel, hhmm, type DateStr } from "./time";
+
+// ───────────────────────── 확정 안내 (홈) ─────────────────────────
+/** [나중에]를 누르면 이만큼 뒤에 다시 보임 */
+export const CONFIRM_LATER_DAYS = 3;
+/** 방 id → 다시 보일 날 */
+export type LaterMap = Record<string, DateStr>;
+/** 방장이 확정할 차례인 방: 정원이 차고 모두 응답함("후보가 나왔어요" 알림과 같은 때), 날짜 범위가 남아 있음. 오래 기다린 방 먼저 */
+export function toConfirm<T extends Pick<RoomRow, "id" | "capacity" | "range_end" | "created_at"> & { answers: Pick<MemberRow, "submitted_at">[] }>(rooms: T[], later: LaterMap, t: DateStr) {
+  return rooms
+    .filter((r) => roomComplete(r, r.answers) && r.range_end >= t && !(later[r.id] > t))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))
+    .map((r) => ({ ...r, people: r.answers.length }));
+}
 
 // ───────────────────────── 재조율 요청 ─────────────────────────
 export type RecheckStatus = "pending" | "yes" | "other" | "no" | "closed";
