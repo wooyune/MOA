@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
 import Icon from "@/components/common/Icon";
@@ -12,11 +12,12 @@ import TopBar from "@/components/layout/TopBar";
 import { hasHome, MODE_NAME, STATUS_NAME } from "@/lib/avail";
 import { askResponse, confirmRoom, isConflict, linkRoomHome, saveRoomResponse, setHomeDays, undoChange, undoLink } from "@/lib/availApi";
 import { errorText } from "@/lib/data";
+import { askedId, hasInfo, isExpired, isOpen, recheckDue, recheckWhen, type Recheck } from "@/lib/roomCare";
 import { inviteUrl, isDateOnly, memberName, peopleText, playLabel } from "@/lib/room";
 import { reportFail, type Work } from "@/lib/report";
 import { countDays, dayView, draftItems, guestMap, homeDiff, roomSpan, type Draft } from "@/lib/roomDays";
 import { rpc } from "@/lib/supabase/client";
-import { dateLabel, shortDate, type DateStr } from "@/lib/time";
+import { dateLabel, shortDate, today, type DateStr } from "@/lib/time";
 import type { SlotMap } from "@/lib/schedule";
 import { useIsPC } from "@/lib/useMedia";
 import Alternatives from "./Alternatives";
@@ -29,9 +30,13 @@ import HostGuide, { CONFIRM_LABEL } from "./HostGuide";
 import MembersSheet from "./MembersSheet";
 import ResponseEditor from "./ResponseEditor";
 import { baseText, DayAction, DayInfo, DayRow, Recs, RoomCalendar, ViewNote, ViewPill } from "./RoomBoard";
+import { NextRoomSheet, SeriesCard } from "./NextRoom";
+import { RecheckCard, RecheckList, RecheckSheet } from "./Recheck";
 import RoomConfirmed, { type ConfirmedOver } from "./RoomConfirmed";
 import { BottomBar, CARD, Line, Note, pendingOf, Tag } from "./RoomParts";
+import RoomInfoCard, { RoomInfoSheet } from "./RoomInfoCard";
 import RoomSettings, { ModeAsk } from "./RoomSettings";
+import { NoticeSheet, ShareSheet } from "./ShareRoom";
 import { useBoard, type View } from "./useBoard";
 import { useHomeAvail } from "./useHomeAvail";
 import type { PageNav } from "./usePage";
@@ -44,6 +49,8 @@ type Props = {
   reload: () => Promise<void>;
   /** 게스트: 응답을 칸 전체로 저장 */
   guestSave?: (map: SlotMap) => Promise<void>;
+  /** 게스트: 재조율 요청에 답 */
+  guestAnswer?: (id: string, answer: "yes" | "no" | "other") => Promise<void>;
   /** 게스트 화면의 ⋯ 메뉴와 안내 */
   right?: ReactNode;
   top?: ReactNode;
@@ -65,7 +72,7 @@ type Props = {
  * 모임방 상세. 회원과 게스트가 같이 씀.
  * 모바일은 상세 → 달력 보기 / 날짜 상세(시트) / 내 응답 수정, PC는 왼쪽 달력 · 오른쪽 추천 · 아래 고른 날.
  */
-export default function RoomFlow({ data, me, nav, reload, guestSave, right, top, stale, hold, onInvite, onMember, onKick, onTransfer, onLeave, onDelete, onGuideDone }: Props) {
+export default function RoomFlow({ data, me, nav, reload, guestSave, guestAnswer, right, top, stale, hold, onInvite, onMember, onKick, onTransfer, onLeave, onDelete, onGuideDone }: Props) {
   const { room } = data;
   const toast = useToast();
   const pc = useIsPC();
@@ -85,7 +92,11 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
 
   const [picked, setPicked] = useState<DateStr | null>(null);
   const [start, setStart] = useState<number | null>(null);
-  const [over, setOver] = useState<"day" | "members" | "confirm" | "alts" | "direct" | null>(null);
+  const [over, setOver] = useState<"day" | "members" | "confirm" | "alts" | "direct" | "move" | "recheck" | "info" | "next" | "share" | "notice" | null>(null);
+  /** 물어볼 시각의 처음 값 */
+  const [askAt, setAskAt] = useState<number | null>(null);
+  /** [다른 시간 고르기]로 응답을 고치는 중인 재조율 요청 */
+  const [replying, setReplying] = useState<string | null>(null);
   const [done, setDone] = useState<ConfirmedOver>(null);
   const [ask, setAsk] = useState<"link" | "mode" | null>(null);
   /** [이 날짜 불가]를 홈에도 넣을지 묻는 날 */
@@ -173,6 +184,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
     }) : undefined);
   };
   const openEdit = () => {
+    setReplying(null);
     setRev(mine.response_rev ?? 0);
     setConflict(false);
     setOver(null);
@@ -181,6 +193,8 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   const saveEdit = async (draft: Draft, toHome: Draft) => {
     try {
       await store(draft, conflict ? (mine.response_rev ?? 0) : rev, mine.submitted_at ? "내 응답을 저장했어요" : "응답을 제출했어요", toHome);
+      // 응답은 저장됐으니, 답을 못 보내도 저장은 그대로 두고 요청 카드가 남음
+      if (replying) await answer(replying, "other").catch((e) => report("respond", e));
       nav.back();
     } catch (e) {
       if (isConflict(e)) {
@@ -204,6 +218,47 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       setOver(null);
     }, "바꾸지 못했어요. 다시 시도해주세요.", "respond");
   };
+  // ── 재조율 요청
+  const mineAsks = talking ? data.rechecks.filter((r) => askedId(r) === me) : [];
+  const received = mineAsks.filter((r) => isOpen(r));
+  /** 답하지 못한 채 막 지난 요청. 알림을 보고 들어온 사람이 헷갈리지 않게 그날만 알려 줌 */
+  const missed = mineAsks.filter((r) => isExpired(r) && r.date >= today());
+  // 화면을 열어 둔 채 시간이 지나면 그때 다시 그려 답하기 버튼을 없앰
+  const [tick, setTick] = useState(0);
+  const nextDue = talking ? Math.min(...data.rechecks.filter((r) => isOpen(r)).map(recheckDue)) : Infinity;
+  useEffect(() => {
+    if (nextDue === Infinity) return;
+    // 폰이 잠들면 타이머가 밀리니 길어도 1분마다 다시 봄
+    const t = setTimeout(() => setTick((n) => n + 1), Math.min(6e4, Math.max(0, nextDue - Date.now()) + 500));
+    return () => clearTimeout(t);
+  }, [nextDue, tick]);
+  const answer = async (id: string, a: "yes" | "no" | "other") => {
+    if (guestAnswer) return guestAnswer(id, a);
+    await rpc("answer_recheck", { p_id: id, p_answer: a });
+    await reload();
+  };
+  const reply = (r: Recheck, a: "yes" | "no") =>
+    act(async () => {
+      try {
+        await answer(r.id, a);
+        toast(a === "yes" ? `${recheckWhen(r)}에 된다고 답했어요` : "어렵다고 답했어요. 내 응답은 그대로예요");
+      } catch (e) {
+        await reload();
+        throw e;
+      }
+    }, "답을 보내지 못했어요. 다시 시도해주세요.", "respond");
+  const sendAsk = async (at: number, who: string[]) => {
+    if (!day) return;
+    try {
+      const n = await rpc<number>("send_recheck", { p_room: room.id, p_date: day, p_start: at, p_who: who });
+      setOver(null);
+      await reload();
+      toast(n ? `${n}명에게 물어봤어요${n < who.length ? ". 나머지는 오늘 더 물을 수 없어요" : ""}` : "이미 물어봤거나 오늘은 더 물을 수 없어요");
+    } catch (e) {
+      report("send", e);
+      toast(errorText(e, "요청을 보내지 못했어요. 다시 시도해주세요."));
+    }
+  };
   const askReply = () =>
     act(async () => {
       const n = await askResponse(room.id);
@@ -216,6 +271,18 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       () => toast("초대 링크를 복사했어요"),
       () => toast("복사하지 못했어요. 멤버 초대에서 링크를 길게 눌러 복사해 주세요."),
     );
+  /** 확정된 채로 날짜·시간만 바꿈 */
+  const move = async (date: DateStr, at: number | null) => {
+    try {
+      await rpc("change_confirmed", { p_room: room.id, p_date: date, p_start: at });
+      setOver(null);
+      await reload();
+      toast("일정을 바꿨어요. 참여한 회원의 캘린더도 바뀌었어요");
+    } catch (e) {
+      reportFail("room", "confirm", e);
+      toast(errorText(e, "바꾸지 못했어요. 다시 시도해주세요."));
+    }
+  };
   /** 연속으로 눌러도 한 번만 보냄 (창을 닫았다 다시 열어도) */
   const confirming = useRef(false);
   const confirm = async (at: number | null, date = day, direct = false) => {
@@ -331,9 +398,25 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
           </button>
         </div>
       )}
+      {received.map((r) => (
+        <RecheckCard
+          key={r.id}
+          r={r}
+          hostName={hostName}
+          events={data.myEvents}
+          busy={busy}
+          onAnswer={(a) => void reply(r, a)}
+          onOther={() => {
+            pick(r.date);
+            openEdit();
+            setReplying(r.id);
+          }}
+        />
+      ))}
+      {missed.length > 0 && <Note>{missed.map(recheckWhen).join(", ")}에 되는지 물은 요청은 답할 시간이 지났어요. 내 응답은 그대로예요.</Note>}
       {first && <FirstCard src={src} home={home} failed={failed} onRetry={reloadHome} onEdit={openEdit} />}
       {confirmed && (
-        <RoomConfirmed data={data} me={me} guest={guest} ended={ended} people={people} over={done} setOver={setDone} reload={reload} onCopy={copy} onSettings={() => nav.go("set")} />
+        <RoomConfirmed data={data} me={me} guest={guest} ended={ended} people={people} over={done} setOver={setDone} reload={reload} onSettings={() => nav.go("set")} onInfo={isHost && !ended ? () => setOver("info") : undefined} onMove={() => setOver("move")} onNext={() => setOver("next")} />
       )}
     </>
   );
@@ -368,6 +451,23 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
           />
         )}
       </section>
+      {talking && isHost && (
+        <RecheckList
+          b={b}
+          list={data.rechecks}
+          busy={busy}
+          onDay={(d) => {
+            pick(span.includes(d) ? d : (span[0] ?? d));
+            if (!pc) setOver("day");
+          }}
+          onCancel={(r) =>
+            void act(async () => {
+              await rpc("cancel_recheck", { p_id: r.id }).finally(reload);
+              toast("요청을 취소했어요");
+            }, "취소하지 못했어요. 다시 시도해주세요.")
+          }
+        />
+      )}
       {talking && !guest && mine.submitted_at && !linked && (
         <section className="rounded-xl bg-routine px-4 py-3.5">
           <p className="text-sm font-bold">{legacy ? "예전에 낸 응답을 그대로 쓰고 있어요" : "이 모임에서만 쓰는 응답이에요"}</p>
@@ -379,6 +479,13 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
           )}
         </section>
       )}
+    </>
+  );
+  /** 조율 중에도 적어 둔 안내와 회차를 보여 줌. 확정된 뒤에는 RoomConfirmed */
+  const about = !confirmed && (hasInfo(data.info) || !!room.series_id) && (
+    <>
+      <RoomInfoCard info={data.info} onEdit={isHost && talking && hasInfo(data.info) ? () => setOver("info") : undefined} />
+      {!guest && <SeriesCard room={room} episodes={data.episodes} />}
     </>
   );
   const recs = !confirmed && (
@@ -401,7 +508,16 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
   );
   const dayInfo = (title: boolean) =>
     day && (
-      <DayInfo b={b} src={src} me={me} date={day} start={start} onStart={setStart} title={title} onOff={talking && !busy ? () => offDay(day) : undefined} onEdit={talking ? openEdit : undefined} />
+      <DayInfo b={b} src={src} me={me} date={day} start={start} onStart={setStart} title={title} onOff={talking && !busy ? () => offDay(day) : undefined} onEdit={talking ? openEdit : undefined}
+        onRecheck={
+          isHost && talking
+            ? (at) => {
+                setAskAt(at);
+                setOver("recheck");
+              }
+            : undefined
+        }
+      />
     );
   const dayAct = day && talking && <DayAction b={b} isHost={isHost} hostName={hostName} date={day} start={start} onConfirm={() => setOver("confirm")} />;
 
@@ -439,7 +555,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
         <>
           <Bar title="모임 설정" onBack={nav.back} />
           <div className={wrap}>
-            <RoomSettings room={room} me={me} isHost={isHost} countText={countText} reload={reload} onMembers={() => setOver("members")} onTransfer={() => onTransfer?.()} onLeave={() => onLeave?.()} onDelete={() => onDelete?.()} />
+            <RoomSettings room={room} me={me} isHost={isHost} countText={countText} reload={reload} onMembers={() => setOver("members")} onTransfer={() => onTransfer?.()} onLeave={() => onLeave?.()} onDelete={() => onDelete?.()} info={data.info} episodes={data.episodes} onInfo={() => setOver("info")} />
           </div>
         </>
       ) : page === "cal" && !pc && !confirmed ? (
@@ -464,6 +580,11 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
               title={room.name}
               right={
                 <span className="flex items-center gap-2">
+                  {pc && !guest && !ended && (
+                    <Button variant="ghost" onClick={() => setOver("share")}>
+                      모임 공유
+                    </Button>
+                  )}
                   {pc && !guest && (
                     <Button variant="ghost" onClick={() => nav.go("set")}>
                       모임 설정
@@ -475,9 +596,16 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                     </Button>
                   )}
                   {!pc && !guest && (
-                    <button type="button" aria-label="모임 설정" onClick={() => nav.go("set")} className="flex size-11 items-center justify-center">
-                      <Icon name="more" size={24} />
-                    </button>
+                    <span className="flex">
+                      {!ended && (
+                        <button type="button" aria-label="모임 공유" onClick={() => setOver("share")} className="flex size-11 items-center justify-center">
+                          <Icon name="share" size={22} />
+                        </button>
+                      )}
+                      <button type="button" aria-label="모임 설정" onClick={() => nav.go("set")} className="flex size-11 items-center justify-center">
+                        <Icon name="more" size={24} />
+                      </button>
+                    </span>
                   )}
                   {right}
                 </span>
@@ -496,7 +624,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
             </div>
             {modeCard}
             {confirmed ? (
-              <div className="flex w-full flex-col gap-4 md:max-w-2xl">{cards}</div>
+              <div className="flex w-full flex-col gap-4">{cards}</div>
             ) : pc ? (
               <>
                 <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start gap-5">
@@ -507,6 +635,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                     {cards}
                     {recs}
                     {status}
+                    {about}
                   </div>
                 </div>
                 {day && (
@@ -524,6 +653,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
                 <Button size="lg" block variant="soft" onClick={() => nav.go("cal")}>
                   달력 보기
                 </Button>
+                {about}
               </>
             )}
           </div>
@@ -572,6 +702,10 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
       )}
       {over === "confirm" && day && talking && isHost && <ConfirmSheet key={day} b={b} date={day} start={start} onConfirm={(at) => confirm(at)} onClose={() => setOver(null)} />}
       {over === "direct" && talking && isHost && <DirectConfirm b={b} onConfirm={(d, at) => confirm(at, d, true)} onClose={() => setOver(null)} />}
+      {over === "move" && confirmed && !ended && isHost && <DirectConfirm b={b} change onConfirm={move} onClose={() => setOver(null)} />}
+      {over === "recheck" && day && talking && isHost && <RecheckSheet b={b} date={day} start={askAt} onSend={sendAsk} onClose={() => setOver(null)} />}
+      {over === "info" && isHost && !ended && <RoomInfoSheet room={room} info={data.info} onClose={() => setOver(null)} onSaved={reload} />}
+      {over === "next" && !guest && <NextRoomSheet room={room} me={me} info={data.info} episodes={data.episodes} onClose={() => setOver(null)} />}
       {over === "alts" && (
         <Alternatives
           b={b}
@@ -587,6 +721,17 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, right, top,
           onClose={() => setOver(null)}
         />
       )}
+      {over === "share" && (
+        <ShareSheet
+          onCopy={() => {
+            setOver(null);
+            void copy();
+          }}
+          onNotice={() => setOver("notice")}
+          onClose={() => setOver(null)}
+        />
+      )}
+      {over === "notice" && <NoticeSheet room={room} info={data.info} onClose={() => setOver(null)} />}
       <ModeAsk
         open={ask === "mode"}
         onClose={() => setAsk(null)}

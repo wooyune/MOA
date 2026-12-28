@@ -8,9 +8,9 @@ import type { AdminTab } from "@/lib/admin";
 import SameUser from "./SameUser";
 
 /** 운영자 화면 틀. PC는 왼쪽 메뉴, 모바일은 위쪽 가로 메뉴 */
-export default function AdminShell({ tabs, current, children }: { tabs: readonly AdminTab[]; current: string; children: ReactNode }) {
+export default function AdminShell({ uid, tabs, current, children }: { uid: string; tabs: readonly AdminTab[]; current: string; children: ReactNode }) {
   return (
-    <SameUser>
+    <SameUser uid={uid}>
       <div className="flex min-h-dvh flex-1 flex-col md:flex-row">
         <div className="sticky top-0 z-30 flex flex-col border-b border-line bg-cream pt-[env(safe-area-inset-top)] md:h-dvh md:w-56 md:shrink-0 md:border-b-0 md:border-r md:p-4">
           <div className="flex h-14 items-center justify-between px-4 md:px-2">

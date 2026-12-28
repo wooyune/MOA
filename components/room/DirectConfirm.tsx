@@ -16,21 +16,22 @@ const MINUTES = ["00분", "30분"];
 
 /**
  * 방장이 날짜와 시간을 직접 정해 확정. 추천에 없는 날, 조율 기간 밖, 아직 모두 응답하지 않은 때도 됨.
- * (이미 말로 정한 날을 멤버가 각자 일정에 넣으면 그날이 추천에서 빠지기 때문)
+ * change면 확정된 채로 날짜·시간만 바꿈. (이미 말로 정한 날을 멤버가 각자 일정에 넣으면 그날이 추천에서 빠지기 때문)
  */
-export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onConfirm: (date: DateStr, start: number | null) => Promise<void>; onClose: () => void }) {
+export default function DirectConfirm({ b, change, onConfirm, onClose }: { b: Board; /** 확정된 일정을 다시 조율하지 않고 바꿀 때 */ change?: boolean; onConfirm: (date: DateStr, start: number | null) => Promise<void>; onClose: () => void }) {
   const { room } = b;
-  const [date, setDate] = useState<DateStr | null>(null);
-  const [start, setStart] = useState(19 * 60);
-  const [later, setLater] = useState(b.own === "date");
+  const [date, setDate] = useState<DateStr | null>(change ? room.confirmed_date : null);
+  const [start, setStart] = useState((!change || b.own === "date" ? null : room.confirmed_start) ?? 19 * 60);
+  const [later, setLater] = useState(b.own === "date" && !change);
   const [busy, setBusy] = useState(false);
   const inside = !!date && roomSpan(room).includes(date);
   const past = !later && date === today() && start < nowMin();
   const ok = !inside || !date ? [] : later ? dayFacts(b, date).byDay : b.time.startsOn(date)[start / 30].ok;
   const { no, unset } = inside && date ? missing(b.day, date, ok) : { no: [], unset: [] };
-  const waiting = room.room_members.filter((m) => !m.submitted_at).length;
-  const short = shortText(b.day, room.room_members.length);
-  const note = !date
+  const same = !!change && date === room.confirmed_date && (later ? b.own === "date" : b.own === "time" && start === room.confirmed_start);
+  const waiting = change ? 0 : room.room_members.filter((m) => !m.submitted_at).length;
+  const short = change ? "" : shortText(b.day, room.room_members.length);
+  const note = !date || same
     ? ""
     : [
         !inside
@@ -47,13 +48,13 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
     <Sheet
       open
       onClose={onClose}
-      title="날짜를 직접 정하기"
+      title={change ? "날짜 · 시간 바꾸기" : "날짜를 직접 정하기"}
       footer={
         <Button
           size="lg"
           block
           loading={busy}
-          disabled={!date || past}
+          disabled={!date || past || same}
           onClick={async () => {
             if (!date) return;
             setBusy(true);
@@ -61,11 +62,11 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
             setBusy(false);
           }}
         >
-          {!date ? "날짜를 골라 주세요" : past ? "이미 지난 시간이에요" : `${dateLabel(date)}${later ? "" : ` ${hhmm(start)}`} 확정하기`}
+          {!date ? "날짜를 골라 주세요" : past ? "이미 지난 시간이에요" : same ? "지금 확정된 일정이에요" : `${dateLabel(date)}${later ? "" : ` ${hhmm(start)}`}${change ? "로 바꾸기" : " 확정하기"}`}
         </Button>
       }
     >
-      <MiniCalendar value={date} onChange={setDate} min={today()} max={addDays(today(), 365)} initialMonth={roomSpan(room)[0] ?? today()} />
+      <MiniCalendar value={date} onChange={setDate} min={today()} max={addDays(today(), 365)} initialMonth={date ?? roomSpan(room)[0] ?? today()} />
       {note && (
         <div className="pt-2">
           <Note tone="keep">{note}</Note>
@@ -90,7 +91,7 @@ export default function DirectConfirm({ b, onConfirm, onClose }: { b: Board; onC
       )}
       <div className="flex flex-col gap-2 pt-3">
         {short && <Note tone="keep">{short}</Note>}
-        <Note>확정하면 지금 참여한 회원의 캘린더에 들어가고 알림이 가요. 낸 응답은 그대로 남고, 일정 관리에서 다시 조율할 수 있어요.</Note>
+        <Note>{change ? "참여한 회원의 캘린더에서 이 모임이 바로 바뀌고 알림이 가요. 낸 응답은 그대로예요. 모두에게 되는 날을 다시 찾으려면 [다시 조율하기]를 쓰세요." : "확정하면 지금 참여한 회원의 캘린더에 들어가고 알림이 가요. 낸 응답은 그대로 남고, 일정 관리에서 다시 조율할 수 있어요."}</Note>
       </div>
     </Sheet>
   );

@@ -17,7 +17,9 @@ import { nextRoom } from "@/lib/records/roomDraft";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { useIsPC } from "@/lib/useMedia";
+import Segmented from "@/components/common/Segmented";
 import FriendCalendar from "./FriendCalendar";
+import Groups from "./Groups";
 
 type Found = { status: "ok" | "friend" | "sent" | "received" | "not_found" | "self"; user?: Profile };
 
@@ -36,6 +38,17 @@ export default function FriendsView() {
   const [ask, setAsk] = useState<{ kind: "remove" | "block"; p: Profile } | null>(null);
   const [blockSheet, setBlockSheet] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
+  /** /friends?tab=groups 로 열면 [내 그룹]부터 */
+  const [tab, setTab] = useState<"list" | "groups">("list");
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get("tab") !== "groups") return;
+    const t = setTimeout(() => setTab("groups"), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const go = (v: "list" | "groups") => {
+    setTab(v);
+    window.history.replaceState(null, "", v === "groups" ? "/friends?tab=groups" : "/friends");
+  };
 
   const load = useCallback(async () => {
     try {
@@ -259,7 +272,19 @@ export default function FriendsView() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 pb-10 pt-2 md:px-6 md:pt-6">
       <h1 className="pb-4 text-title1">친구</h1>
-      {failed ? (
+      <Segmented
+        label="친구 보기"
+        className="mb-4 md:max-w-[380px]"
+        value={tab}
+        options={[
+          { v: "list", label: received.length ? `친구 목록 ${received.length}` : "친구 목록" },
+          { v: "groups", label: "내 그룹" },
+        ]}
+        onChange={go}
+      />
+      {tab === "groups" ? (
+        <Groups me={me} />
+      ) : failed ? (
         <EmptyState title="친구 목록을 불러오지 못했어요" description="인터넷 연결을 확인하고 다시 시도해 주세요" action={<Button variant="soft" onClick={load}>다시 시도</Button>} />
       ) : !list ? (
         <div className="flex flex-col gap-2">

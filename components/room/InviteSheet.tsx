@@ -33,6 +33,9 @@ export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** 친구는 아니지만 지난 모임에 같이 있던 회원. 바로 넣지 않고 초대 알림만 보냄 */
+  const [past, setPast] = useState<{ id: string; name: string }[]>([]);
+  const [pastPicked, setPastPicked] = useState<string[]>([]);
   const [changing, change] = useState(false);
   const [allowed, allow] = useState(guestAllowed);
   const toggleGuests = async () => {
@@ -52,7 +55,11 @@ export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode
         const friends = list.filter((f) => f.status === "accepted");
         setFriends(friends);
         const item = justCreated && draft(me, roomId, true);
-        if (item) setPicked(friends.map(f => f.other.id).filter(id => item.ids.includes(id) && id !== me));
+        if (!item) return;
+        setPicked(friends.map(f => f.other.id).filter(id => item.ids.includes(id) && id !== me));
+        const rest = item.ids.filter((id) => id !== me && item.names?.[id] && !friends.some((f) => f.other.id === id)).map((id) => ({ id, name: item.names![id] }));
+        setPast(rest);
+        setPastPicked(rest.map((p) => p.id));
       },
       () => setFriends([]),
     );
@@ -72,8 +79,11 @@ export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode
   const add = async () => {
     setBusy(true);
     try {
-      const n = await rpc<number>("invite_friends", { p_room: roomId, p_users: picked });
-      toast(n ? `${n}명을 불렀어요${n < picked.length ? " (총원이 차서 일부는 못 불렀어요)" : ""}` : "부를 수 없었어요. 총원이 찼거나 부를 수 없는 친구예요");
+      const n = picked.length ? await rpc<number>("invite_friends", { p_room: roomId, p_users: picked }) : 0;
+      // 친구는 이미 들어왔으니, 초대 알림만 실패하면 그 사실을 따로 알림
+      const sent = pastPicked.length ? await rpc<number>("invite_past_members", { p_room: roomId, p_users: pastPicked }).catch(() => -1) : 0;
+      const parts = [n ? `${n}명을 불렀어요${n < picked.length ? " (총원이 차서 일부는 못 불렀어요)" : ""}` : "", sent > 0 ? `${sent}명에게 초대 알림을 보냈어요` : sent < 0 ? "초대 알림은 보내지 못했어요. 링크로 불러 주세요" : ""].filter(Boolean);
+      toast(parts.join(". ") || "부를 수 없었어요. 총원이 찼거나 부를 수 없는 사람이에요");
       onAdded();
       onClose();
     } catch (e) {
@@ -94,8 +104,8 @@ export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode
           <Button variant="ghost" onClick={onClose}>
             나중에
           </Button>
-          <Button block disabled={!picked.length} loading={busy} onClick={add}>
-            {picked.length ? `${picked.length}명 추가하기` : "추가하기"}
+          <Button block disabled={!picked.length && !pastPicked.length} loading={busy} onClick={add}>
+            {picked.length + pastPicked.length ? `${picked.length + pastPicked.length}명 ${pastPicked.length ? "부르기" : "추가하기"}` : "추가하기"}
           </Button>
         </div>
       }
@@ -141,6 +151,22 @@ export default function InviteSheet({ guestAllowed, roomId, roomName, inviteCode
             </li>
           ))}
         </ul>
+      )}
+      {past.length > 0 && (
+        <section aria-label="지난 모임에 같이 있던 사람" className="border-t border-line pt-3">
+          <p className="text-[13px] font-semibold">지난 모임에 같이 있던 사람</p>
+          <p className="text-caption text-sub">친구가 아니라서 초대 알림만 가요. 본인이 들어와야 참여돼요.</p>
+          <ul>
+            {past.map((p) => (
+              <li key={p.id} className="flex items-center gap-3">
+                <Avatar profile={{ nickname: p.name }} size={36} tone="fill" />
+                <Checkbox className="flex-1 flex-row-reverse justify-between" checked={pastPicked.includes(p.id)} onChange={(e) => setPastPicked((l) => (e.target.checked ? [...l, p.id] : l.filter((x) => x !== p.id)))}>
+                  <span className="font-bold">{p.name}</span>
+                </Checkbox>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <div className="mt-4 rounded-xl bg-fill px-3 py-2">
         <Checkbox disabled={changing} checked={allowed} onChange={toggleGuests}>링크로 게스트 참여 허용</Checkbox>

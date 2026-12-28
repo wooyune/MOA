@@ -15,8 +15,9 @@ import type { AvailRow } from "@/lib/room";
 import type { RoomWithMembers } from "@/lib/rooms";
 import { reportFail } from "@/lib/report";
 import { slotRows } from "@/lib/roomGuests";
+import type { Recheck, RoomInfo } from "@/lib/roomCare";
 
-type View = { me: string; room: RoomWithMembers; avail: AvailRow[]; recovery?: string };
+type View = { me: string; room: RoomWithMembers; avail: AvailRow[]; recovery?: string; asks: Pick<Recheck, "id" | "date" | "start_min" | "playtime_min" | "status">[]; info: RoomInfo | null };
 const errors: Record<string, string> = {
   nickname: "한글, 영문, 숫자, 공백, -와 _로 1~16자 닉네임을 적어 주세요.",
   duplicate: "이 방에서 이미 쓰는 닉네임이에요.",
@@ -25,6 +26,7 @@ const errors: Record<string, string> = {
   confirmed: "이미 확정된 모임이에요. 새로고침해 주세요.",
   gone: "삭제되었거나 끝난 모임이에요.",
   slots: "시간 범위를 다시 확인해 주세요.",
+  asked: "이미 끝났거나 답할 시간이 지난 요청이에요.",
 };
 
 export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }: { code: string; /** 처리방침 본문 */ privacy: string; canJoin: boolean; canReturn: boolean; onBack: () => void }) {
@@ -201,11 +203,18 @@ export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }:
   return (
     <div data-guest-room className="flex min-w-0 flex-1 flex-col">
       <RoomFlow
-        data={{ room, avail, busy: [], myEvents: [], myDayOffs: [], myDays: [], myApply: false, requests: [] }}
+        data={{
+          room, avail, busy: [], myEvents: [], myDayOffs: [], myDays: [], myApply: false, requests: [],
+          rechecks: view.asks.map((a) => ({ ...a, user_id: null, guest_id: me, created_at: "" })),
+          info: view.info,
+          episodes: [],
+          inCalendar: false,
+        }}
         me={me}
         nav={nav}
         reload={() => request("read").then(() => undefined)}
         guestSave={(m) => request("save", { slots: slotRows(m) }).then(() => undefined)}
+        guestAnswer={(id, answer) => request("answer", { id, answer }).then(() => undefined)}
         right={
           <GuestMenu onRefresh={() => void run("read")} onAsk={setAsk} />
         }

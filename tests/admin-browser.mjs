@@ -329,6 +329,23 @@ const T = {
     assert.doesNotMatch(await p.locator("body").innerText(), /베타하나/);
     await c.close();
   },
+  async "화면이 다 뜨기 전에 계정이 바뀌어도 앞사람의 운영자 내용이 남지 않음"() {
+    reset();
+    const c = await open("aal2");
+    const p = await c.newPage();
+    let release = () => {};
+    const held = new Promise((r) => (release = r));
+    await p.route("**/auth/v1/user", async (r) => (await held, r.continue()));
+    const asked = p.waitForRequest("**/auth/v1/user");
+    await p.goto(base + "/admin/flags");
+    await asked;
+    await sees(p, "베타하나");
+    await c.addCookies([cookie(ID.other, "aal1")]);
+    release();
+    await sees(p, GONE);
+    assert.doesNotMatch(await p.locator("body").innerText(), /베타하나/);
+    await c.close();
+  },
   async "좁은 화면부터 PC까지 가로로 넘치지 않음"() {
     for (const width of [320, 390, 768, 1280]) {
       reset({ logs: 3, testers: ["가나다라마바사아자차", "베타하나", "Alphabeta12"] });

@@ -1,21 +1,19 @@
 "use client";
 import { useState, useEffect } from "react";
-import Link from "next/link";
 import { rpc } from "@/lib/supabase/client";
 import { fullName } from "@/lib/friends";
 import type { Profile } from "@/lib/room";
-import { requests, respond, getGroups, saveGroup, type Group, type Inbox, type Requests } from "@/lib/records/social";
+import { requests, respond, getGroups, type Group, type Inbox, type Requests } from "@/lib/records/social";
 import type { RecordsBundle } from "@/lib/records/types";
-import { eligible, summary, teams } from "@/lib/records/insights";
+import { eligible } from "@/lib/records/insights";
 import { playDateLabel, similar } from "@/lib/records/search";
 import { loadRecords } from "@/lib/records/store";
-import { durationLabel } from "@/lib/time";
 import { useToast } from "@/components/common/Toast";
 import Sheet from "@/components/common/Sheet";
 import Button from "@/components/common/Button";
 import Checkbox from "@/components/common/Checkbox";
 import Modal from "@/components/common/Modal";
-import { People, useFriends } from "./People";
+import { useFriends } from "./People";
 import { field } from "./Journal";
 import { timeLabel } from "./PlaySheet";
 import RoomButton from "./RoomButton";
@@ -24,7 +22,6 @@ const box = "min-w-0 space-y-3 break-all rounded-xl border border-line bg-surfac
 /** 서버가 보내는 영어 오류 코드를 사용자 문구로 */
 const ERRORS: [string, string][] = [
   ["too frequent", "같은 요청은 하루 뒤에 다시 보낼 수 있어요."],
-  ["duplicate key", "이미 사용한 그룹 이름이에요."],
   ["friend required", "지금 친구인 사람에게만 보낼 수 있어요."],
   ["preview changed", "기록이 바뀌었어요. 다시 골라 보내 주세요."],
   ["answer required", "답을 골라 주세요."],
@@ -35,12 +32,12 @@ const ERRORS: [string, string][] = [
 const errorText = (message: string) =>
   ERRORS.find(([code]) => message.includes(code))?.[1] ?? "처리하지 못했어요. 친구와 기록 상태를 다시 확인해 주세요.";
 
-export const SOCIAL_SECTIONS = ["고정 멤버", "기록 보내기", "작품 비교", "요청함"] as const;
+export const SOCIAL_SECTIONS = ["기록 보내기", "작품 비교", "요청함"] as const;
 const sections = SOCIAL_SECTIONS;
 /** job이 글자를 돌려주면 그 글자로 알림 (여러 작품 비교에서 일부만 보냈을 때) */
 type Run = (job: () => Promise<unknown>, message: string) => Promise<void>;
 type Data = { bundle: RecordsBundle; groups: Group[]; friends: Profile[]; run: Run };
-/** 함께한 친구의 고정 멤버 · 기록 보내기 · 작품 비교 · 요청함. 여는 버튼은 부모(⋯ 메뉴)가 두고, 여기서는 받은 요청 알림 띠만 보여 줌 */
+/** 함께한 친구의 기록 보내기 · 작품 비교 · 요청함. 여는 버튼은 부모(⋯ 메뉴)가 두고, 여기서는 받은 요청 알림 띠만 보여 줌 */
 export default function Social({ bundle, tab, select }: { bundle: RecordsBundle; tab: number; select: (i: number) => void }) {
   const [data, load] = useState<{ groups: Group[]; mail: Requests }>(),
     [failed, fail] = useState(false),
@@ -85,7 +82,7 @@ export default function Social({ bundle, tab, select }: { bundle: RecordsBundle;
   return (
     <>
       {!!count && (
-        <button type="button" onClick={() => select(3)} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-lime px-3.5 text-left text-sm">
+        <button type="button" onClick={() => select(2)} className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-lime px-3.5 text-left text-sm">
           <span className="flex-1 font-semibold text-ink">받은 기록 요청 {count}개</span>
           <span className="text-caption font-bold text-navy">확인하기</span>
         </button>
@@ -103,134 +100,15 @@ export default function Social({ bundle, tab, select }: { bundle: RecordsBundle;
             <p>불러오는 중…</p>
           ) : (
             <fieldset className="min-w-0 space-y-4 pb-2 text-sm" disabled={busy}>
-              {tab === 0 ? (
-                <Groups {...props} />
-              ) : tab === 3 ? (
+              {tab === 2 ? (
                 <Mailbox {...props} mail={data.mail} refresh={refresh} />
               ) : (
-                <Send {...props} compare={tab === 2} />
+                <Send {...props} compare={tab === 1} />
               )}
             </fieldset>
           )}
         </Sheet>
       )}
-    </>
-  );
-}
-function Groups({ bundle, friends, groups, run }: Data) {
-  const [draft, edit] = useState<Group | null>(null);
-  const [askDelete, setAskDelete] = useState<Group | null>(null);
-  const plays = eligible(bundle);
-  const recommended = teams(plays)
-    .filter(
-      ([ids, n]) =>
-        n >= 2 &&
-        !groups.some(
-          (g) =>
-            g.people
-              .map((x) => x.id)
-              .sort()
-              .join(",") === ids,
-        ),
-    )
-    .slice(0, 3);
-  const present = (id: string) => friends.some((f) => f.id === id);
-  const name = (id: string, fallback: string) => {
-    const f = friends.find((f) => f.id === id);
-    return f ? fullName(f) : fallback;
-  };
-  if (draft)
-    return (
-      <div className="space-y-3">
-        <label>
-          그룹 이름
-          <input
-            className={field}
-            maxLength={30}
-            value={draft.name}
-            onChange={(e) => edit({ ...draft, name: e.target.value })}
-            placeholder="금요일 머미팟"
-          />
-        </label>
-        <People editingGroup people={draft.people} set={(people) => edit({ ...draft, people })} />
-        <div className="flex gap-2">
-          <Button variant="ghost" onClick={() => edit(null)}>
-            취소
-          </Button>
-          <Button
-            block
-            disabled={!draft.name.trim() || !draft.people.length || draft.people.length > 30}
-            onClick={() => run(() => saveGroup({ ...draft, name: draft.name.trim() }), "고정 멤버를 저장했어요")}
-          >
-            저장 · {draft.people.length}/30
-          </Button>
-        </div>
-      </div>
-    );
-  return (
-    <>
-      <p className="text-sub">나만 볼 수 있어요. 그룹을 저장해도 초대가 가지 않아요. 모임에 부를 때는 현재 친구만 선택돼요.</p>
-      <Button block onClick={() => edit({ name: "", people: [] })}>
-        그룹 만들기
-      </Button>
-      {recommended.map(([ids, n]) => {
-        const people = ids
-          .split(",")
-          .map((id) => plays.flatMap((p) => p.people ?? []).find((x) => x.id === id)!)
-          .filter((x) => x.id.startsWith("local:") || present(x.id));
-        return (
-          people.length > 1 && (
-            <button key={ids} className={box + " w-full text-left"} onClick={() => edit({ name: "", people })}>
-              추천 · {n}회 함께한 조합 ＋<br />
-              {people.map((x) => name(x.id, x.name)).join(", ")}
-            </button>
-          )
-        );
-      })}
-      {groups.map((g) => {
-        const ids = g.people.map((x) => x.id),
-          list = plays.filter((p) => ids.every((id) => p.people?.some((x) => x.id === id))),
-          s = summary(list);
-        return (
-          <article className={box} key={g.id}>
-            <b className="text-base">
-              {g.name} · 나 포함 {ids.length + 1}명
-            </b>
-            <p>{g.people.map((x) => name(x.id, x.name)).join(", ")}</p>
-            <details>
-              <summary className="cursor-pointer font-bold text-navy">
-                기록 보기 · 작품 {s.works}개 · {s.count}회 · {durationLabel(s.total)}
-              </summary>
-              {!list.length && <p className="mt-2 text-sub">모두 태그한 회차가 여기에 모여요.</p>}
-              {list.map((p) => (
-                <Link className="block py-2" key={p.id} href={"/records/w/" + p.work_id}>
-                  {bundle.works.find((w) => w.id === p.work_id)?.title} · {playDateLabel(p)}
-                </Link>
-              ))}
-            </details>
-            <div className="flex flex-wrap gap-2">
-              {ids.some(present) && <RoomButton ids={ids.filter(present)} />}
-              <Button variant="outline" size="sm" onClick={() => edit(g)}>
-                수정
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setAskDelete(g)}
-              >
-                삭제
-              </Button>
-            </div>
-          </article>
-        );
-      })}
-      <Modal
-        open={!!askDelete}
-        title="고정 멤버를 삭제할까요?"
-        description="그룹만 지워지고 기존 기록은 그대로예요."
-        actions={[{ label: "삭제", danger: true, onClick: () => { const g = askDelete; setAskDelete(null); if (g) run(() => saveGroup(g, true), "그룹을 지웠어요"); } }]}
-        onClose={() => setAskDelete(null)}
-      />
     </>
   );
 }
@@ -351,7 +229,7 @@ function Send({ compare, bundle, friends, groups, run }: Data & { compare: boole
             pick(friends.filter((f) => g?.people.some((x) => x.id === f.id)).map((f) => f.id));
           }}
         >
-          <option value="">고정 멤버에서 친구 선택</option>
+          <option value="">내 그룹에서 친구 선택</option>
           {groups.map((g) => (
             <option value={g.id} key={g.id}>
               {g.name}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
@@ -14,7 +15,6 @@ import { useToast } from "@/components/common/Toast";
 import TopBar from "@/components/layout/TopBar";
 import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameForm";
 import TermsViewer from "@/components/signup/TermsViewer";
-import RepeatRoom from "@/components/room/RepeatRoom";
 import AutoApply from "@/components/avail/AutoApply";
 import BaseSheet from "@/components/avail/BaseSheet";
 import { hasRoutine, MODE_NAME, type Mode } from "@/lib/avail";
@@ -40,13 +40,14 @@ export const NOTIFY_GROUPS: { group: string; items: { key: string; label: string
       { key: "reminder", label: "모임 시작 전 알림", types: ["reminder"] },
       { key: "all_submitted", label: "모두 모여 후보가 나왔을 때", types: ["all_submitted"] },
       { key: "change", label: "변경 요청", types: ["change_request", "change_kept"] },
+      { key: "recheck", label: "되는지 다시 묻는 요청과 답", types: ["recheck_request", "recheck_answer"] },
     ],
   },
   {
     group: "모임방",
     items: [
-      { key: "room_invite", label: "새 모임 초대", types: ["room_invite"] },
-      { key: "room_news", label: "방 소식", types: ["member_left", "became_host", "deadline_member", "deadline_host"] },
+      { key: "room_invite", label: "새 모임 초대", types: ["room_invite", "next_room"] },
+      { key: "room_news", label: "방 소식", types: ["room_info", "member_left", "became_host", "deadline_member", "deadline_host"] },
     ],
   },
   { group: "친구", items: [{ key: "friend_request", label: "친구 요청", types: ["friend_request"] }, {key:"record_request",label:"기록·작품 비교 요청",types:["record_request"]}] },
@@ -478,7 +479,9 @@ function PastSheet({ rooms, me, onClose }: { rooms: RoomWithMembers[]; me: strin
             {open.game} · {playLabel(open)}
           </p>
         </div>
-        <RepeatRoom room={open} me={me}/>
+        <Link href={`/rooms/${open.id}`} className="mt-3 flex h-11 items-center justify-center rounded-lg bg-sky-light text-body font-bold">
+          모임방 열고 다음 모임 만들기
+        </Link>
         <p className="pb-2 pt-4 text-caption font-bold text-sub">같이 한 사람 {open.room_members.length}명</p>
         <ul className="flex flex-wrap gap-1.5">
           {open.room_members.map((m) => (
