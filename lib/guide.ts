@@ -1,5 +1,5 @@
 /** 도움말 글. 버튼 이름은 실제 화면과 같아야 하니, 화면의 버튼 이름을 바꾸면 여기도 고침 */
-export type HelpId = "tabs" | "days" | "offline" | "event" | "answer" | "confirm" | "invite" | "record" | "push";
+export type HelpId = "tabs" | "days" | "offline" | "event" | "answer" | "confirm" | "recheck" | "change" | "next" | "invite" | "record" | "recap" | "push";
 export const HELP_GROUPS = ["홈", "모임방", "초대", "기록", "알림"] as const;
 export type HelpGroup = (typeof HELP_GROUPS)[number];
 export type HelpItem = { id: HelpId; group: HelpGroup; q: string; steps: string[]; go: { href: string; label: string } };
@@ -52,6 +52,27 @@ export const HELP: readonly HelpItem[] = [
     go: ROOMS,
   },
   {
+    id: "recheck",
+    group: "모임방",
+    q: "한두 명만 안 되는 날, 다시 물어볼 수 있어요?",
+    steps: ["방장이 추천이나 달력에서 날짜를 열고 [이날 되는지 물어보기]가 붙은 버튼을 눌러요.", "받은 사람은 모임방에서 [돼요] · [어려워요] · [다른 시간 고르기]로 답해요.", "[돼요]라고 답한 시간만 그 모임의 응답에 더해져요. 자동으로 확정되지는 않아요.", "게스트에게는 알림이 가지 않으니 초대 링크를 다시 열어 달라고 알려 주세요."],
+    go: ROOMS,
+  },
+  {
+    id: "change",
+    group: "모임방",
+    q: "확정한 뒤에 날짜나 장소가 바뀌면요?",
+    steps: ["방장은 확정된 모임방의 [일정 관리]에서 [날짜 · 시간 바꾸기]를 눌러 확정한 채로 바꿀 수 있어요. 참여한 회원의 캘린더도 함께 바뀌어요.", "장소, 링크, 비용, 준비물, 공지는 [모임 안내]에 적어요. 그 방에 들어온 사람에게만 보여요.", "[다른 캘린더에도 추가]로 Google · Apple 캘린더에 넣은 일정은 저절로 바뀌지 않으니 다시 추가해 주세요."],
+    go: ROOMS,
+  },
+  {
+    id: "next",
+    group: "모임방",
+    q: "같은 멤버로 또 모이거나 회차를 이어 가려면요?",
+    steps: ["확정됐거나 끝난 모임방에서 [같은 멤버로 다음 모임 만들기]를 누르고 가져올 것을 골라요.", "여러 번 이어지는 모임은 [연속 모임으로 묶기]를 켜면 1회차, 2회차로 이어져요.", "[이 멤버를 그룹으로 저장하기]를 켜면 친구 탭 [내 그룹]에서 바로 [모임 만들기]를 할 수 있어요.", "멤버 없이 설정만 쓰려면 [모임 복제]를 눌러요."],
+    go: { href: "/friends?tab=groups", label: "내 그룹 열기" },
+  },
+  {
     id: "invite",
     group: "초대",
     q: "가입하지 않은 친구도 부를 수 있어요?",
@@ -63,6 +84,13 @@ export const HELP: readonly HelpItem[] = [
     group: "기록",
     q: "지난 모임을 기록으로 모으려면요?",
     steps: ["[기록] 탭에서 [카테고리 연결하기]를 누르고 모을 카테고리를 골라요.", "그 카테고리의 끝난 일정이 작품별로 모여요.", "확정된 모임은 모임방에서 [내 카테고리]를 그 카테고리로 골라 두어야 모여요.", "나중에는 홈 ⋯ 메뉴의 [카테고리 관리]에서 카테고리마다 모을지 바꿀 수 있어요."],
+    go: { href: "/records", label: "기록 열기" },
+  },
+  {
+    id: "recap",
+    group: "기록",
+    q: "월간 · 연간 결산은 어디서 만들어요?",
+    steps: ["[기록] 탭의 [통계]에서 [월간 · 연간 결산 카드]를 눌러요.", "달이나 해, 이미지 비율, 넣을 항목을 고르고 [이미지 저장]을 눌러요.", "친구 이름과 사진, 작품 이름은 직접 켤 때만 들어가요."],
     go: { href: "/records", label: "기록 열기" },
   },
   {

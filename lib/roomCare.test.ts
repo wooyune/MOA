@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guestMember } from "./roomGuests";
 import type { RoomRow } from "./room";
-import { askable, cleanLink, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, recheckWhen, sameGroup, type Recheck } from "./roomCare";
+import { askable, cleanLink, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, roomTeams, recheckWhen, sameGroup, type Recheck } from "./roomCare";
 import { addDays, today } from "./time";
 
 const who = (id: string, guest = false, submitted: string | null = "x") => ({ ...guestMember("r", { id, nickname: id, joined_at: "", submitted_at: submitted }), guest });
@@ -49,4 +49,9 @@ test("그룹: 게스트는 이름만, 회원이 모두 있던 방만 셈, 이름
 });
 test("회차 상태", () => {
   assert.deepEqual([{ ended_at: "x", confirmed_date: d }, { ended_at: null, confirmed_date: d }, { ended_at: null, confirmed_date: null }].map(episodeStatus), ["완료", "확정", "조율 중"]);
+});
+test("자주 함께한 조합: 게스트와 둘뿐인 방은 빼고 두 번부터", () => {
+  const room = (...ids: string[]) => ({ room_members: [who("a"), ...ids.map((i) => who(i))] });
+  const got = roomTeams([room("b", "c"), room("c", "b"), room("b"), room("b"), room("d", "e"), { room_members: [who("a"), who("b"), who("c"), who("g", true)] }], "a");
+  assert.deepEqual(got.map((x) => x.n), [3]);
 });

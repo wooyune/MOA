@@ -173,7 +173,7 @@ export function People({
       )}
       {groups.length > 0 && friends && (
         <select
-          aria-label="고정 멤버 불러오기"
+          aria-label="내 그룹 불러오기"
           value=""
           className={field}
           onChange={(e) => {
@@ -185,7 +185,7 @@ export function People({
               ]);
           }}
         >
-          <option value="">고정 멤버 불러오기</option>
+          <option value="">내 그룹 불러오기</option>
           {groups.map((g) => (
             <option key={g.id} value={g.id}>
               {g.name}

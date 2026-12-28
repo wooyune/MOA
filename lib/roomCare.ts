@@ -76,6 +76,17 @@ export function groupRooms<T extends { room_members: Pick<MemberRow, "user_id">[
   const ids = accounts(g);
   return ids.length ? rooms.filter((r) => ids.every((id) => r.room_members.some((m) => m.user_id === id))) : [];
 }
+/** 끝난 모임에서 두 번 넘게 같은 회원끼리 모인 조합 (나 말고 둘 이상). 많이 모인 순 */
+export function roomTeams<T extends { room_members: Pick<MemberRow, "user_id" | "guest">[] }>(rooms: T[], me: string) {
+  const map = new Map<string, { room: T; n: number }>();
+  for (const room of rooms) {
+    const ids = room.room_members.filter((m) => !m.guest && m.user_id !== me).map((m) => m.user_id).sort();
+    if (ids.length < 2) continue;
+    const had = map.get(ids.join());
+    map.set(ids.join(), { room, n: (had?.n ?? 0) + 1 });
+  }
+  return [...map.values()].filter((x) => x.n >= 2).sort((a, b) => b.n - a.n);
+}
 /** 같은 사람들로 이미 저장한 그룹 */
 export const sameGroup = (groups: Group[], people: Person[]) => {
   const key = (g: Pick<Group, "people">) => accounts(g).sort().join();

@@ -1,15 +1,17 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/session";
 import { loadCategories, type Category } from "@/lib/categories";
 import { fullName } from "@/lib/friends";
-import { rpc } from "@/lib/supabase/client";
+import { rpc, sb } from "@/lib/supabase/client";
+import type { Mode } from "@/lib/avail";
 import { loadRecords } from "@/lib/records/store";
 import { type RecordsBundle, type Role, roles, type Play } from "@/lib/records/types";
-import { counts, summary, eligible, minutes, partners, teams, matchesPeriod } from "@/lib/records/insights";
+import { counts, digest, summary, eligible, minutes, modeCounts, newPeople, partners, teams, matchesPeriod, weekdays } from "@/lib/records/insights";
 import { norm, playDateLabel } from "@/lib/records/search";
-import { durationLabel, today, weekday, diffDays } from "@/lib/time";
+import { durationLabel, today, diffDays } from "@/lib/time";
 import Button from "@/components/common/Button";
 import Sheet from "@/components/common/Sheet";
 import Modal from "@/components/common/Modal";
@@ -18,7 +20,7 @@ import { useToast } from "@/components/common/Toast";
 import { useFriends } from "./People";
 import { field } from "./Journal";
 import RoomButton from "./RoomButton";
-import Recap from "./Recap";
+import Recap, { type RecapItem } from "./Recap";
 import Social, { SOCIAL_SECTIONS } from "./Social";
 import { OptionSheet } from "./parts";
 import Avatar from "@/components/common/Avatar";
@@ -62,11 +64,64 @@ function Bars({ title, rows, percentage = false }: { title: string; rows: [strin
   );
 }
 
+/** 나눠 가진 비율. 늘 이름과 숫자를 함께 */
+function Share({ rows }: { rows: [string, number][] }) {
+  const total = rows.reduce((n, r) => n + r[1], 0);
+  const tone = ["bg-navy", "bg-sky"];
+  return (
+    <>
+      <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        {rows.map(([k, n], i) => n > 0 && <span key={k} className={tone[i]} style={{ width: `${(100 * n) / total}%` }} />)}
+      </div>
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+        {rows.map(([k, n], i) => (
+          <li key={k} className="flex items-center gap-1.5">
+            <span aria-hidden className={`size-2.5 rounded-2xs ${tone[i]}`} />
+            {k} <b>{Math.round((100 * n) / total)}%</b> <span className="text-sub">{n}회</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function PeopleCard({ title, empty, rows, more = 0, face, onOpen }: { title: string; empty: string; rows: { id: string; lead?: string; name: string; line: string[] }[]; more?: number; face: (id: string, size: number) => ReactNode; onOpen: (id: string) => void }) {
+  return (
+    <section className={box}>
+      <h3 className="mb-1 font-bold">{title}</h3>
+      {!rows.length && <p className="pt-1 text-sub">{empty}</p>}
+      <ol>
+        {rows.map((r) => (
+          <li key={r.id} className="border-b border-line last:border-0">
+            <button type="button" onClick={() => onOpen(r.id)} className="flex min-h-14 w-full items-center gap-2.5 py-2 text-left">
+              {r.lead && <b className="w-4 shrink-0 text-center text-navy">{r.lead}</b>}
+              {face(r.id, 32)}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-body font-semibold">{r.name}</span>
+                {r.line.map((l) => (
+                  <span key={l} className="block truncate text-caption text-sub">
+                    {l}
+                  </span>
+                ))}
+              </span>
+              <Icon name="forward" size={18} className="shrink-0 text-faint" />
+            </button>
+          </li>
+        ))}
+      </ol>
+      {more > 0 && <p className="pt-2 text-caption text-sub">외 {more}명은 [함께한 친구]에서 처음 함께한 순으로 볼 수 있어요.</p>}
+    </section>
+  );
+}
+
 export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boolean; bundle: RecordsBundle; stats: boolean; initial: string }) {
+  const router = useRouter();
   const { user } = useSession(),
     { friends } = useFriends(),
     toast = useToast();
   const [year, period] = useState(""),
+    /** "01"~"12", 비우면 그해 전체 */
+    [month, pickMonth] = useState(""),
     [from, start] = useState(""),
     [to, end] = useState(""),
     [auto, include] = useState(true),
@@ -82,10 +137,22 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
     [busy, wait] = useState(false);
   const [cats, categories] = useState<Category[]>([]);
   const [panel, show] = useState<"" | "filter" | "sort">(""),
-    [socialTab, openSocial] = useState(inbox ? 3 : -1);
+    [socialTab, openSocial] = useState(inbox ? 2 : -1);
   useEffect(() => {
     loadCategories().then(categories, () => {});
   }, []);
+  // 온라인·오프라인은 모임방의 진행 방식에서만 앎 (내가 들어가 있는 방만 읽힘)
+  const [modes, setModes] = useState<Map<string, Mode | null>>(new Map());
+  useEffect(() => {
+    if (!stats) return;
+    let live = true;
+    void sb().from("rooms").select("id,meet_mode").then(({ data }) => {
+      if (live && data) setModes(new Map(data.map((r) => [r.id as string, r.meet_mode as Mode | null])));
+    });
+    return () => {
+      live = false;
+    };
+  }, [stats]);
   const all = eligible(bundle, auto),
     now = today(),
     current = now.slice(0, 4);
@@ -93,8 +160,11 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
     .sort()
     .reverse();
   const works = new Map(bundle.works.map((w) => [w.id, w]));
+  const yearOnly = !!year && year !== "range";
+  /** 고른 기간: 전체 · 해 · 달 · 직접 */
+  const key = yearOnly && month ? `${year}-${month}` : year;
   const base = all.filter((p) => (!role || role === p.role) && (!collection || works.get(p.work_id)?.collection_id === collection));
-  const selected = base.filter((p) => matchesPeriod(p, year, from, to)),
+  const selected = base.filter((p) => matchesPeriod(p, key, from, to)),
     people = partners(selected, user?.id),
     known = partners(all, user?.id);
   const names = new Map(known.map((g) => [g.person.id, g.person.name]));
@@ -111,6 +181,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
   const nFilter = (year ? 1 : 0) + (collection ? 1 : 0) + (role ? 1 : 0) + (auto ? 0 : 1);
   const resetFilter = () => {
     period("");
+    pickMonth("");
     start("");
     end("");
     filter("");
@@ -133,20 +204,52 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
       return sort === "works" ? b.works - a.works : sort === "total" ? b.total - a.total : b.count - a.count;
     });
   const metric: [string, string][] = [
-    ["작품", s.works + "개"],
     ["플레이", s.count + "회"],
     ["누적 시간", time(s.total)],
+    ["평균 시간", time(s.average)],
+    ["플레이한 작품", s.works + "개"],
     ["함께한 사람", people.length + "명"],
+    ["GM 참여", plays.filter((p) => p.role === "gm").length + "회"],
   ];
+  const categoryOf = (p: Play) =>
+    p.source_type === "event" || p.source_type === "meeting" ? (cats.find((c) => c.id === p.src_category)?.name ?? (p.src_category ? "삭제됨" : "기본")) : "직접 추가 · 공유";
+  const mode = modeCounts(plays, modes);
+  /** 새로 함께한 사람을 볼 기간. 따로 고르지 않았으면 올해 */
+  const freshKey = yearOnly ? key : current;
+  const fresh = newPeople(base, freshKey, user?.id);
+  const keyName = (k: string) => (k.length > 4 ? `${k.slice(0, 4)}년 ${Number(k.slice(5))}월` : `${k}년`);
+  /** 결산 카드 한 장. 이름처럼 알아볼 수 있는 것은 기본으로 꺼 둠 */
+  const recap = (k: string) => {
+    const d = digest(base, k, modes, user?.id);
+    const known = d.mode.online + d.mode.offline;
+    const cat = counts(d.plays.filter((p) => p.source_type === "event" || p.source_type === "meeting").map(categoryOf))[0]?.[0];
+    const items: RecapItem[] = [
+      { label: "플레이", value: d.count + "회", on: true },
+      { label: "누적 시간", value: d.total ? durationLabel(d.total) : "", on: true },
+      { label: "플레이한 작품", value: d.works + "개", on: true },
+      { label: "함께한 사람", value: d.people.length + "명", on: true },
+      { label: "자주 플레이한 요일", value: d.day ?? "", on: true },
+      { label: "온라인 · 오프라인", value: known ? `${Math.round((100 * d.mode.online) / known)}% · ${100 - Math.round((100 * d.mode.online) / known)}%` : "", on: true },
+      { label: "GM 참여", value: d.gm ? d.gm + "회" : "" },
+      { label: "새로 함께한 사람", value: d.fresh.length ? d.fresh.length + "명" : "" },
+      { label: "평균 플레이 시간", value: d.average ? durationLabel(d.average) : "" },
+      { label: "최다 카테고리", value: cat ?? "" },
+      { label: "최다 플레이 작품", value: (d.topWork && works.get(d.topWork)?.title) || "" },
+    ].filter((i) => i.value);
+    const best = d.people[0]?.person;
+    const f = best && friends?.find((x) => x.id === best.id);
+    // 친구는 닉네임(태그 없이)·프로필 사진, 지인은 이름만
+    return { items, mate: best && { name: f?.nickname ?? best.name.split("#")[0], avatar: f?.avatar_url ?? null } };
+  };
+  const recapKeys = Array.from(new Set(base.flatMap((p) => (p.date ? [p.date.slice(0, 4), ...(p.date_precision === "year" ? [] : [p.date.slice(0, 7)])] : [])))).sort().reverse();
   const dateLine = (p?: Play) => (p ? playDateLabel(p) + " · " + title(p) : "날짜 미상");
   const firstDay = plays.find((p) => p.date_precision === "day")?.date;
   const frequent = teams(plays)[0];
-  const yearOnly = year && year !== "range";
   const months = counts(plays.flatMap((p) => (p.date && p.date_precision !== "year" ? [p.date.slice(0, 7)] : []))).sort(([a], [b]) =>
     a.localeCompare(b),
   );
   const calendar = new Map(months);
-  // 지인(이름만 넣은 사람): 이름 바꾸기 · 가입한 친구(또는 다른 지인)로 한 번에 바꾸기. 모든 회차와 고정 멤버에 적용
+  // 지인(이름만 넣은 사람): 이름 바꾸기 · 가입한 친구(또는 다른 지인)로 한 번에 바꾸기. 모든 회차와 내 그룹에 적용
   const localName = names.get(person) ?? "지인";
   const linkTargets = [...names].filter(([id]) => id !== person && (id.startsWith("local:") || friends?.some((f) => f.id === id)));
   const changeContact = async () => {
@@ -192,7 +295,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
           {SORTS.find((o) => o.key === sort)?.label}
         </Chip>
       )}
-      {!stats && !person && <MoreMenu label="함께한 친구 메뉴" items={SOCIAL_SECTIONS.map((name, i) => ({ label: name, onSelect: () => openSocial(i) }))} />}
+      {!stats && !person && <MoreMenu label="함께한 친구 메뉴" items={[{ label: "내 그룹", onSelect: () => router.push("/friends?tab=groups") }, ...SOCIAL_SECTIONS.map((name, i) => ({ label: name, onSelect: () => openSocial(i) }))]} />}
     </div>
   );
   const sheets = (
@@ -201,7 +304,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
         <div className="flex flex-col gap-4 pb-2 text-sm">
           <label className="flex flex-col gap-1 font-semibold">
             기간
-            <select className={field} value={year} onChange={(e) => period(e.target.value)}>
+            <select className={field} value={year} onChange={(e) => { period(e.target.value); pickMonth(""); }}>
               <option value="">전체 기간</option>
               {years.map((y) => (
                 <option key={y} value={y}>
@@ -211,6 +314,19 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
               <option value="range">직접 선택</option>
             </select>
           </label>
+          {yearOnly && (
+            <label className="flex flex-col gap-1 font-semibold">
+              달
+              <select className={field} value={month} onChange={(e) => pickMonth(e.target.value)}>
+                <option value="">{year}년 전체</option>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <option key={i} value={String(i + 1).padStart(2, "0")}>
+                    {i + 1}월
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {year === "range" && (
             <div className="flex gap-2">
               {[from, to].map((v, i) => (
@@ -270,7 +386,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
       {person ? (
         <>
           <button className="flex h-9 items-center gap-1 self-start text-sm font-semibold text-sub" onClick={() => move("")}>
-            <Icon name="back" size={18} /> 함께한 사람
+            <Icon name="back" size={18} /> {stats ? "통계" : "함께한 사람"}
           </button>
           <div className="flex items-center gap-3">
             {face(person, 52)}
@@ -315,7 +431,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
               </Button>
             }
           >
-            <TextField label="이름" value={newName} maxLength={40} showCount onChange={(e) => rename(e.target.value)} hint="이 사람이 들어간 모든 회차와 고정 멤버에서 바뀌어요" />
+            <TextField label="이름" value={newName} maxLength={40} showCount onChange={(e) => rename(e.target.value)} hint="이 사람이 들어간 모든 회차와 내 그룹에서 바뀌어요" />
           </Sheet>
           <Sheet open={contactSheet === "link" && !target} onClose={() => openContact("")} title={`${localName}님을 누구로 바꿀까요?`}>
             {linkTargets.length ? (
@@ -336,7 +452,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
           <Modal
             open={contactSheet === "link" && !!target}
             title={`${localName}님 기록을 ${names.get(target) ?? ""}님으로 바꿀까요?`}
-            description={`함께한 회차 ${group?.count ?? known.find((g) => g.person.id === person)?.count ?? 0}개와 고정 멤버가 모두 바뀌어요. 제외한 기록에도 적용돼요.`}
+            description={`함께한 회차 ${group?.count ?? known.find((g) => g.person.id === person)?.count ?? 0}개와 내 그룹이 모두 바뀌어요. 제외한 기록에도 적용돼요.`}
             actions={[{ label: busy ? "바꾸는 중…" : "바꾸기", onClick: () => void changeContact() }]}
             onClose={() => !busy && link("")}
           />
@@ -388,7 +504,7 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
             <EmptyState title="조건에 맞는 기록이 없어요" description="필터를 바꾸거나 기록을 더 쌓아 보세요" />
           ) : (
             <>
-              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-navy p-4 text-white sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 rounded-2xl bg-navy p-4 text-white sm:grid-cols-3">
                 {metric.map(([k, v]) => (
                   <div key={k} className="p-1">
                     <p className="text-caption">{k}</p>
@@ -398,26 +514,41 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-sub">
                 <p>입력한 시간만 합산해요. 월별 그래프에는 월을 아는 기록만 표시해요.</p>
-                <Button
-                  size="sm"
-                  variant="soft"
-                  onClick={() => {
-                    if (!yearOnly) period(current);
-                    preview(true);
-                  }}
-                >
-                  {yearOnly ? year : current}년 결산 카드
-                </Button>
+                {recapKeys.length > 0 && (
+                  <Button size="sm" variant="soft" onClick={() => preview(true)}>
+                    월간 · 연간 결산 카드
+                  </Button>
+                )}
               </div>
               <div className="grid items-start gap-3 md:grid-cols-2">
-                <Bars
+                <PeopleCard
+                  title="많이 함께한 사람 TOP 5"
+                  empty="회차에 함께한 사람을 넣으면 여기에 보여요."
+                  rows={people.slice(0, 5).map((g, i) => ({
+                    id: g.person.id,
+                    lead: String(i + 1),
+                    name: names.get(g.person.id) ?? g.person.name,
+                    line: [`${g.count}회 · 작품 ${g.works}개`, g.first ? `처음 ${playDateLabel(g.first)}` : "", g.last && g.last !== g.first ? `최근 ${playDateLabel(g.last)}` : ""].filter(Boolean),
+                  }))}
+                  face={face}
+                  onOpen={move}
+                />
+                <PeopleCard
+                  title={`${keyName(freshKey)} 새로 함께한 사람${fresh.length ? ` ${fresh.length}명` : ""}`}
+                  empty="이 기간에 처음 함께한 사람이 없어요."
+                  rows={fresh.slice().reverse().sort((a, b) => (b.first?.date ?? "").localeCompare(a.first?.date ?? "")).slice(0, 5).map((g) => ({ id: g.person.id, name: names.get(g.person.id) ?? g.person.name, line: [`처음 ${dateLine(g.first)}`] }))}
+                  more={Math.max(0, fresh.length - 5)}
+                  face={face}
+                  onOpen={move}
+                />
+                {!(yearOnly && month) && <Bars
                   title="월별 플레이"
                   rows={
                     yearOnly
                       ? Array.from({ length: 12 }, (_, i) => [i + 1 + "월", calendar.get(year + "-" + String(i + 1).padStart(2, "0")) ?? 0])
                       : months
                   }
-                />
+                />}
                 <section className={box}>
                   <h3 className="mb-3 font-bold">플레이 습관</h3>
                   {[
@@ -427,13 +558,6 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
                         "회 · " +
                         base.filter((p) => p.date_precision !== "year" && p.date?.startsWith(now.slice(0, 7))).length +
                         "회",
-                    ],
-                    ["평균 시간", time(s.average)],
-                    [
-                      "자주 한 요일",
-                      counts(
-                        plays.flatMap((p) => (p.date && p.date_precision === "day" ? ["일월화수목금토"[weekday(p.date)] + "요일"] : [])),
-                      )[0]?.[0],
                     ],
                     ["시작 시간대", counts(plays.flatMap((p) => (p.start_min != null ? [Math.floor(p.start_min / 60) + "시대"] : [])))[0]?.[0]],
                     ["가장 긴 회차", s.longest && title(s.longest) + " · " + time(minutes(s.longest))],
@@ -451,56 +575,41 @@ export default function Insights({ bundle, stats, initial, inbox }: { inbox?:boo
                 <Bars title="내 역할" rows={counts(plays.map((p) => label(p.role)))} />
                 <Bars
                   title="카테고리"
-                  rows={counts(
-                    plays.map((p) =>
-                      p.source_type === "event" || p.source_type === "meeting"
-                        ? (cats.find((c) => c.id === p.src_category)?.name ?? (p.src_category ? "삭제됨" : "기본"))
-                        : "직접 추가 · 공유",
-                    ),
-                  )}
+                  rows={counts(plays.map(categoryOf))}
                   percentage
                 />
+                <Bars title="요일" rows={weekdays(plays)} />
                 <section className={box}>
-                  <h3 className="mb-2 font-bold">자주 함께한 사람</h3>
-                  {people.slice(0, 3).map((g) => (
-                    <p className="mb-2 break-all" key={g.person.id}>
-                      {names.get(g.person.id)} · {g.count}회
-                    </p>
-                  ))}
-                  {gm && (
-                    <p>
-                      최다 GM · {names.get(gm.person.id)} ({gm.gm}회)
-                    </p>
+                  <h3 className="mb-3 font-bold">온라인 · 오프라인</h3>
+                  {mode.online + mode.offline ? (
+                    <Share rows={[["온라인", mode.online], ["오프라인", mode.offline]]} />
+                  ) : (
+                    <p className="text-sub">진행 방식을 아는 기록이 아직 없어요.</p>
                   )}
-                  <p className="mt-2">올해 처음 기록한 사람 · {partners(base).filter((g) => g.first?.date?.startsWith(current)).length}명</p>
-                  {frequent && (
-                    <p className="mt-2 break-all">
-                      자주 만난 조합 ·{" "}
-                      {frequent[0]
-                        .split(",")
-                        .map((id) => names.get(id))
-                        .join(", ")}{" "}
-                      ({frequent[1]}회)
-                    </p>
-                  )}
+                  {mode.unknown > 0 && <p className="mt-2 text-caption text-sub">미입력 {mode.unknown}회는 비율에서 뺐어요. 진행 방식은 모임방에서 온 기록만 알 수 있어요.</p>}
                 </section>
+                {(gm || frequent) && (
+                  <section className={box}>
+                    <h3 className="mb-2 font-bold">함께한 조합</h3>
+                    {gm && (
+                      <p>
+                        GM을 가장 많이 한 사람 · {names.get(gm.person.id)} ({gm.gm}회)
+                      </p>
+                    )}
+                    {frequent && (
+                      <p className="mt-2 break-all">
+                        자주 만난 조합 ·{" "}
+                        {frequent[0]
+                          .split(",")
+                          .map((id) => names.get(id))
+                          .join(", ")}{" "}
+                        ({frequent[1]}회)
+                      </p>
+                    )}
+                  </section>
+                )}
               </div>
-              {card && yearOnly && (
-                <Recap
-                  year={year}
-                  items={[...metric, ["대표 컬렉션", collections[0]?.[0] ?? "—"], ["최다 동행", (people[0]?.count ?? 0) + "회"]]}
-                  mate={
-                    people[0]
-                      ? (() => {
-                          const f = friends?.find((x) => x.id === people[0].person.id);
-                          // 친구는 닉네임(태그 없이)·프로필 사진, 지인은 이름만
-                          return { name: f?.nickname ?? people[0].person.name.split("#")[0], avatar: f?.avatar_url ?? null };
-                        })()
-                      : undefined
-                  }
-                  close={() => preview(false)}
-                />
-              )}
+              {card && <Recap keys={recapKeys} initial={recapKeys.includes(key) ? key : recapKeys[0]} make={recap} close={() => preview(false)} />}
             </>
           )}
         </>
