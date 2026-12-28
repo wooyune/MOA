@@ -5,7 +5,7 @@
 | 권한 | 볼 수 있는 것 |
 |---|---|
 | `owner` | 전체 |
-| `viewer` | 이용 통계만 (통계 화면이 생기기 전에는 빈 화면) |
+| `viewer` | 현황과 이용 분석만 |
 
 아래 SQL은 모두 Supabase 대시보드 > SQL Editor에서 실행합니다.
 
@@ -57,6 +57,14 @@ join public.profiles p on p.id = f.user_id where lower(p.nickname) = lower('닉�
 ```sql
 delete from auth.mfa_factors where id = '위에서 확인한 id';
 ```
+
+## 현황과 이용 분석 (`/admin`, `/admin/analysis`)
+
+`0047_admin_stats.sql`을 적용해야 숫자가 보입니다. 그 전에는 "불러오지 못했어요"가 나오니 `0043`~`0047`은 이어서 적용합니다.
+
+- 회원 수, 만든 방, 진행 방식, 기록 기능은 적용하자마자 보입니다. 나머지는 이용 통계를 켠 뒤부터 차례로 보입니다: 다음 날 하루 활성, 7일 뒤 주간 활성, 8일 뒤 7일 재사용률, 15일 뒤 확정률, 31일 뒤 나머지.
+- "자료 없음"은 0명이 아니라 모으지 않았다는 뜻입니다. 대상이 20명보다 적으면 퍼센트 대신 수만 보입니다.
+- "통계 마지막 정리"가 어제가 아니면 밤 작업이 멈춘 것입니다.
 
 ## 기능 공개
 
@@ -111,6 +119,6 @@ select metric, num, den from public.stat_daily where day = public.kst_today() - 
 
 ## 되돌리기
 
-뒤 번호부터 되돌립니다. `supabase/rollback/0046.sql`은 모은 통계를 모두 지우니 먼저 `stat_daily` 표를 내보냅니다. `supabase/rollback/0045.sql`은 쓴 소식을 모두 지우니 먼저 `announcements` 표를 내보냅니다. `supabase/rollback/0044.sql`은 회원이 보낸 의견을 모두 지우니 먼저 `feedback` 표를 내보냅니다.
+뒤 번호부터 되돌립니다. `supabase/rollback/0047.sql`은 읽기 함수만 없애고 자료는 그대로입니다. `supabase/rollback/0046.sql`은 모은 통계를 모두 지우니 먼저 `stat_daily` 표를 내보냅니다. `supabase/rollback/0045.sql`은 쓴 소식을 모두 지우니 먼저 `announcements` 표를 내보냅니다. `supabase/rollback/0044.sql`은 회원이 보낸 의견을 모두 지우니 먼저 `feedback` 표를 내보냅니다.
 
 `supabase/rollback/0043.sql`. 회원의 기존 표는 건드리지 않습니다. 운영자 명단과 작업 기록이 지워지니 먼저 내보냅니다. 코드는 그대로 두어도 `/admin`은 "페이지를 찾을 수 없어요"가 되고 앱은 지금처럼 동작합니다.

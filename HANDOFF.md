@@ -184,6 +184,9 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 제목·이름·메모·작품·초대 코드는 칸이 없음. `stat_*` 표에 칸을 더하면 `stats_collect.sql`이 실패하니 처리방침부터 봄.
   - 밤 00:20 `ops_nightly`가 `stat_daily`에 id 없는 합계를 적음. 줄이 없으면 0이 아니라 "자료 없음".
   - 처음 약관에 동의하면 `/api/guest/signup`이 그 브라우저의 게스트 참여에 "가입으로 이어짐"만 표시. 처리방침 개정안과 정할 것은 `docs/약관/개정안/`.
+- **2.0 2차: 운영자 현황과 이용 분석**(`0047_admin_stats.sql`, 2026-12-24. **실DB 적용 전**, 0046 다음에 적용, 되돌리기 `supabase/rollback/0047.sql`): `/admin`(`admin/Dashboard.tsx`)과 `/admin/analysis`(`admin/Analysis.tsx`, `?m=지표`면 펼침). viewer도 봄.
+  - 읽기는 `admin_stats(7|30|90)` 하나. 합계만 돌려주고 id·이름이 없음. 자료가 없으면 0이 아니라 null이고 화면은 "자료 없음".
+  - 지표 이름·분자·분모·주의 글은 `lib/adminStats.ts` `METRICS`. **계산(0046 `_stats_roll`, 0047)을 바꾸면 이 글도 고침**. 분모가 20 미만이면 퍼센트를 보이지 않음.
 - 모임방 주소로 처음 들어올 때 가끔 콘솔에 React 418(hydration)이 남음. 개편 전 코드에서도 같고 화면은 정상. 원인은 아직 안 찾음.
 - 홈 [여러 날 선택](마이그레이션 없음, 2026-12-23, 위 홈 개편에서 [모임 가능일] 탭으로 옮김): 달력에서 여러 날을 골라 한 번에 종일 불가능으로 바꾸거나 풂(`home/DayOffPicker.tsx`, `lib/data.ts` `setDayOffs`). [가능으로]는 `day_offs`만 지우고 일정은 그대로. 되돌리기는 이번에 바뀐 날만. 요일로 한꺼번에 고르기는 다음에.
 - `0028_revoke_anon_rooms.sql`(실DB 적용됨, 2026-12-17): `create_room`·`register_room`을 로그인한 사람만 부를 수 있게 좁힘. anon이 부를 수 있는 정의자 함수는 로그인·가입·초대 미리보기용 5개만 남음(의도한 것).

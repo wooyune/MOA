@@ -139,6 +139,7 @@ end $$;
 
 -- 6. 되돌리기: 기존 표는 그대로
 create temp table before as select md5(string_agg(x,'|' order by x)) h from (select p::text x from public.profiles p union all select (to_jsonb(s) - 'news_seen_at')::text from public.user_settings s union all select r::text from public.rooms r) q;
+\ir ../rollback/0047.sql
 \ir ../rollback/0046.sql
 \ir ../rollback/0045.sql
 \ir ../rollback/0044.sql

@@ -20,7 +20,23 @@ const session = (id, aal) => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" 
 const cookie = (id, aal) => ({ name: "sb-localhost-auth-token", value: "base64-" + b64(session(id, aal)), domain: "localhost", path: "/" });
 const state = (me) => (me?.sub !== ID.ops || w.role === "none" ? "none" : me.aal === "aal2" ? w.role : "mfa");
 const factor = (id, status) => ({ id, friendly_name: "", factor_type: "totp", status, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" });
+const ago = (n) => new Date(Date.now() + 9 * 3600e3 - n * 864e5).toISOString().slice(0, 10);
+/** 최근 12일만 모았고 그중 하루(5일 전)가 빠진 통계. none이면 모으기 전 */
+const stats = (n) => {
+  const none = w.stats === "none";
+  const r = (num, den) => (none ? null : { num, den });
+  return {
+    since: none ? null : ago(12), until: none ? null : ago(1), members: { total: 142, joined: n === 7 ? 4 : 19 },
+    active: { today: none ? null : 24, wau: none ? null : 61, mau: null, days: Array.from({ length: n }, (_, i) => ({ day: ago(n - i), n: none || n - i > 12 || n - i === 5 ? null : 17 + ((i * 7) % 12) })) },
+    devices: none ? null : { mobile: 63, pc: 14, both: 20 },
+    rates: { d7: r(14, 25), d30: null, confirm14: r(5, 11), second30: r(0, 0), invite_host30: null, guest_signup30: null },
+    confirmDays: none ? null : { median: 2.4, n: 5 },
+    rooms: { created: 38, confirmed: none ? null : 25, deleted: none ? null : 4, online: 24, offline: 12, unset: 2 }, guests: none ? null : 31, records: { on: 52, has: 44, reviewed: 17 },
+    todo: w.role === "owner" ? { fresh: 2, waiting: 1, testing: 0 } : null,
+  };
+};
 const rpcs = {
+  admin_stats: (b) => stats(b.p_days),
   admin_flags: () => ({ flags: Object.entries(w.flags).map(([key, level]) => ({ key, level, changed_at: "2026-12-01T00:00:00Z" })), testers: w.testers }),
   admin_set_flag: (b) => ((w.flags[b.p_key] = b.p_level), null),
   admin_tester: (b) => {
@@ -72,7 +88,7 @@ const server = http.createServer((q, s) => {
     }
     if (name === "admin_state") return w.missing ? send(404, { code: "PGRST202", message: "no function" }) : send(200, state(me));
     if (rpcs[name]) {
-      if (state(me) !== "owner") return send(403, { code: "42501", message: "not found" });
+      if (state(me) !== "owner" && !(name === "admin_stats" && state(me) === "viewer")) return send(403, { code: "42501", message: "not found" });
       return send(200, rpcs[name](body));
     }
     send(path.startsWith("/rest/v1/rpc/") ? 404 : 200, path.startsWith("/rest/v1/rpc/") ? { code: "PGRST202" } : []);
@@ -174,12 +190,16 @@ const T = {
     await p.getByLabel("인증 번호 6자리").waitFor();
     await c.close();
   },
-  async "통계만 보는 운영자에게는 기능 공개·작업 기록이 없음"() {
+  async "통계만 보는 운영자에게는 현황과 이용 분석만"() {
     reset({ role: "viewer" });
     const c = await open("aal2");
     const p = await go(c, "/admin");
-    await sees(p, "아직 볼 수 있는 화면이 없어요");
-    assert.doesNotMatch(await p.locator("body").innerText(), /기능 공개|작업 기록/);
+    await sees(p, "하루 활성 사용자");
+    assert.deepEqual(await p.getByRole("navigation", { name: "운영자 메뉴" }).getByRole("link").allInnerTexts(), ["현황", "이용 분석"]);
+    assert.doesNotMatch(await p.locator("body").innerText(), /확인할 일|의견|소식|기능 공개|작업 기록/);
+    w.calls = [];
+    await gone(c, "/admin/feedback");
+    await gone(c, "/admin/news");
     await gone(c, "/admin/flags");
     await gone(c, "/admin/log");
     await c.close();
@@ -188,7 +208,7 @@ const T = {
     reset();
     const c = await open("aal2");
     const p = await go(c, "/admin");
-    await p.waitForURL(/\/admin\/feedback$/);
+    await sees(p, "확인할 일");
     await p.getByRole("link", { name: "기능 공개" }).click();
     await level(p, "의견 보내기", "비활성").click();
     assert.equal(w.flags.feedback, 2, "묻기 전에 저장함");
@@ -234,6 +254,70 @@ const T = {
     assert.equal(await btn(p, "더 보기").count(), 0);
     await c.close();
   },
+  async "현황의 숫자를 누르면 이용 분석의 그 지표가 펼쳐짐"() {
+    reset();
+    const c = await open("aal2");
+    const p = await go(c, "/admin");
+    await p.getByRole("link", { name: /7일 재사용/ }).click();
+    await p.waitForURL(/\/admin\/analysis\?m=d7$/);
+    const one = (name) => p.getByRole("button", { name });
+    await one(/^7일 재사용률/).waitFor();
+    assert.equal(await one(/^7일 재사용률/).getAttribute("aria-expanded"), "true");
+    assert.match(await one(/^7일 재사용률/).innerText(), /56%\s+14\/25명/);
+    await sees(p, "가입한 지 7일이 지난 회원");
+    assert.match(await one(/^14일 안 확정률/).innerText(), /5\/11개\s+표본 적음/);
+    assert.match(await one(/^두 번째 방 개설률/).innerText(), /자료 없음/);
+    assert.match(await one(/^초대 화면에서 참여까지/).innerText(), /미측정/);
+    await one(/^두 번째 방 개설률/).click();
+    assert.equal(await p.locator('[aria-expanded="true"]').count(), 1);
+    await c.close();
+  },
+  async "자료 없는 날은 회색 칸이고 선이 끊김, 좌우 키와 표로도 봄"() {
+    reset();
+    const c = await open("aal2");
+    const p = await go(c, "/admin");
+    const chart = p.getByRole("slider");
+    await chart.waitFor();
+    assert.equal(await p.locator("[data-empty]").count(), 2);
+    assert.equal(await p.locator("[data-line]").count(), 2, "빠진 날에서 선이 끊김");
+    await sees(p, "오늘 지금까지 24명");
+    await chart.focus();
+    await p.keyboard.press("ArrowRight");
+    assert.match(await chart.getAttribute("aria-valuetext"), /일 · \d+명$/);
+    for (let i = 0; i < 4; i++) await p.keyboard.press("ArrowLeft");
+    const [, m, d] = ago(5).split("-").map(Number);
+    assert.equal(await chart.getAttribute("aria-valuetext"), `${m}월 ${d}일 · 자료 없음`);
+    await sees(p, `${m}월 ${d}일 · 자료 없음`);
+    await p.keyboard.press("Home");
+    assert.equal(await chart.getAttribute("aria-valuenow"), "0");
+    await p.getByText("표로 보기").click();
+    assert.equal(await p.getByRole("cell", { name: "자료 없음" }).count(), 19);
+    // 모으기 전: 0이 아니라 자료 없음
+    reset({ stats: "none" });
+    await p.reload();
+    await sees(p, "이용 통계를 아직 모으지 않았어요");
+    assert.equal(await p.locator("[data-line]").count(), 0);
+    assert.match(await p.getByRole("link", { name: /^7일 재사용/ }).innerText(), /자료 없음/);
+    assert.doesNotMatch(await p.getByRole("main").innerText(), /\b0%|NaN|null/);
+    await c.close();
+  },
+  async "기간을 바꾸면 다시 읽고, 못 읽으면 숫자 대신 [다시 시도]"() {
+    reset();
+    const c = await open("aal2");
+    const p = await go(c, "/admin");
+    await sees(p, "최근 30일 새 회원 19명");
+    await p.getByRole("radio", { name: "최근 7일" }).click();
+    await sees(p, "최근 7일 새 회원 4명");
+    assert.match(await p.getByRole("link", { name: /7일 활성/ }).innerText(), /61명/);
+    w.down = "admin_stats";
+    await p.getByRole("radio", { name: "최근 90일" }).click();
+    await btn(p, "다시 시도").waitFor();
+    assert.doesNotMatch(await p.getByRole("main").innerText(), /142|0명/);
+    w.down = null;
+    await btn(p, "다시 시도").click();
+    await sees(p, "최근 90일 새 회원 19명");
+    await c.close();
+  },
   async "다른 탭에서 계정이 바뀌면 운영자 내용이 사라짐"() {
     reset();
     const c = await open("aal2");
@@ -259,6 +343,13 @@ const T = {
       await p.getByRole("link", { name: "작업 기록" }).click();
       await sees(p, "탈퇴한 운영자");
       await check("log");
+      await p.goto(base + "/admin");
+      await sees(p, "기록 기능");
+      await check("dash");
+      if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/admin-${width}-dash-full.png`, fullPage: true });
+      await p.goto(base + "/admin/analysis?m=d7");
+      await sees(p, "분모");
+      await check("analysis");
       await c.close();
       reset();
       const m = await open("aal1", ID.ops, { width, height: 800 });
