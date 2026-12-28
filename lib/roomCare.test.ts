@@ -2,13 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guestMember } from "./roomGuests";
 import type { RoomRow } from "./room";
-import { askable, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, isExpired, isOpen, recheckDue, recheckName, roomTeams, recheckWhen, sameGroup, type Recheck } from "./roomCare";
+import { askable, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, isExpired, isOpen, recheckDue, recheckName, roomTeams, recheckWhen, sameGroup, toConfirm, type Recheck } from "./roomCare";
 import { addDays, today } from "./time";
 
 const who = (id: string, guest = false, submitted: string | null = "x") => ({ ...guestMember("r", { id, nickname: id, joined_at: "", submitted_at: submitted }), guest });
 const d = addDays(today(), 3);
 const ask = (o: Partial<Recheck>): Recheck => ({ id: "q", user_id: "b", guest_id: null, date: d, start_min: 1140, playtime_min: 240, status: "pending", created_at: "", ...o });
 const room = { id: "r", name: "금요팟", game: "크툴루", host_id: "a", playtime_min: 240, use_time: true, meet_mode: "online", capacity: 4, min_members: 3, pref_start: null, pref_end: null } as RoomRow;
+
+test("홈 확정 안내: 정원이 차고 모두 응답한 방만, 오래된 순. [나중에]는 정한 날까지만 숨김", () => {
+  const r = (id: string, answers: (string | null)[], o = {}) => ({ id, capacity: 2, range_end: d, created_at: id, answers: answers.map((submitted_at) => ({ submitted_at })), ...o });
+  const ids = (later = {}) => toConfirm([r("c", ["x", "x"]), r("a", ["x", "x"]), r("seat", ["x", "x"], { capacity: 3 }), r("wait", ["x", null]), r("past", ["x", "x"], { range_end: addDays(today(), -1) }), r("solo", ["x"], { capacity: null })], later, today()).map((x) => x.id);
+  assert.deepEqual(ids(), ["a", "c"]);
+  assert.deepEqual(ids({ a: addDays(today(), 1) }), ["c"]);
+  assert.deepEqual(ids({ a: today() }), ["a", "c"]);
+});
 
 test("재조율: 이미 답을 기다리거나 같은 시간을 물은 사람, 응답 전인 사람, 방장은 빼고 물음", () => {
   const all = [who("a"), who("b"), who("c", true), who("e", false, null)], cant = ["a", "b", "c", "e"];

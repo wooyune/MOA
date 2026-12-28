@@ -21,6 +21,19 @@ export async function fetchMyRooms(past = false): Promise<RoomWithMembers[]> {
   return (data ?? []).map(withGuests);
 }
 
+export type HostedOpen = Pick<RoomRow, "id" | "name" | "capacity" | "range_end" | "created_at"> & { answers: Pick<MemberRow, "submitted_at">[] };
+/** 내가 방장이고 아직 확정하지 않은 방. 홈에서 쓰니 인원과 응답 여부만 */
+export async function fetchHostedOpen(me: string): Promise<HostedOpen[]> {
+  const { data, error } = await sb()
+    .from("rooms")
+    .select("id,name,capacity,range_end,created_at,room_guests(submitted_at),room_members(submitted_at)")
+    .eq("host_id", me)
+    .is("confirmed_date", null)
+    .is("ended_at", null);
+  if (error) throw error;
+  return (data ?? []).map(({ room_guests, room_members, ...r }) => ({ ...r, answers: [...room_members, ...room_guests] }));
+}
+
 export async function fetchRoom(id: string): Promise<RoomWithMembers | null> {
   const { data, error } = await sb().from("rooms").select(SELECT).eq("id", id).maybeSingle();
   if (error) throw error;

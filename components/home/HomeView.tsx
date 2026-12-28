@@ -23,6 +23,7 @@ import TodoList from "./TodoList";
 import AvailView, { MeetingMark } from "@/components/avail/AvailView";
 import MeetingCategory from "@/components/records/MeetingCategory";
 import DayList, { periodText } from "./DayList";
+import ConfirmCard from "./ConfirmCard";
 import DayPanel from "./DayPanel";
 import { offBoth, type HomeAvail } from "@/lib/avail";
 import { fetchAvail } from "@/lib/availApi";
@@ -603,6 +604,7 @@ export default function HomeView() {
     return (
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-6 pt-6">
         {mainTabs}
+        <ConfirmCard />
         {moved}
         <CalendarLayout
           pcHeight="calc(100dvh - 240px)"
@@ -629,6 +631,7 @@ export default function HomeView() {
   return (
     <div className="mx-auto flex w-full flex-col gap-4 px-4 pb-6 pt-2">
       {mainTabs}
+      <ConfirmCard />
       {moved}
       {calendar}
       {below}
