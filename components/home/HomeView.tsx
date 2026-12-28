@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Badge from "@/components/common/Badge";
 import Button from "@/components/common/Button";
+import Guide, { type GuideStep } from "@/components/common/Guide";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
@@ -39,6 +40,14 @@ const eulReul = (w: string) => {
   return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? "을" : "를";
 };
 const OVERDUE_KEY = "moa:overdue-hidden";
+/** user_settings.notify에 false로 남기면 다시 안 보임 (모든 기기) */
+const HOME_GUIDE = "home_guide";
+/** 처음 홈에 온 회원에게 한 번. 이름은 화면의 버튼 그대로 */
+const HOME_STEPS: GuideStep[] = [
+  { target: "add", title: "내 일정을 적어 두세요", text: "[일정 추가]로 약속이나 알바를 넣어요. 겹치는 시간은 모임 가능일에서 알아서 빠져요." },
+  { target: "avail", title: "모임할 수 있는 날을 정해요", text: "[모임 가능일]에서 평소 플레이 가능 시간을 한 번 정해 두면, 모임방에 들어갈 때마다 다시 고르지 않아도 돼요." },
+  { target: "rooms", title: "친구와 날짜를 맞춰요", text: "[모임방]에서 모임을 만들고 초대 링크를 보내요. 모두 응답하면 함께 되는 날을 추천해 드려요." },
+];
 /** "하루 종일 불가능이 옮겨졌어요" 안내를 닫았는지 */
 const MOVED_KEY = "moa:off-moved-hidden";
 
@@ -51,7 +60,7 @@ export default function HomeView() {
   const t = today();
   const toast = useToast();
   const pc = useIsPC();
-  const { settings } = useSession();
+  const { settings, patchSettings } = useSession();
   const [month, setMonth] = useState(monthStart(t));
   const [view, setView] = useState<"month" | "week">("month");
   const [selected, setSelected] = useState<DateStr>(t);
@@ -63,6 +72,7 @@ export default function HomeView() {
   /** 시간표 위 기간 일정 줄 펼침 */
   const [stripOpen, setStripOpen] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [guided, setGuided] = useState(false);
   const [editor, setEditor] = useState<EditorTarget | null>(null);
   const [meeting, setMeeting] = useState<Segment | null>(null);
   const [legend, setLegend] = useState(false);
@@ -371,7 +381,7 @@ export default function HomeView() {
   );
   const timeButtons = (
     // 보이는 높이는 36, 누르는 높이는 44
-    <Button size="sm" className="relative shrink-0 after:absolute after:-inset-y-1 after:inset-x-0" onClick={addEvent}>
+    <Button data-guide="add" size="sm" className="relative shrink-0 after:absolute after:-inset-y-1 after:inset-x-0" onClick={addEvent}>
       <Icon name="plus" size={16} className="text-lime" />
       일정 추가
     </Button>
@@ -490,8 +500,13 @@ export default function HomeView() {
   );
 
   const tabs = <DayTabs tab={tab} onChange={setTab} counts={{ time: marks.length, todo: todoLeft }} pc={pc} />;
+  const endGuide = () => {
+    setGuided(true);
+    void patchSettings({ notify: { ...settings?.notify, [HOME_GUIDE]: false } }).catch(() => {});
+  };
   const editors = (
     <>
+      {events && settings && settings.notify?.[HOME_GUIDE] !== false && !guided && <Guide name="처음 안내" steps={HOME_STEPS} onDone={endGuide} />}
       <EventEditor
         target={editor}
         onClose={() => {
@@ -665,6 +680,7 @@ function MainTabs({ tab, onChange }: { tab: "plan" | "avail"; onChange: (t: "pla
       {(["plan", "avail"] as const).map((v) => (
         <button
           key={v}
+          data-guide={v === "avail" ? "avail" : undefined}
           type="button"
           role="tab"
           aria-selected={tab === v}

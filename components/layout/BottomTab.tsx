@@ -28,6 +28,7 @@ export default function BottomTab() {
             <Link
               key={item.href}
               href={item.href}
+              data-guide={item.href === "/rooms" ? "rooms" : undefined}
               aria-current={on ? "page" : undefined}
               aria-label={badge ? `${item.label}, 받은 요청 ${badge}개` : undefined}
               className={`flex h-16 flex-col items-center justify-center gap-[3px] text-[11px] ${on ? "font-bold text-navy" : "font-medium text-sub"}`}

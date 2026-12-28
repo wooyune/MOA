@@ -102,13 +102,12 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 **남은 일**
 1. 실제 폰에서 바텀시트 손잡이·앱 설치(PWA)·푸시(내 정보 [테스트 알림 보내기]) 확인. 로고가 바뀌면 `public/icons/` PNG를 다시 만듦.
 2. (선택) Vercel 환경 변수 `CRON_SECRET`: 지금은 비어 있어 `/api/keepalive`를 누구나 부를 수 있음(읽기 전용이라 큰 문제는 없음).
-3. (선택) GitHub Actions 백업 비밀값 `SUPABASE_DB_URL`·`BACKUP_PASSPHRASE`(아래 "운영").
 
 **운영 (무료 플랜 대비)**
 - 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
 - `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`, `guest_private`, `record_private`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 이어서 올린 파일을 다시 받아 풀고 버려질 Postgres에 복구해 운영과 비교함(`supabase/backup/`). 저장소가 공개라 암호화 필수, 로그에는 표 이름과 결과만.
 - 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업 작업이 실패로 표시됨(깨우기 작업은 그대로). Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
-- **2026-12-24 확인: 비밀값이 없어 백업 단계는 지금까지 모두 건너뜀(그때는 초록색 "성공"으로 보였음). 운영 DB 백업은 하나도 없음.** 상태 확인법, 빠지는 것(사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
+- 2026-12-28에 비밀값을 넣어 첫 운영 백업이 만들어졌고 복구까지 확인함. 상태 확인법, 빠지는 것(사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔(깨우기는 Vercel Cron이 하니 백업만 멈춤). GitHub가 메일로 알려 주면 Actions 탭에서 다시 켬.
 - `supabase/migrations/0022_cron_log_cleanup.sql`: pg_cron `moa-cron-log-cleanup`이 매일 7일 지난 `cron.job_run_details`를 지움(5분마다 도는 `moa-jobs` 기록이 쌓이지 않게).
 - `supabase/migrations/0016_categories.sql`: 일정 카테고리(`categories`, 내 것만). `events.category_id`, 트리거가 카테고리 색을 `events.color`에 복사(카테고리 없으면 보낸 색 그대로). 예전 일정 색은 색 이름 카테고리("빨강" 등)로 옮김. 화면은 `lib/categories.ts`, `calendar/CategorySheet.tsx`, 홈 꽃 캘린더 `calendar/Flower.tsx`, 헤더 ⋯(카테고리 관리 · 루틴 관리 → `/me?routine=1`).
@@ -157,7 +156,8 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - **확정 모임을 내 카테고리 색으로**(마이그레이션 없음, 이누 요청 2026-12-24): 사람마다 모임에 쓸 카테고리를 고르고(`room_members.category_id`, 기록에 쓰던 값 그대로), `lib/data.ts` `fetchMyEvents`가 그 색을 확정 모임에 붙임(`withMeetingCategories`). `events` 줄은 바꾸지 않음. 고르는 곳은 홈 모임 카드, 확정된 모임방, 조율 중 [모임 설정](`records/MeetingCategory.tsx`). 고르지 않으면 남색(`isNavyMeeting`). 모임방이 삭제되면 다시 남색.
 - **오프라인 플레이 가능 시간 등록 안내**(마이그레이션 없음, 2026-12-23): 조율 중인 오프라인 모임방을 열 때 `routine_offline`이 없으면 창으로 물음(`RoomView.tsx` `offlineAsk`, 새로 들어온 사람·이미 있는 사람 공통, 이미 낸 응답은 그대로). [나중에]·바깥·Esc는 이번에 연 동안만 닫히고 계정에 아무것도 남기지 않음(다시 들어오면 또 물음). [다시 보지 않기]를 골랐을 때만 `user_settings.notify.offline_routine=false`로 남아 모든 방·기기에서 다시 묻지 않음(2026-12-24에 바꿈. 그 전에 [괜찮아요]로 꺼진 계정은 그대로 둠). 방식 미정 방에서는 안 뜨고, 방장이 오프라인으로 정하면 뜸. 알림·푸시 종류 `offline_routine`은 자동으로 보내는 곳이 없고 필요할 때 `notify()`로 직접 넣음.
 - **루틴 = 평소 플레이 가능 시간** (`0041_routine_active.sql`, 실DB 적용됨 2026-12-23, 앞뒤 데이터 해시 같음. 되돌리기 `supabase/rollback/0041.sql`): 이누 결정 2026-12-23. 새로 저장한 루틴은 줄마다 `active: true`가 붙고 그 시간 안에서만 계산(14~22시 + 8시간 = 14시 시작만). 표시가 없는 예전 값은 지우거나 바꾸지 않고, 본인이 평소 플레이 가능 시간 창에서 다시 저장할 때까지 예전처럼 플레이타임만큼 늘림(`lib/avail.ts` `startOnly`, 서버 `_home_day`). 하루 종일(0~24시)은 그날 언제 시작해도 됨.
-- 방장 안내(`room/HostGuide.tsx`, 마이그레이션 없음, 2026-12-23): 조율 중인 자기 방을 방장이 처음 열 때(새 방은 친구 불러오기 시트를 닫은 뒤) 진행 방식 · 추천 일정 · 확정 3단계를 한 번만 보여 줌. 끝내거나 [건너뛰기]하면 `user_settings.notify.host_guide=false`로 남아 모든 기기에서 다시 안 뜸. 밝게 비출 곳은 `data-guide`(mode · recs · main). 떠 있는 동안 `RoomView`의 다른 묻는 창은 `guiding`으로 기다림.
+- 방장 안내(틀 `common/Guide.tsx`, 글 `room/guideSteps.ts`, 마이그레이션 없음, 2026-12-23): 조율 중인 자기 방을 방장이 처음 열 때(새 방은 친구 불러오기 시트를 닫은 뒤) 진행 방식 · 추천 일정 · 확정 3단계를 한 번만 보여 줌. 끝내거나 [건너뛰기]하면 `user_settings.notify.host_guide=false`로 남아 모든 기기에서 다시 안 뜸. 밝게 비출 곳은 `data-guide`(mode · recs · main). 떠 있는 동안 `RoomView`의 다른 묻는 창은 `guiding`으로 기다림.
+- 처음 안내(마이그레이션 없음, 이누 요청 2026-12-28): 방장 안내와 같은 틀로 저마다 한 번만. **홈**(`HomeView.tsx` `HOME_STEPS`, `user_settings.notify.home_guide=false`)은 회원이 홈에 처음 올 때(예전 회원도 한 번), **모임방 참여자**(`member_guide`)는 조율 중인 방을 방장이 아닌 회원이 처음 열 때, **게스트**는 계정이 없어 이 기기 localStorage `moa:guest-guide`에 남김. 게스트는 코드를 받은 뒤 모임방에서 안내를 보고, 마지막 [되는 날 고르기]가 바로 고르는 화면을 엶. 안내의 글은 화면의 버튼 이름을 그대로 쓰니 버튼 이름을 바꾸면 함께 고침.
 - 진행 방식 필수(이누 요청 2026-12-23, 마이그레이션 없음): 모임 만들기에서 온라인/오프라인을 골라야 만들 수 있고, 버튼 옆에 아직 안 정한 필수 항목을 보여 줌. 화면에서만 막고 서버 `create_room`은 `p_meet_mode` null을 그대로 받음. 이미 있는 미정 방은 그대로 두고 방장에게만 방 맨 위에 안내 카드(`RoomFlow.tsx` `modeCard`).
 - **2.0 1차: 헷갈림 줄이기**(마이그레이션 없음, 2026-12-24, 요구사항은 `docs/moa-2.0/phase-1.md`)
   - 인원 문구는 `lib/room.ts` `peopleText` 하나로: 참여 = 들어온 사람/정원, 응답 = 낸 사람/**들어온 사람**. 빈자리는 응답 대기로 세지 않음(`waitingOf`).
@@ -187,7 +187,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - **2.0 2차: 운영자 현황과 이용 분석**(`0047_admin_stats.sql`, 2026-12-24. **실DB 적용 전**, 0046 다음에 적용, 되돌리기 `supabase/rollback/0047.sql`): `/admin`(`admin/Dashboard.tsx`)과 `/admin/analysis`(`admin/Analysis.tsx`, `?m=지표`면 펼침). viewer도 봄.
   - 읽기는 `admin_stats(7|30|90)` 하나. 합계만 돌려주고 id·이름이 없음. 자료가 없으면 0이 아니라 null이고 화면은 "자료 없음".
   - 지표 이름·분자·분모·주의 글은 `lib/adminStats.ts` `METRICS`. **계산(0046 `_stats_roll`, 0047)을 바꾸면 이 글도 고침**. 분모가 20 미만이면 퍼센트를 보이지 않음.
-- **2.0 모임방 완성도 · 내 그룹 · 결산**(`0048_room_care.sql`, 이누 요청 2026-12-28. **실DB 적용은 따로 승인받은 뒤**. 0043~0047과 상관없이 먼저 적용해도 됨, 되돌리기 `supabase/rollback/0048.sql`). 순서는 DB → 코드 병합. 점검 `supabase/tests/room_care.test.ts`, `lib/{roomCare,calendar,links,notice}.test.ts`, 브라우저 `tests/room-care-browser.mjs`
+- **2.0 모임방 완성도 · 내 그룹 · 결산**(`0048_room_care.sql`, 이누 요청 2026-12-28. 실DB 적용됨 2026-12-28, 앞뒤 데이터 해시 같음. 0043~0047과 상관없음, 되돌리기 `supabase/rollback/0048.sql`). 순서는 DB → 코드 병합. 점검 `supabase/tests/room_care.test.ts`, `lib/{roomCare,calendar,links,notice}.test.ts`, 브라우저 `tests/room-care-browser.mjs`
   - 재조율 요청(`room/Recheck.tsx`, `recheck_requests`): 방장이 날짜 상세에서 **이미 응답한** 어려운 사람에게 그 시간이 되는지 물음. [돼요]일 때만 그 시간을 그 방 응답에 더하고 확정은 하지 않음. 같은 시간은 한 번, 한 사람에게 하루 세 번. 확정·조건 변경 때 남은 요청은 닫힘. 게스트는 알림 없이 링크에서 답함(`guest_recheck`).
   - 모임 안내(`RoomInfoCard.tsx`, `room_info`): 참여자만 보고 방장만 고침. 초대 미리보기에는 안 나옴. 알림은 켤 때만, 내용은 안 넣음.
   - 재조율 요청의 끝: 시간 모임은 시작 시간, 날짜만은 그날 끝(한국 시간). 화면 `recheckDue`(`lib/roomCare.ts`)와 서버 `_recheck_due`가 같은 규칙이니 **함께 고침**.

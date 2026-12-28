@@ -24,7 +24,7 @@ const posted = () => w.news.filter((n) => n.status === "published").sort((a, b) 
 const profile = (id) => ({ id, nickname: NICK[id], tag: "0001", avatar_url: null, kakao_nickname: null });
 const tables = {
   profiles: (id) => [profile(id)],
-  user_settings: (id) => [{ user_id: id, routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: w.terms, terms_agreed_at: w.terms ? "2026-01-01T00:00:00Z" : null, push_asked: true, default_category_name: null, records_enabled: false, records_paused_at: null, records_gaps: [], records_synced_at: null }],
+  user_settings: (id) => [{ user_id: id, routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: { home_guide: false, member_guide: false, host_guide: false }, terms_version: w.terms, terms_agreed_at: w.terms ? "2026-01-01T00:00:00Z" : null, push_asked: true, default_category_name: null, records_enabled: false, records_paused_at: null, records_gaps: [], records_synced_at: null }],
   notifications: (id) => w.notis.filter((n) => n.user_id === id),
 };
 const without = (o, ...keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));

@@ -29,6 +29,9 @@ const errors: Record<string, string> = {
   asked: "이미 끝났거나 답할 시간이 지난 요청이에요.",
 };
 
+/** 이 기기에서 게스트 안내를 봤는지. 게스트는 계정이 없어 기기에만 남김 */
+const GUIDE_KEY = "moa:guest-guide";
+
 export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }: { code: string; /** 처리방침 본문 */ privacy: string; canJoin: boolean; canReturn: boolean; onBack: () => void }) {
   const [view, setView] = useState<View | null>(null);
   const [resume, setResume] = useState(!canJoin);
@@ -40,6 +43,7 @@ export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }:
   const [ask, setAsk] = useState<Ask | null>(null);
   const [policy, showPolicy] = useState(false);
   const closePolicy = useCallback(() => showPolicy(false), []);
+  const [guided, setGuided] = useState(() => typeof window !== "undefined" && !!localStorage.getItem(GUIDE_KEY));
   const nav = usePage();
   const editing = nav.page === "edit";
   const toast = useToast();
@@ -193,10 +197,10 @@ export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }:
           block
           onClick={() => {
             issue("");
-            if (!mine.submitted_at && !room.confirmed_date) nav.go("edit");
+            if (guided && !mine.submitted_at && !room.confirmed_date) nav.go("edit"); // 처음이면 모임방 안내부터
           }}
         >
-          {mine.submitted_at || room.confirmed_date ? "모임방으로 가기" : "되는 날 고르기"}
+          {!guided || mine.submitted_at || room.confirmed_date ? "모임방으로 가기" : "되는 날 고르기"}
         </Button>
       </div>
     );
@@ -214,6 +218,14 @@ export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }:
         nav={nav}
         reload={() => request("read").then(() => undefined)}
         guestSave={(m) => request("save", { slots: slotRows(m) }).then(() => undefined)}
+        onGuideDone={
+          guided || room.confirmed_date || room.ended_at
+            ? undefined
+            : () => {
+                localStorage.setItem(GUIDE_KEY, "1");
+                setGuided(true);
+              }
+        }
         guestAnswer={(id, answer) => request("answer", { id, answer }).then(() => undefined)}
         right={
           <GuestMenu onRefresh={() => void run("read")} onAsk={setAsk} />

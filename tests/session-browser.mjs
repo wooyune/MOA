@@ -29,7 +29,7 @@ const turnedOn = [];
 const devices = new Map();
 const tables = {
   profiles: (n) => [{ id: id(n), nickname: NAMES[n], tag: n === "A" ? "0001" : "0002", avatar_url: null, kakao_nickname: null }],
-  user_settings: (n) => [{ user_id: id(n), routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: {}, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: n === "A", records_paused_at: null, records_gaps: [], records_synced_at: null }],
+  user_settings: (n) => [{ user_id: id(n), routine: null, routine_offline: null, apply_events: true, visibility: "busy", notify: { home_guide: false, member_guide: false, host_guide: false }, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: n === "A", records_paused_at: null, records_gaps: [], records_synced_at: null }],
 };
 /** 조율 중인 시험 모임방: 방장 바다, 멤버 가람(응답함) */
 const ROOM = "f1000000-0000-4000-8000-000000000001";
