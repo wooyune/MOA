@@ -1,9 +1,10 @@
 # Supabase 무료 플랜 대비
 # 1) 매일: Supabase API를 한 번 불러서 "7일 동안 안 씀 → 멈춤"을 막음 (예비. 주 장치는 Vercel Cron → app/api/keepalive)
 # 2) 매주 일요일 새벽(한국 시간 월요일 03:43): DB를 내보내 암호화한 뒤 Actions 아티팩트로 90일 보관
+#    올린 파일을 다시 받아 풀고, 버려질 빈 DB에 복구해 원본과 같은지까지 확인함(supabase/backup/). 로그에는 표 이름과 결과만 나옴
 #    저장소가 공개라서 반드시 암호화해서 올림. 비밀 값 두 개가 없으면 백업 작업이 실패로 표시됨(초록색인데 백업이 없는 일을 막음):
 #    - SUPABASE_DB_URL: Supabase 대시보드 > Connect > Session pooler 연결 문자열 (비밀번호 포함)
-#    - BACKUP_PASSPHRASE: 아무 긴 문자열 (복원할 때 필요, 따로 안전하게 보관)
+#    - BACKUP_PASSPHRASE: 20자 이상 긴 문자열 (복원할 때 필요, 따로 안전하게 보관)
 name: DB keepalive & backup
 
 on:
@@ -31,7 +32,19 @@ jobs:
   backup:
     if: github.event.schedule == '43 18 * * 0' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # 복구를 시험하고 버리는 빈 DB. 이 작업이 끝나면 사라짐
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5433:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 3s --health-retries 20
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: 비밀 값 확인
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -51,15 +64,22 @@ jobs:
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: |
-          f=moa-$(date -u +%Y%m%d).dump
-          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n guest_private -n record_private -f "$f"
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "$f.gpg" "$f"
-          rm "$f"
-          ls -lh "$f.gpg"
+        run: bash supabase/backup/dump.sh "$RUNNER_TEMP/out"
       - uses: actions/upload-artifact@v4
         with:
           name: moa-db-backup
-          path: "*.dump.gpg"
+          path: ${{ runner.temp }}/out/*.dump.gpg
           if-no-files-found: error
           retention-days: 90
+      # 올라간 파일을 다시 받아, 풀리고 복구되는지까지 확인. 운영 DB 주소는 넘기지 않음
+      - uses: actions/download-artifact@v4
+        with:
+          name: moa-db-backup
+          path: ${{ runner.temp }}/again
+      - name: 풀어서 빈 DB에 복구해 보기
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          PGHOST: 127.0.0.1
+          PGPORT: "5433"
+          PGUSER: postgres
+        run: bash supabase/backup/verify.sh "$RUNNER_TEMP"/again/*.dump.gpg "$RUNNER_TEMP/out/before.txt" "$RUNNER_TEMP/out/after.txt"

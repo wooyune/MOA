@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 unset DATABASE_URL PGSERVICE PGHOSTADDR PGPASSWORD PGOPTIONS
 export PGHOST=/tmp PGPORT=${PGPORT:-5499} PGUSER=postgres
-WF=.github/workflows/db-keepalive-backup.yml
+WF=supabase/backup/dump.sh
 T=$(mktemp -d); trap 'gpgconf --kill gpg-agent 2>/dev/null; rm -rf "$T"' EXIT
 P="psql -v ON_ERROR_STOP=1 -qAtX"
 $P -d moa_all -c 'select 1' >/dev/null 2>&1 || { echo "먼저 bash supabase/tests/run-local.sh 를 돌려 주세요 (moa_all 없음)"; exit 1; }
@@ -35,7 +35,7 @@ SQL
 tables moa_drill_src > "$T/tables"; snap moa_drill_src > "$T/src"; $P -d moa_drill_src -c "$FACTS" > "$T/src.facts"
 echo "가짜 원본: 표 $(wc -l < "$T/tables")개, 줄 $(awk -F'|' '{n+=$2} END{print n}' "$T/src")개"
 
-# 워크플로에 적힌 범위 그대로 내보냄
+# 백업 스크립트에 적힌 범위 그대로 내보냄
 SCOPE=$(grep -oE '(-n [a-z_]+ ?)+' "$WF" | tail -1); echo "워크플로 범위: $SCOPE"
 dump() { pg_dump -d moa_drill_src -Fc --no-owner --no-privileges $1 -f "$2"; }
 dump "$SCOPE" "$T/now.dump"; dump "-n public -n auth -n guest_private -n record_private" "$T/all.dump"

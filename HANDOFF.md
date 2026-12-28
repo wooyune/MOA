@@ -106,7 +106,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 **운영 (무료 플랜 대비)**
 - 7일 무사용 정지 막기: **Vercel Cron**(`vercel.json`)이 매일 12:21(KST) `app/api/keepalive`를 불러 Supabase 인증 서버와 DB(`nickname_available`)를 한 번씩 부름. GitHub 예약 실행과 달리 60일 제한이 없어 이쪽이 주 장치. Vercel 환경 변수 `CRON_SECRET`(아무 긴 문자열)을 넣으면 Vercel만 부를 수 있음(없어도 동작). Vercel 대시보드 Settings > Cron Jobs에서 실행 기록을 봄.
-- `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`, `guest_private`, `record_private`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 저장소가 공개라 암호화 필수.
+- `.github/workflows/db-keepalive-backup.yml`: 예비로 매일 Supabase API를 한 번 부르고, 매주 월 03:43(KST) DB(`public`, `auth`, `guest_private`, `record_private`)를 `pg_dump`로 내보내 **암호화(gpg AES256)** 해서 Actions 아티팩트로 90일 보관. 이어서 올린 파일을 다시 받아 풀고 버려질 Postgres에 복구해 운영과 비교함(`supabase/backup/`). 저장소가 공개라 암호화 필수, 로그에는 표 이름과 결과만.
 - 백업을 켜려면 GitHub 저장소 Settings > Secrets and variables > Actions에 `SUPABASE_DB_URL`(Supabase 대시보드 Connect > **Session pooler** 연결 문자열, 비밀번호 포함), `BACKUP_PASSPHRASE`(긴 아무 문자열, 따로 보관) 두 개를 넣음. 없으면 백업 작업이 실패로 표시됨(깨우기 작업은 그대로). Actions 탭에서 [Run workflow]로 바로 한 번 돌려 볼 수 있음.
 - **2026-12-24 확인: 비밀값이 없어 백업 단계는 지금까지 모두 건너뜀(그때는 초록색 "성공"으로 보였음). 운영 DB 백업은 하나도 없음.** 상태 확인법, 빠지는 것(사진 파일), 복구 순서와 로컬 연습은 `docs/운영-백업복구.md`.
 - 공개 저장소는 60일 동안 커밋이 없으면 GitHub가 예약 실행을 끔(깨우기는 Vercel Cron이 하니 백업만 멈춤). GitHub가 메일로 알려 주면 Actions 탭에서 다시 켬.
@@ -125,7 +125,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 
 **테스트**
 - 계정 전환·초대 링크·로그인/로그아웃·운영자 화면 브라우저 테스트(가짜 서버, 운영에 접속하지 않음): `bash tests/session-browser.sh`. `.next`를 가짜 주소로 다시 빌드하니 끝나면 `npm run build`. 규칙만 보는 테스트는 `lib/sessionStore.test.ts`
-- 백업 복구 연습(로컬 가짜 데이터): `bash supabase/tests/run-local.sh && bash supabase/tests/restore-drill.sh`
+- 백업 복구 연습(로컬 가짜 데이터): `bash supabase/tests/run-local.sh && bash supabase/tests/restore-drill.sh && bash supabase/tests/backup.sh`
 - 테스트 계정 로그인 칸은 없앰. beta1~3@moa.test 계정은 DB에만 남아 있고, 닉네임이 있으면 닉네임으로 로그인됨. beta1=이누#3090, beta2=하루#0420, beta3=민지#7777. 확인용 방 "토요일 롤 내전"이 있음.
 - 클라우드 컨테이너에서는 `NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npx next dev` 로 띄워야 서버에서 Supabase에 닿음.
 - 전체 회귀(2026-12-17): SQL 점검 6개(0001~0027 새 DB), `insights`·`search` 테스트, tsc·lint·build 통과. 임시 계정 2개로 일정 추가·고치기, 친구 요청·수락, 모임 만들기 → 링크 참여 → 등록 → 후보 → 확정 → 알림 → 변경 요청 → 다시 협의, 할 일 추가·체크, 내 정보, 기록 켜기, PC(1280) 7개 화면을 확인하고 계정·방을 지움.
@@ -170,7 +170,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - **2.0 2차: 도움말**(마이그레이션 없음, 2026-12-24, 설계 `docs/moa-2.0/phase-2/plan.md`, 계획 `implementation.md`): ⋯ > [도움말] `/help`(`/help#days`처럼 열면 그 항목이 펼쳐짐), 화면 안 버튼 `help/HelpButton.tsx`(모임 가능일 · 모임방 상세 · 내 응답 수정 · 기록). 글은 `lib/guide.ts`에 있고 실제 버튼 이름을 그대로 쓰니, **화면의 버튼 이름을 바꾸면 여기도 고침**. 게스트에게는 안 보임. 홈은 `/?avail=1`(모임 가능일)·`/?avail=0`(내 일정)으로 탭을 골라 열 수 있음.
 - **2.0 2차: 운영자 기반**(`0043_ops_base.sql`, 2026-12-24. **실DB 적용 전**: 백업과 시험 복구 뒤 따로 승인받고 적용, 되돌리기 `supabase/rollback/0043.sql`). 쓰는 법은 `docs/moa-2.0/phase-2/ops.md`
   - 서비스 운영자(`app_admins`, owner · viewer)는 방장과 별개. 명단은 DB에서만 바꿈. 모든 `admin_*` 함수는 첫 줄에서 `_admin()`으로 명단과 2단계 인증(aal2)을 확인하고, 새 표는 아무에게도 권한이 없음. 점검 `supabase/tests/ops_access.sql`이 `admin_` 이름의 함수를 DB에서 찾아 모두 확인하니 **새 운영자 함수는 이름을 `admin_`으로 시작**하고, viewer도 되는 함수와 새 표는 그 파일의 목록에 더함.
-  - `/admin`(`components/admin/*`)은 화면마다 `AdminPage`로 감쌈. 운영자가 아니거나 DB에 함수가 없으면 없는 페이지(`app/not-found.tsx`)와 같음.
+  - `/admin`(`components/admin/*`)은 화면마다 `AdminPage`로 감쌈.  계정이 바뀌면 `SameUser`가 가리는데, 기준은 서버가 확인한 사람(`uid`). 운영자가 아니거나 DB에 함수가 없으면 없는 페이지(`app/not-found.tsx`)와 같음.
   - 기능 공개 `lib/features.ts`(`useFeatures().on("news")`): 앱을 열 때와 돌아올 때 `my_features`를 10분에 한 번 물음. 못 읽으면 꺼진 것으로 보고 조용히 넘어감. 기능 이름은 그 기능의 마이그레이션이 넣음.
 - **2.0 2차: 의견 보내기**(`0044_feedback.sql`, 2026-12-24. **실DB 적용 전**, 0043 다음에 적용, 되돌리기 `supabase/rollback/0044.sql`): 회원은 ⋯ > [의견 보내기] `/feedback`(기능 `feedback`이 켜졌을 때만), 운영자는 `/admin/feedback`에서 상태 · 같은 의견 묶기 · 답변.
   - 하루 5개(한국 날짜), 1분 안에 같은 내용은 한 번만 받음. 표는 함수로만 읽고 쓰고, `admin_feedback`은 보낸 사람을 돌려주지 않음. 첫 답변만 알림 `feedback_reply`(본문 없음). 완료 1년 뒤·탈퇴 때 지움.
@@ -192,7 +192,7 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
   - 모임 안내(`RoomInfoCard.tsx`, `room_info`): 참여자만 보고 방장만 고침. 초대 미리보기에는 안 나옴. 알림은 켤 때만, 내용은 안 넣음.
   - 재조율 요청의 끝: 시간 모임은 시작 시간, 날짜만은 그날 끝(한국 시간). 화면 `recheckDue`(`lib/roomCare.ts`)와 서버 `_recheck_due`가 같은 규칙이니 **함께 고침**.
   - 관련 링크(`room_info.links`, 최대 5개, `room/RoomLinks.tsx`): 주소 확인은 `lib/links.ts`와 DB `_clean_links` 두 곳. 서비스는 정확한 도메인만 알아보고, 서버는 링크를 열지 않음. Webhook 주소는 막음. 확정된 방은 날짜·시간 아래 "모임 바로가기".
-  - 공지 공유(`room/ShareRoom.tsx`, 글은 화면과 상관없는 `lib/notice.ts`): 자동 전송 없음. 외부 링크는 켤 때만. 변경 공지의 기존 일정은 `rooms.changed_from`. 규칙과 다음 단계(그룹 링크 · 디스코드)는 `docs/moa-2.0/links-and-notice.md`.
+  - 공지 공유(`room/ShareRoom.tsx`, 글은 화면과 상관없는 `lib/notice.ts`): 자동 전송 없음. 외부 링크는 켤 때만, 글에 직접 적은 외부 주소는 보내기 전에 한 번 알림(`externalLinks`). 변경 공지의 기존 일정은 `rooms.changed_from`. 규칙과 다음 단계(그룹 링크 · 디스코드)는 `docs/moa-2.0/links-and-notice.md`.
   - 배포 순서와 복구는 `docs/moa-2.0/deploy-0048.md`, 앞뒤 비교는 `supabase/checks/0048_compare.sql`.
   - 확정한 채로 바꾸기 `change_confirmed`(`DirectConfirm`의 `change`): 일정을 지우고 다시 넣지 않고 **고침**(id · 메모 · 카테고리 · 직접 바꾼 제목 · 기록 연결 그대로). 캘린더에 없는 사람에게는 넣지 않음. 알림은 `confirmed` + `data.changed`. 확정 뒤에 들어온 회원은 [내 캘린더에 넣기](`add_my_meeting`).
   - 다음 모임(`NextRoom.tsx`): 고른 값은 sessionStorage 초안(`lib/records/roomDraft.ts`)으로 [모임 만들기]에 넘기고, 초대는 방을 만든 뒤 한 번 더 확인. 친구는 바로 들어오고, 친구가 아닌 옛 멤버는 초대 알림만(`invite_past_members`, 종류 `next_room`). 링크·공지·날짜 범위·응답은 가져오지 않음.
