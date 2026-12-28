@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Button from "@/components/common/Button";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
@@ -11,8 +12,10 @@ import MeetingCategory from "@/components/records/MeetingCategory";
 import { MODE_NAME, type Mode } from "@/lib/avail";
 import { errorText } from "@/lib/data";
 import { isDateOnly, memberName, PREF_OPTIONS, prefLabel } from "@/lib/room";
+import { copyOptions, hasInfo, type Episode, type RoomInfo } from "@/lib/roomCare";
+import { nextRoom } from "@/lib/records/roomDraft";
 import type { RoomWithMembers } from "@/lib/rooms";
-import { rpc } from "@/lib/supabase/client";
+import { rpc, sb } from "@/lib/supabase/client";
 import { dateLabel, durationLabel } from "@/lib/time";
 import { CARD, Line } from "./RoomParts";
 import { BasisPick, PlayField, PrefField } from "./TimeFields";
@@ -27,12 +30,16 @@ type Props = {
   onTransfer: () => void;
   onLeave: () => void;
   onDelete: () => void;
+  info: RoomInfo | null;
+  episodes: Episode[];
+  onInfo: () => void;
 };
 
 /** 모임 설정. 방장만 바꿀 수 있고 멤버에게는 내용과 [나가기]만 보임 */
-export default function RoomSettings({ room, me, isHost, countText, reload, onMembers, onTransfer, onLeave, onDelete }: Props) {
+export default function RoomSettings({ room, me, isHost, countText, reload, onMembers, onTransfer, onLeave, onDelete, info, episodes, onInfo }: Props) {
   const toast = useToast();
-  const [open, setOpen] = useState<"name" | "cap" | "time" | "mode" | "date" | null>(null);
+  const router = useRouter();
+  const [open, setOpen] = useState<"name" | "cap" | "time" | "mode" | "date" | "series" | null>(null);
   const [busy, setBusy] = useState(false);
   const talking = !room.confirmed_date && !room.ended_at;
   const live = !room.ended_at;
@@ -76,6 +83,11 @@ export default function RoomSettings({ room, me, isHost, countText, reload, onMe
         {row("선호 시작 시간대", prefLabel(room), "time")}
         {row("최소 인원", room.min_members ? `${room.min_members}명` : "전원")}
         {row("날짜 범위", `${dateLabel(room.range_start)}~${dateLabel(room.range_end)}`)}
+        {(isHost || !!room.series_id) && row("연속 모임", room.series_id ? `${room.episode}회차` : "지정 안 함", "series", true)}
+      </section>
+      <section aria-label="안내와 복제" className={`${CARD} px-3.5`}>
+        {isHost && live && <Line title="모임 안내" sub={hasInfo(info) ? "장소, 링크, 비용, 준비물, 공지를 고쳐요" : "장소, 링크, 비용, 준비물, 공지를 멤버에게 보여 줘요"} onClick={onInfo} />}
+        <Line title="모임 복제" sub="설정만 가져와 새 모임을 만들어요. 멤버와 응답은 가져오지 않아요" onClick={() => router.push(nextRoom(me, [], room.game, copyOptions(room, joined, info)))} />
       </section>
       <section aria-label="참여자" className={`${CARD} px-3.5`}>
         {isHost && live && (
@@ -111,6 +123,17 @@ export default function RoomSettings({ room, me, isHost, countText, reload, onMe
           busy={busy}
           onClose={() => setOpen(null)}
           onSave={(play, start, end) => void run(() => rpc("set_room_time", { p_room: room.id, p_use_time: !dateOnly, p_playtime: play, p_pref_start: start, p_pref_end: end }), "시간 기준을 바꿨어요")}
+        />
+      )}
+      {open === "series" && (
+        <SeriesSheet
+          room={room}
+          me={me}
+          episodes={episodes}
+          busy={busy}
+          onClose={() => setOpen(null)}
+          onSave={(n) => void run(() => rpc("set_room_series", { p_room: room.id, p_episode: n }), n === null ? "연속 모임을 해제했어요" : `${n}회차로 정했어요`)}
+          onJoin={(from) => void run(() => rpc("set_room_series", { p_room: room.id, p_from: from }), "앞 회차에 이어 붙였어요")}
         />
       )}
       <ModeAsk open={open === "mode"} onClose={() => setOpen(null)} onPick={(m) => void run(() => rpc("set_room_mode", { p_room: room.id, p_mode: m }), `${MODE_NAME[m]}으로 정했어요. 모두의 응답은 그대로예요`)} />
@@ -219,6 +242,70 @@ function TimeRuleSheet({ room, busy, onClose, onSave }: { room: RoomWithMembers;
         <PrefField pref={pref} setPref={setPref} />
         <p className="text-caption font-normal text-sub">멤버가 이미 제출한 시간은 그대로 두고 추천만 다시 계산해요.</p>
       </div>
+    </Sheet>
+  );
+}
+
+/** 연속 모임(회차) 지정·번호 바꾸기·해제. 다른 내용은 바뀌지 않음 */
+function SeriesSheet({ room, me, episodes, busy, onClose, onSave, onJoin }: { room: RoomWithMembers; me: string; episodes: Episode[]; busy: boolean; onClose: () => void; onSave: (n: number | null) => void; onJoin: (from: string) => void }) {
+  const [n, setN] = useState(room.episode ?? 1);
+  const used = episodes.some((e) => e.id !== room.id && e.episode === n);
+  /** 내가 방장인 다른 연속 모임의 마지막 회차들 */
+  const [last, setLast] = useState<Episode[]>([]);
+  useEffect(() => {
+    if (room.series_id) return;
+    let live = true;
+    void sb()
+      .from("rooms")
+      .select("id,name,episode,confirmed_date,ended_at,host_id,series_id")
+      .eq("host_id", me)
+      .not("series_id", "is", null)
+      .order("episode", { ascending: false })
+      .then(({ data }) => {
+        if (!live) return;
+        const seen = new Set<string>();
+        setLast((data ?? []).filter((e) => !seen.has(e.series_id) && seen.add(e.series_id)) as Episode[]);
+      });
+    return () => {
+      live = false;
+    };
+  }, [room.series_id, me]);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="연속 모임"
+      footer={
+        <div className="flex gap-2">
+          {room.series_id && (
+            <Button size="lg" variant="ghost" disabled={busy} onClick={() => onSave(null)}>
+              해제
+            </Button>
+          )}
+          <Button size="lg" block loading={busy} disabled={used || (!!room.series_id && n === room.episode)} onClick={() => onSave(n)}>
+            {used ? "이미 있는 회차예요" : room.series_id ? "회차 바꾸기" : `${n}회차로 지정하기`}
+          </Button>
+        </div>
+      }
+    >
+      <p className="pb-3 text-[13px] leading-normal text-sub">같은 작품을 여러 번 나눠 할 때 써요. 지정하면 회차 목록이 보이고 [다음 회차 만들기]로 이어 갈 수 있어요.</p>
+      <div className="flex h-12 items-center justify-between rounded-lg bg-surface shadow-[inset_0_0_0_1px_var(--color-border)]">
+        <button type="button" aria-label="한 회차 줄이기" disabled={n <= 1} onClick={() => setN(n - 1)} className="flex size-11 items-center justify-center text-title2 disabled:text-faint">
+          −
+        </button>
+        <b aria-live="polite">{n}회차</b>
+        <button type="button" aria-label="한 회차 늘리기" disabled={n >= 999} onClick={() => setN(n + 1)} className="flex size-11 items-center justify-center text-title2 disabled:text-faint">
+          +
+        </button>
+      </div>
+      {last.length > 0 && (
+        <div className="pt-4">
+          <p className="text-[13px] font-semibold text-sub">이미 있는 연속 모임에 이어 붙이기</p>
+          {last.slice(0, 5).map((e) => (
+            <Line key={e.id} title={e.name} sub={`지금 ${e.episode}회차까지 있어요`} disabled={busy} onClick={() => onJoin(e.id)} />
+          ))}
+        </div>
+      )}
     </Sheet>
   );
 }

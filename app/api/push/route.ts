@@ -21,6 +21,10 @@ const KEY_OF: Record<string, string> = {
   record_request: "record_request",
   friend_request: "friend_request",
   offline_routine: "offline_routine",
+  recheck_request: "recheck",
+  recheck_answer: "recheck",
+  room_info: "room_news",
+  next_room: "room_invite",
   feedback_reply: "feedback_reply",
 };
 
@@ -40,6 +44,10 @@ const LABEL: Record<string, string> = {
   record_request: "기록 요청",
   friend_request: "친구 요청",
   offline_routine: "오프라인 시간 등록",
+  recheck_request: "이때 되나요?",
+  recheck_answer: "다시 물은 일정의 답",
+  room_info: "모임 안내",
+  next_room: "다음 모임 초대",
   feedback_reply: "의견 답변",
 };
 
@@ -49,7 +57,7 @@ function body(n: Noti): string {
   const actor = (n.data.actor_name as string) ?? "누군가";
   switch (n.type) {
     case "confirmed":
-      return "모임이 확정됐어요. 일정을 확인해 보세요.";
+      return n.data.changed ? "확정된 일정이 바뀌었어요. 확인해 보세요." : "모임이 확정됐어요. 일정을 확인해 보세요.";
     case "confirm_canceled":
       return "확정이 취소됐어요. 다시 일정을 맞춰요.";
     case "reminder":
@@ -66,6 +74,14 @@ function body(n: Noti): string {
       return `${actor}님이 모임에 초대했어요.`;
     case "offline_routine":
       return "오프라인 평소 플레이 가능 시간을 등록해 주세요.";
+    case "recheck_request":
+      return `${actor}님이 되는지 다시 묻는 날이 있어요. 열어서 답해 주세요.`;
+    case "recheck_answer":
+      return n.data.ready ? "답이 왔어요. 이제 모두 되는 시간이에요." : `${actor}님이 답했어요.`;
+    case "room_info":
+      return "모임 안내가 바뀌었어요. 확인해 주세요.";
+    case "next_room":
+      return `${actor}님이 다음 모임에 함께하자고 해요.`;
     case "member_left":
       return `${actor}님이 모임방을 나갔어요.`;
     case "became_host":
@@ -111,7 +127,7 @@ export async function POST(req: Request) {
   const payload = JSON.stringify({
     title: room ? `${room} · ${LABEL[n.type] ?? "알림"}` : `MOA · ${LABEL[n.type] ?? "알림"}`,
     body: body(n),
-    url: n.type === "record_request" ? "/records?inbox=1" : n.type === "friend_request" ? "/friends" : n.type === "feedback_reply" ? "/feedback?tab=mine" : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
+    url: n.type === "record_request" ? "/records?inbox=1" : n.type === "friend_request" ? "/friends" : n.type === "feedback_reply" ? "/feedback?tab=mine" : n.type === "next_room" && typeof n.data.code === "string" ? `/invite/${n.data.code}` : n.room_id ? `/rooms/${n.room_id}` : "/notifications",
     tag: `moa-${n.id}`,
   });
 

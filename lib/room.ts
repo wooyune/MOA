@@ -21,7 +21,11 @@ export type RoomRow = {
   deadline_notified_at: string | null;
   confirmed_date: DateStr | null;
   confirmed_start: number | null;
+  confirmed_at?: string | null;
   ended_at: string | null;
+  /** 연속 모임(회차). 방장이 지정한 방에만 있음 (0048) */
+  series_id?: string | null;
+  episode?: number | null;
   /** 선호 시작 시간대(분). 끝이 1440을 넘으면 다음 날 새벽까지. 둘 다 null이면 상관없음 */
   pref_start: number | null;
   pref_end: number | null;

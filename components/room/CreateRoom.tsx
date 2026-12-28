@@ -1,6 +1,7 @@
 "use client";
 
-import { draft, stage } from "@/lib/records/roomDraft";
+import { draft, stage, type Options } from "@/lib/records/roomDraft";
+import { reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -31,6 +32,14 @@ function minOptions(cap: number): { v: number | null; label: string; desc?: stri
 export const INVITE_FLAG = "moa:invite-after-create";
 
 const short = (d: DateStr) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+
+/** 새 방을 앞 모임의 다음 회차로. 앞 모임이 아직 연속 모임이 아니면 1회차로 먼저 정함 */
+async function joinSeries(from: string, id: string) {
+  const { data, error } = await sb().from("rooms").select("series_id").eq("id", from).single();
+  if (error) throw error;
+  if (!data.series_id) await rpc("set_room_series", { p_room: from });
+  await rpc("set_room_series", { p_room: id, p_from: from });
+}
 
 /** R-02 모임 개설 */
 export default function CreateRoom() {
@@ -63,6 +72,8 @@ export default function CreateRoom() {
   const [cap, setCapRaw] = useState<number | null>(null);
   const [pref, setPref] = useState(PREF_OPTIONS[0].key);
   const [invites, setInvites] = useState<string[]>([]);
+  /** 다른 모임에서 가져온 것 (다음 모임 만들기 · 모임 복제 · 내 그룹) */
+  const [brought, setBrought] = useState<Options | null>(null);
   useEffect(() => {
     const token = new URLSearchParams(location.search).get("draft");
     if (!me || !token) return;
@@ -77,6 +88,9 @@ export default function CreateRoom() {
       if (item.play) setPlay(item.play);
       if (item.capacity) setCapRaw(item.capacity);
       if (item.pref) setPref(item.pref);
+      if (item.min && item.capacity && item.min < item.capacity) setMin(item.min);
+      if (item.name) setName(item.name.slice(0, 20));
+      if (item.capacity || item.info || item.from || item.names) setBrought(item);
       draft(me, token, true);
     }, 0);
     return () => clearTimeout(timer);
@@ -106,7 +120,16 @@ export default function CreateRoom() {
     setBusy(true);
     try {
       const id = await rpc<string>("create_room", { p_name: name.trim() || game.trim(), p_game: game.trim(), p_playtime: play, p_start: start, p_end: end, p_min: min, p_capacity: cap, p_pref_start: prefOpt.start, p_pref_end: prefOpt.end, p_meet_mode: mode, ...(useTime ? {} : { p_use_time: false }) });
-      if (me && invites.length) stage(me, id, invites);
+      // 방은 이미 만들어졌으니, 아래 둘이 실패해도 방으로 가고 모임 설정에서 다시 할 수 있음
+      const extra: Promise<unknown>[] = [];
+      if (brought?.info) extra.push(rpc("set_room_info", { p_room: id, p_info: brought.info, p_notify: false }));
+      if (brought?.from) extra.push(joinSeries(brought.from, id));
+      const failed = (await Promise.allSettled(extra)).filter((r) => r.status === "rejected");
+      if (failed.length) {
+        reportFail("room", "save", (failed[0] as PromiseRejectedResult).reason);
+        toast("모임은 만들었지만 회차나 안내를 가져오지 못했어요. 모임 설정에서 다시 정해 주세요.");
+      }
+      if (me && invites.length) stage(me, id, invites, "", { names: brought?.names });
       sessionStorage.setItem(INVITE_FLAG, id);
       router.replace(`/rooms/${id}`);
     } catch (e) {
@@ -230,6 +253,14 @@ export default function CreateRoom() {
       <div className="mx-auto flex w-full max-w-[880px] flex-1 flex-col px-4 pb-4 md:px-6 md:pt-8">
         <div className="flex flex-1 flex-col md:flex-none md:rounded-card md:bg-surface md:p-6 md:shadow-[0_0_0_1px_var(--color-line)]">
           <h1 className="hidden pb-5 text-title1 md:block">모임 만들기</h1>
+          {brought && (
+            <p role="status" className="mb-4 flex gap-1.5 rounded-xl bg-sky-light px-3.5 py-3 text-[13px] leading-normal">
+              <Icon name="info" size={16} className="mt-0.5 shrink-0 text-navy" />
+              <span>
+                {[brought.capacity ? "지난 모임의 설정을 가져왔어요. 날짜 범위는 새로 정해 주세요." : "", brought.from ? "만들면 다음 회차로 묶여요." : "", invites.length ? `${invites.length}명은 만든 뒤 초대 창에서 확인하고 불러요.` : ""].filter(Boolean).join(" ")}
+              </span>
+            </p>
+          )}
           <div className="grid flex-1 grid-cols-1 content-start gap-5 md:grid-cols-2 md:gap-x-6">
             <div className="flex min-w-0 flex-col gap-5">
               {gameField}

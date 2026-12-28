@@ -31,12 +31,12 @@ export type Noti = {
 type Kind = "meeting" | "friend" | "room";
 type Ask = { title: string; description?: string; label: string; danger?: boolean; run: () => Promise<void> };
 
-const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "reminder", "change_request", "change_kept", "confirm_canceled", "submit_reminder", "deadline_member", "deadline_host", "member_left", "became_host", "offline_routine"]);
+const ROOM_TYPES = new Set(["room_invite", "confirmed", "all_submitted", "reminder", "change_request", "change_kept", "confirm_canceled", "submit_reminder", "deadline_member", "deadline_host", "member_left", "became_host", "offline_routine", "recheck_request", "recheck_answer", "room_info", "next_room"]);
 
 /** 알림 종류별 아이콘 묶음 (모임 = 남색, 친구 = 연하늘, 방 소식·의견 답변 = 회색) */
 function kindOf(type: string): Kind {
   if (type === "friend_request" || type === "record_request") return "friend";
-  if (["member_left", "became_host", "deadline_member", "deadline_host", "confirm_canceled", "feedback_reply"].includes(type)) return "room";
+  if (["member_left", "became_host", "deadline_member", "deadline_host", "confirm_canceled", "feedback_reply", "room_info"].includes(type)) return "room";
   return "meeting";
 }
 
@@ -46,14 +46,18 @@ function iconOf(type: string): IconName {
   if (type === "confirmed" || type === "all_submitted" || type === "change_kept") return "check";
   if (type === "reminder" || type === "submit_reminder" || type === "offline_routine") return "bell";
   if (type === "became_host") return "crown";
+  if (type === "recheck_request" || type === "recheck_answer") return "help";
+  if (type === "room_info") return "info";
   if (type === "change_request" || type === "feedback_reply") return "pen";
   return "room";
 }
 
+const whenOf = (d: { date?: DateStr; start?: number; date_only?: boolean }) => (d.date ? `${shortDate(d.date)}${d.date_only || d.start === undefined ? "" : ` ${hhmm(d.start)}`}` : "그날");
+
 function text(n: Noti): ReactNode {
   const room = <b>{n.data.room_name ?? "모임"}</b>;
   const actor = <b>{n.data.actor_name ?? "누군가"}</b>;
-  const d = n.data as { date?: DateStr; start?: number; end?: number; candidates?: number; date_only?: boolean; reason?: string; pending?: string[] };
+  const d = n.data as { date?: DateStr; start?: number; end?: number; candidates?: number; date_only?: boolean; reason?: string; pending?: string[]; changed?: boolean; answer?: "yes" | "other" | "no"; ready?: boolean };
   switch (n.type) {
     case "record_request":
       return <>{actor}님이 {n.data.kind==="compare" ? "작품 경험 비교를 요청했어요" : "플레이 기록을 보냈어요"}</>;
@@ -62,7 +66,7 @@ function text(n: Noti): ReactNode {
     case "confirmed":
       return (
         <>
-          {room} 모임이 확정됐어요{d.date && d.start !== undefined ? ` · ${shortDate(d.date)} ${hhmm(d.start)} ~ ${endLabel(d.end ?? d.start, { short: true })}` : d.date && d.date_only ? ` · ${shortDate(d.date)}` : ""}
+          {room} {d.changed ? "모임 일정이 바뀌었어요" : "모임이 확정됐어요"}{d.date && d.start !== undefined ? ` · ${shortDate(d.date)} ${hhmm(d.start)} ~ ${endLabel(d.end ?? d.start, { short: true })}` : d.date && d.date_only ? ` · ${shortDate(d.date)}` : ""}
         </>
       );
     case "all_submitted":
@@ -91,6 +95,19 @@ function text(n: Noti): ReactNode {
           {d.pending?.length ? <span className="block text-sub">미응답 {d.pending.length}명: {d.pending.join(", ")}</span> : null}
         </>
       );
+    case "recheck_request":
+      return <>{actor}님이 {room} 모임이 {whenOf(d)}에 되는지 다시 물었어요</>;
+    case "recheck_answer":
+      return (
+        <>
+          {actor}님이 {room} 모임 {whenOf(d)}에 {d.answer === "yes" ? "된다고 했어요" : d.answer === "other" ? "대한 답으로 다른 시간을 냈어요" : "어렵다고 했어요"}
+          {d.ready && <span className="block text-sub">이제 모두 되는 시간이에요. 확정할 수 있어요</span>}
+        </>
+      );
+    case "room_info":
+      return <>{room} 모임 안내가 바뀌었어요. 확인해 주세요</>;
+    case "next_room":
+      return <>{actor}님이 {room} 모임에 함께하자고 해요</>;
     case "offline_routine":
       return <>{room} 모임은 오프라인이에요. 평소 플레이 가능 시간을 등록해 주세요</>;
     case "member_left":
@@ -173,6 +190,7 @@ export default function NotificationsView() {
     if (n.type === "friend_request") return router.push("/friends");
     if (n.type === "feedback_reply") return router.push("/feedback?tab=mine");
     if (gone(n)) return toast("없어진 모임이에요");
+    if (n.type === "next_room" && typeof n.data.code === "string") return router.push(`/invite/${n.data.code}`);
     if (n.room_id) router.push(`/rooms/${n.room_id}`);
   };
 
@@ -233,6 +251,18 @@ export default function NotificationsView() {
               확인
             </Button>
           </>
+        );
+      case "recheck_request":
+        return (
+          <Button size="sm" onClick={() => open(n)}>
+            답하기
+          </Button>
+        );
+      case "next_room":
+        return (
+          <Button size="sm" onClick={() => open(n)}>
+            초대 보기
+          </Button>
         );
       case "all_submitted":
         return (

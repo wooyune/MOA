@@ -6,6 +6,7 @@ import { roomMode, type HomeAvail, type Keep } from "@/lib/avail";
 import { fetchMyEvents } from "@/lib/data";
 import type { EventRow } from "@/lib/schedule";
 import { rowsMap, type AvailRow, type BusyRow } from "@/lib/room";
+import type { Episode, Recheck, RoomInfo } from "@/lib/roomCare";
 import type { DaysSource } from "@/lib/roomDays";
 import { fetchRoom, type RoomWithMembers } from "@/lib/rooms";
 import { reportFail } from "@/lib/report";
@@ -28,6 +29,13 @@ export type RoomData = {
   /** 지금 내 개인 일정 자동 반영 설정 (이 방에서 새로 고치는 날에 적용됨) */
   myApply: boolean;
   requests: ChangeRequest[];
+  /** 재조율 요청. 방장은 보낸 것 전부, 멤버는 나에게 온 것만 */
+  rechecks: Recheck[];
+  info: RoomInfo | null;
+  /** 연속 모임이면 내가 들어가 있는 회차들 (이 방 포함) */
+  episodes: Episode[];
+  /** 확정된 이 모임이 내 캘린더에 있는지. 확정된 뒤에 들어온 회원은 없음 */
+  inCalendar: boolean;
 };
 
 /** 모임방 상세에 필요한 것을 한 번에 불러오고, 방·멤버·가능 시간이 바뀌면 다시 불러옵니다 */
@@ -44,13 +52,17 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
         setState("gone");
         return;
       }
-      const [a, b, ev, days, cr, guests] = await Promise.all([
+      const [a, b, ev, days, cr, guests, ask, info, eps] = await Promise.all([
         sb().from("availability").select("id,user_id,date,start_min,end_min,kind").eq("room_id", id),
         rpc<BusyRow[]>("room_busy", { p_room: id }),
         fetchMyEvents(id),
         sb().from("response_days").select("date,pinned,state,keep").eq("room_id", id).eq("user_id", me).order("date"),
         sb().from("change_requests").select("id,user_id,reason,status,created_at").eq("room_id", id).eq("status", "pending"),
         sb().from("room_guests").select("id,slots").eq("room_id", id),
+        // 아래 셋은 못 불러와도 방은 그대로 보여 줌
+        sb().from("recheck_requests").select("id,user_id,guest_id,date,start_min,playtime_min,status,created_at").eq("room_id", id).order("created_at"),
+        sb().from("room_info").select("place,link,cost,bring,notice").eq("room_id", id).maybeSingle(),
+        room.series_id ? sb().from("rooms").select("id,name,episode,confirmed_date,ended_at,host_id").eq("series_id", room.series_id).order("episode") : null,
       ]);
       if (guests.error) throw guests.error;
       if (days.error) throw days.error;
@@ -67,6 +79,10 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
         myDays,
         myApply: applyEvents,
         requests: (cr.data ?? []) as ChangeRequest[],
+        rechecks: (ask.data ?? []) as Recheck[],
+        info: (info.data ?? null) as RoomInfo | null,
+        episodes: (eps?.data ?? []) as Episode[],
+        inCalendar: ev.some((e) => e.meeting_room_id === id),
       });
       setState("ok");
     } catch (e) {
@@ -111,6 +127,8 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
       .on("postgres_changes", { event: "*", schema: "public", table: "room_members", filter: `room_id=eq.${id}` }, soon)
       .on("postgres_changes", { event: "*", schema: "public", table: "availability", filter: `room_id=eq.${id}` }, soon)
       .on("postgres_changes", { event: "*", schema: "public", table: "room_guests", filter: `room_id=eq.${id}` }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "recheck_requests", filter: `room_id=eq.${id}` }, soon)
+      .on("postgres_changes", { event: "*", schema: "public", table: "room_info", filter: `room_id=eq.${id}` }, soon)
       .subscribe();
     window.addEventListener("focus", soon);
     return () => {

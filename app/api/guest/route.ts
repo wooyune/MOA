@@ -4,6 +4,7 @@ import { reportFail } from "@/lib/report";
 import { SUPABASE_URL } from "@/lib/supabase/env";
 import { freeMaps, startOkMaps, type RoomRow, type BusyRow, type AvailRow } from "@/lib/room";
 import { guestMember, slotRows, type Guest } from "@/lib/roomGuests";
+import type { Recheck, RoomInfo } from "@/lib/roomCare";
 
 type Snapshot = {
   session: string | null;
@@ -14,10 +15,13 @@ type Snapshot = {
   members: { id: string; name: string; submitted: boolean; host?: boolean }[];
   busy: BusyRow[];
   avail: AvailRow[];
+  /** 나에게 온 재조율 요청 (답하기 전 것만) */
+  asks?: Omit<Recheck, "user_id" | "guest_id" | "created_at">[];
+  info?: RoomInfo | null;
 };
 
 // 초대 링크로는 회원의 원본 일정, 계정 식별자, 인증값에 접근할 수 없다.
-function publicView({ me, guests, room, members, avail, busy, recovery }: Snapshot) {
+function publicView({ me, guests, room, members, avail, busy, recovery, asks, info }: Snapshot) {
   // 게스트도 화면에서 시간 포함/날짜만을 바꿔 볼 수 있게 늘 시간 칸으로 보냄
   const maps = freeMaps({ ...room, use_time: true }, avail, busy);
   const starts = startOkMaps(room, avail);
@@ -46,6 +50,8 @@ function publicView({ me, guests, room, members, avail, busy, recovery }: Snapsh
     // 방장은 계정 번호 대신 별칭으로만 알려 줌
     room: { ...room, host_id: host < 0 ? null : "member-" + host, room_members: people },
     avail: rows,
+    asks: asks ?? [],
+    info: info ?? null,
   };
 }
 
@@ -63,11 +69,11 @@ export async function POST(req: NextRequest) {
   }
   if (Number(req.headers.get("content-length")) > 256000) return reply({ error: "slots" }, 413);
   const input = await req.json().catch(() => null);
-  const { code, action, name, slots, recovery } = input ?? {};
+  const { code, action, name, slots, recovery, id, answer } = input ?? {};
   if (
     typeof code !== "string" ||
     !/^[a-zA-Z0-9_-]{8,64}$/.test(code) ||
-    !["join", "recover", "read", "save", "leave", "rotate", "forget"].includes(action)
+    !["join", "recover", "read", "save", "answer", "leave", "rotate", "forget"].includes(action)
   )
     return reply({ error: "invalid" }, 400);
   const cookie = "moa-guest-" + code;
@@ -86,10 +92,21 @@ export async function POST(req: NextRequest) {
     slots.some(slot => !slot || typeof slot.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(slot.date) ||
       !Number.isInteger(slot.start_min) || !Number.isInteger(slot.end_min))
   )) return reply({ error: "slots" }, 400);
+  if (action === "answer" && (typeof id !== "string" || !/^[0-9a-f-]{36}$/.test(id) || !["yes", "no", "other"].includes(answer)))
+    return reply({ error: "asked" }, 400);
   const db = createClient(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (action === "answer") {
+    const { error } = await db.rpc("guest_recheck", { p_code: code, p_secret: secret, p_id: id, p_answer: answer });
+    if (error) {
+      if (["invalid", "gone"].includes(error.message)) return reply({ error: error.message }, error.message === "invalid" ? 401 : 409);
+      if (error.code === "P0001") return reply({ error: "asked" }, 409);
+      reportFail("guest", "respond", error);
+      return reply({ error: "offline" }, 503);
+    }
+  }
   const { data, error } = await db.rpc("guest_access", {
     p_code: code,
-    p_action: action,
+    p_action: action === "answer" ? "read" : action,
     p_name: typeof name === "string" ? name.trim() : null,
     p_secret: secret ?? null,
     p_slots: action === "save" ? slots : null,

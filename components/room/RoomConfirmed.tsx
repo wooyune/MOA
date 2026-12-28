@@ -14,8 +14,11 @@ import { errorText } from "@/lib/data";
 import { isDateOnly, memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
+import ExportSheet from "@/components/calendar/ExportSheet";
+import { fromRoom } from "@/lib/calendar";
 import { CARD, Line, Note, Pairs } from "./RoomParts";
-import RepeatRoom from "./RepeatRoom";
+import NextRoom, { SeriesCard } from "./NextRoom";
+import RoomInfoCard from "./RoomInfoCard";
 import type { RoomData } from "./useRoomData";
 
 export type ConfirmedOver = "manage" | "change" | "send" | null;
@@ -32,6 +35,9 @@ export default function RoomConfirmed({
   reload,
   onCopy,
   onSettings,
+  onInfo,
+  onMove,
+  onNext,
 }: {
   data: RoomData;
   me: string;
@@ -43,6 +49,11 @@ export default function RoomConfirmed({
   reload: () => Promise<void>;
   onCopy: () => void;
   onSettings: () => void;
+  /** 모임 안내 고치기 (방장) */
+  onInfo?: () => void;
+  /** 날짜·시간 바꾸기 (방장) */
+  onMove: () => void;
+  onNext: () => void;
 }) {
   const { room } = data;
   const toast = useToast();
@@ -50,6 +61,7 @@ export default function RoomConfirmed({
   /** 다시 조율하기 확인. 변경 요청에서 왔으면 그 요청 번호 */
   const [redo, setRedo] = useState<{ request: number | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const isHost = room.host_id === me;
 
   useEffect(() => {
@@ -94,6 +106,11 @@ export default function RoomConfirmed({
           </div>
           {!ended && <span className="shrink-0 rounded-full bg-lime px-3 py-1 text-sm font-bold">{dday(date)}</span>}
         </div>
+        {isHost && !ended && dateOnly && (
+          <Button block variant="soft" onClick={onMove}>
+            시작 시간 정하기
+          </Button>
+        )}
         <div className="border-t border-line pt-3">
           <Pairs
             rows={[
@@ -113,13 +130,21 @@ export default function RoomConfirmed({
         </button>
       ))}
 
+      <RoomInfoCard room={room} info={data.info} onEdit={onInfo} />
+
       <section className={`${CARD} px-3.5`}>
         {people}
         {guest ? (
           <Line title="캘린더에 저장하려면" sub={`가입하면 다음 모임부터 확정 일정이 내 캘린더에 들어가고 ${dateOnly ? "당일 아침에" : "30분 전에"} 알려 드려요`} />
         ) : (
-          !ended && <Line title="내 캘린더에 들어갔어요" sub={`${dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려 드려요`} aside={<Icon name="check" size={18} className="text-navy" />} />
+          !ended &&
+          (data.inCalendar ? (
+            <Line title="내 캘린더에 들어갔어요" sub={`${dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려 드려요`} aside={<Icon name="check" size={18} className="text-navy" />} />
+          ) : (
+            <Line title="내 캘린더에 넣기" sub="확정된 뒤에 들어와서 아직 내 캘린더에 없어요" onClick={() => !busy && void run(() => rpc("add_my_meeting", { p_room: room.id }), "내 캘린더에 넣었어요")} />
+          ))
         )}
+        {!ended && <Line title="다른 캘린더에도 추가" sub="Google · Apple 캘린더, 일정 파일" onClick={() => setExporting(true)} />}
       </section>
       {guest && (
         <Link href="/login?mode=signup" className="flex h-11 items-center justify-center rounded-lg bg-sky-light text-body font-bold">
@@ -127,11 +152,30 @@ export default function RoomConfirmed({
         </Link>
       )}
       {!guest && <MeetingCategory roomId={room.id} me={me} />}
-      {!guest && <RepeatRoom room={room} me={me} />}
+      {!guest && <SeriesCard room={room} episodes={data.episodes} onNext={isHost ? onNext : undefined} />}
+      {!guest && <NextRoom room={room} me={me} info={data.info} onNext={onNext} />}
       {ended && <p className="text-[13px] text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>}
 
       <Sheet open={over === "manage"} onClose={() => setOver(null)} title="확정 일정 관리">
+        <Line
+          title={dateOnly ? "시작 시간 정하기 · 날짜 바꾸기" : "날짜 · 시간 바꾸기"}
+          sub="확정은 그대로 두고 모두의 캘린더에서 바꿔요"
+          onClick={() => {
+            setOver(null);
+            onMove();
+          }}
+        />
         <Line title="다시 조율하기" sub="확정을 취소하고 조율로 돌아가요. 모두의 응답은 그대로예요" onClick={() => setRedo({ request: null })} />
+        {onInfo && (
+          <Line
+            title="모임 안내 수정"
+            sub="장소, 링크, 비용, 준비물, 공지"
+            onClick={() => {
+              setOver(null);
+              onInfo();
+            }}
+          />
+        )}
         <Line title="초대 링크 복사" onClick={onCopy} />
         <Line
           title="모임 설정"
@@ -197,6 +241,21 @@ export default function RoomConfirmed({
         ]}
         onClose={() => setRedo(null)}
       />
+      {exporting && (
+        <ExportSheet
+          event={fromRoom(room, dateOnly)}
+          detail={
+            data.info && (data.info.place || data.info.link || data.info.bring)
+              ? {
+                  label: "장소 · 링크 · 준비물도 넣기",
+                  note: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요",
+                  fields: { place: data.info.place, url: data.info.link, note: data.info.bring && `준비물: ${data.info.bring}` },
+                }
+              : undefined
+          }
+          onClose={() => setExporting(false)}
+        />
+      )}
     </>
   );
 }

@@ -10,6 +10,7 @@ import { waitingOf } from "@/lib/room";
 import { dayView, mostOverlap, roomSpan, startText, type DaysSource, type Overlap } from "@/lib/roomDays";
 import { dateLabel, durationLabel, endLabel, hhmm, monthStart, nowMin, TIMES, today, type DateStr } from "@/lib/time";
 import { CARD, Line, names, Note, Tag, type TagTone } from "./RoomParts";
+import { RecheckAsk } from "./Recheck";
 import { barsOf, dayFacts, type Board, type View } from "./useBoard";
 
 /** [날짜별 | 시간별]: 내가 보는 방식만 바꿈 */
@@ -321,7 +322,7 @@ function Timeline({ b, me, date, spans, start }: { b: Board; me: string; date: D
 const DAY_END = 1440;
 
 /** 그날 자세히: 되는 사람 → 시작 시간 → 멤버별 시간 → 내 응답 */
-export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title = true }: { b: Board; src: DaysSource; me: string; date: DateStr; start: number | null; onStart: (t: number) => void; onOff?: () => void; onEdit?: () => void; title?: boolean }) {
+export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, onRecheck, title = true }: { b: Board; src: DaysSource; me: string; date: DateStr; start: number | null; onStart: (t: number) => void; onOff?: () => void; onEdit?: () => void; /** 방장: 어려운 사람에게 이때 되는지 물어보기 */ onRecheck?: (start: number | null) => void; title?: boolean }) {
   const f = dayFacts(b, date, start);
   const spans = togetherOn(b, date);
   const badge = badgeOf(b, f.ok.length);
@@ -358,6 +359,7 @@ export function DayInfo({ b, src, me, date, start, onStart, onOff, onEdit, title
       </div>
       {b.view === "time" && f.start !== null && <StartChips key={date} b={b} date={date} value={f.start} onChange={onStart} />}
       <Together b={b} spans={spans} />
+      {onRecheck && <RecheckAsk b={b} date={date} start={start ?? f.start} onOpen={() => onRecheck(start ?? f.start)} />}
       <div>
         <p className="pb-1 text-[13px] font-semibold">멤버별 가능 시간</p>
         <Timeline b={b} me={me} date={date} spans={spans} start={b.view === "time" ? f.start : null} />

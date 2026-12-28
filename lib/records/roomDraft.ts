@@ -1,5 +1,22 @@
-// 새 방을 만든 뒤 해당 방에서 한 번만 후보를 복원한다. 실제 초대는 초대 화면에서 확인한다.
-type Options = { play?: number; time?: boolean; capacity?: number; pref?: string; start?: string; end?: string; mode?: "online" | "offline" | null };
+import type { RoomInfo } from "../roomCare";
+
+/** 새 방에 미리 채울 값. 방을 만든 뒤에는 같은 자리에 "부를 사람"만 남겨 친구 불러오기에서 한 번 씀 */
+export type Options = {
+  name?: string;
+  play?: number;
+  time?: boolean;
+  capacity?: number;
+  min?: number | null;
+  pref?: string;
+  start?: string;
+  end?: string;
+  mode?: "online" | "offline" | null;
+  info?: Pick<RoomInfo, "place" | "cost" | "bring">;
+  /** 다음 회차: 앞 회차의 방 */
+  from?: string;
+  /** 친구가 아니어도 초대 알림을 보낼 수 있게 보여 줄 이름 */
+  names?: Record<string, string>;
+};
 type Draft = Options & { ids: string[]; game: string; expires: number };
 const key = (uid: string, id: string) => "moa:play-room:" + uid + ":" + id;
 export function stage(uid: string, id: string, ids: string[], game = "", options: Options = {}) {

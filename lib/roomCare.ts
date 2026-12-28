@@ -1,0 +1,93 @@
+import type { Mode } from "./avail";
+import type { Options } from "./records/roomDraft";
+import type { Group } from "./records/social";
+import type { Person } from "./records/types";
+import { isDateOnly, memberName, PREF_OPTIONS, type MemberRow, type RoomRow } from "./room";
+import { dateLabel, endLabel, hhmm, today, type DateStr } from "./time";
+
+// ───────────────────────── 재조율 요청 ─────────────────────────
+export type RecheckStatus = "pending" | "yes" | "other" | "no" | "closed";
+/** 이미 응답한 사람에게 "이때 되는지" 다시 묻는 요청. 날짜만 맞추는 방은 0분부터 1440분 */
+export type Recheck = { id: string; user_id: string | null; guest_id: string | null; date: DateStr; start_min: number; playtime_min: number; status: RecheckStatus; created_at: string };
+
+export const RECHECK_NAME: Record<RecheckStatus, string> = { pending: "답을 기다려요", yes: "된다고 했어요", other: "다른 시간을 냈어요", no: "어렵다고 했어요", closed: "취소했어요" };
+export const askedId = (r: Recheck) => r.user_id ?? r.guest_id ?? "";
+/** "1월 3일 (토) 19:00~23:00", 날짜만 맞추는 방은 날짜만 */
+export const recheckWhen = (r: Pick<Recheck, "date" | "start_min" | "playtime_min">) =>
+  `${dateLabel(r.date)}${r.playtime_min >= 1440 ? "" : ` ${hhmm(r.start_min)}~${endLabel(r.start_min + r.playtime_min)}`}`;
+/** 아직 답할 수 있는 요청 */
+export const isOpen = (r: Recheck) => r.status === "pending" && r.date >= today();
+
+/** 그날 그 시각에 새로 물어볼 수 있는 사람. 서버(send_recheck)와 같은 규칙이고 하루 세 번 제한은 서버가 봄 */
+export function askable(room: Pick<RoomRow, "host_id">, members: MemberRow[], asked: Recheck[], date: DateStr, start: number, cant: string[]) {
+  return members.filter(
+    (m) =>
+      m.user_id !== room.host_id &&
+      m.submitted_at &&
+      cant.includes(m.user_id) &&
+      !asked.some((r) => askedId(r) === m.user_id && (isOpen(r) || (r.status !== "closed" && r.date === date && r.start_min === start))),
+  );
+}
+
+// ───────────────────────── 모임 안내 ─────────────────────────
+export type RoomInfo = { place: string | null; link: string | null; cost: string | null; bring: string | null; notice: string | null };
+export const INFO_MAX = { place: 60, link: 300, cost: 40, bring: 200, notice: 500 } as const;
+export const EMPTY_INFO: RoomInfo = { place: null, link: null, cost: null, bring: null, notice: null };
+export const linkName = (mode: Mode | null | undefined) => (mode === "offline" ? "지도 링크" : mode === "online" ? "접속 링크" : "링크");
+/** 주소만 넣어도 되게 https://를 붙임. 웹 주소가 아니면 null */
+export function cleanLink(v: string): string | null {
+  const s = v.trim();
+  if (!s || /\s/.test(s)) return null;
+  const full = /^[a-z][a-z\d+.-]*:/i.test(s) && !/^[^/:]+\.[^/:]+:\d/.test(s) ? s : `https://${s}`;
+  try {
+    const u = new URL(full);
+    return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? full.slice(0, INFO_MAX.link) : null;
+  } catch {
+    return null;
+  }
+}
+export const hasInfo = (i: RoomInfo | null | undefined) => !!i && Object.values(i).some(Boolean);
+
+// ───────────────────────── 회차 ─────────────────────────
+export type Episode = Pick<RoomRow, "id" | "name" | "episode" | "confirmed_date" | "ended_at" | "host_id">;
+export const episodeStatus = (e: Pick<Episode, "confirmed_date" | "ended_at">) => (e.ended_at ? "완료" : e.confirmed_date ? "확정" : "조율 중");
+
+// ───────────────────────── 다음 모임 · 그룹 ─────────────────────────
+/** 새 방에 가져올 설정. 날짜 범위·링크·공지는 가져오지 않음 */
+export function copyOptions(room: RoomRow, joined: number, info: RoomInfo | null): Options {
+  return {
+    name: room.name === room.game ? "" : room.name,
+    time: !isDateOnly(room),
+    mode: room.meet_mode,
+    play: room.playtime_min,
+    capacity: room.capacity ?? Math.max(2, joined),
+    min: room.min_members,
+    pref: PREF_OPTIONS.find((p) => p.start === room.pref_start && p.end === room.pref_end)?.key,
+    info: info && (info.place || info.cost || info.bring) ? { place: info.place, cost: info.cost, bring: info.bring } : undefined,
+  };
+}
+/** 방의 멤버 → 그룹 사람들. 게스트는 계정이 없어 이름만 넣음 */
+export const groupPeople = (members: MemberRow[], me: string, id = () => crypto.randomUUID()): Person[] =>
+  members.filter((m) => m.user_id !== me).map((m) => ({ id: m.guest ? `local:${id()}` : m.user_id, name: memberName(m.profiles).slice(0, 40), role: null }));
+
+export const accounts = (g: Pick<Group, "people">) => g.people.map((p) => p.id).filter((id) => !id.startsWith("local:"));
+/** 회원인 그룹 사람이 모두 있던 방. 이름만 넣은 사람은 따지지 않음 */
+export function groupRooms<T extends { room_members: Pick<MemberRow, "user_id">[] }>(g: Pick<Group, "people">, rooms: T[]): T[] {
+  const ids = accounts(g);
+  return ids.length ? rooms.filter((r) => ids.every((id) => r.room_members.some((m) => m.user_id === id))) : [];
+}
+/** 같은 사람들로 이미 저장한 그룹 */
+export const sameGroup = (groups: Group[], people: Person[]) => {
+  const key = (g: Pick<Group, "people">) => accounts(g).sort().join();
+  return key({ people }) ? groups.find((g) => key(g) === key({ people })) : undefined;
+};
+/** 그룹 이름이 이미 있으면 뒤에 숫자를 붙임 (이름은 겹칠 수 없음) */
+export function freeName(groups: Pick<Group, "name">[], want: string) {
+  const base = want.trim().slice(0, 30) || "내 그룹";
+  const used = new Set(groups.map((g) => g.name));
+  for (let i = 1; ; i++) {
+    const tail = i === 1 ? "" : ` ${i}`;
+    const name = base.slice(0, 30 - tail.length) + tail;
+    if (!used.has(name)) return name;
+  }
+}
