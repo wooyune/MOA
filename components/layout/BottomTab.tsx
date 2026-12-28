@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "@/components/common/Icon";
-import { navItems, isActive, isDetail } from "@/lib/nav";
+import { NAV_ITEMS, isActive, isDetail } from "@/lib/nav";
 import { useSession } from "@/lib/session";
 
 // C-01 하단 탭: 모바일에서만 보임(md 이상에서는 숨김). 상세 화면에서는 숨김.
 // 켜진 탭: 네이비 알약 + 라임 아이콘. 바텀시트를 전체로 펼치면 숨음(globals.css의 body[data-sheet=full]).
 export default function BottomTab() {
   const pathname = usePathname();
-  const { friendRequests, settings } = useSession();
-  const items = navItems(!!settings?.records_enabled);
+  const { friendRequests } = useSession();
   if (isDetail(pathname)) return null;
   return (
     <>
@@ -20,9 +19,9 @@ export default function BottomTab() {
       <nav
         data-bottom-tab
         aria-label="주 메뉴"
-        className={`fixed inset-x-0 bottom-0 z-40 grid ${items.length === 4 ? "grid-cols-4" : "grid-cols-3"} border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] transition-transform duration-200 md:hidden`}
+        className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] transition-transform duration-200 md:hidden"
       >
-        {items.map((item) => {
+        {NAV_ITEMS.map((item) => {
           const on = isActive(pathname, item.href);
           const badge = item.href === "/friends" && friendRequests > 0 ? friendRequests : 0;
           return (

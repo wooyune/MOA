@@ -15,8 +15,6 @@ import TopBar from "@/components/layout/TopBar";
 import NicknameFields, { useNicknameForm } from "@/components/signup/NicknameForm";
 import TermsViewer from "@/components/signup/TermsViewer";
 import RepeatRoom from "@/components/room/RepeatRoom";
-import RecordsOnboarding from "@/components/records/RecordsOnboarding";
-import { disableRecords } from "@/lib/records/api";
 import AutoApply from "@/components/avail/AutoApply";
 import BaseSheet from "@/components/avail/BaseSheet";
 import { hasRoutine, MODE_NAME, type Mode } from "@/lib/avail";
@@ -72,10 +70,9 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
   const [sheet, setSheet] = useState<"profile" | "past" | "vis" | "recovery" | "install" | null>(null);
   const install = useSyncExternalStore(subscribeInstall, installState, () => "manual" as InstallState);
   const [myQ, setMyQ] = useState<string | null | undefined>(undefined); // undefined = 불러오는 중, null = 없음
-  const [ask, setAsk] = useState<"logout" | "withdraw" | "records-off" | null>(null);
+  const [ask, setAsk] = useState<"logout" | "withdraw" | null>(null);
   /** 평소 플레이 가능 시간 창 */
   const [base, setBase] = useState<Mode | null>(null);
-  const [recordsOn, setRecordsOn] = useState(false);
   const [withdrawInfo, setWithdrawInfo] = useState<{ rooms: number; host_rooms: number } | null>(null);
   const [past, setPast] = useState<RoomWithMembers[] | null>(null);
   const [doc, setDoc] = useState<"terms" | "privacy" | null>(null);
@@ -156,15 +153,6 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
         {row("지난 모임", past ? `${past.length}개` : "", () => setSheet("past"))}
         {row("친구에게 보이는 내 캘린더", VIS.find((v) => v.v === settings?.visibility)?.label ?? "일정 있음만", () => setSheet("vis"))}
         {row("본인확인 질문 (비밀번호 찾기)", myQ === undefined ? "" : myQ ?? "등록해 주세요", () => setSheet("recovery"))}
-      </section>
-
-      <section aria-label="나의 기록" className="rounded-card bg-surface px-4 shadow-[0_0_0_1px_var(--color-line)] [&>div]:border-0">
-        <Switch
-          label="기록 모아보기"
-          description="끝난 일정으로 작품과 함께한 기록을 모아요. 켜면 하단에 [기록] 탭이 생겨요"
-          checked={!!settings?.records_enabled}
-          onChange={(on) => (on ? setRecordsOn(true) : setAsk("records-off"))}
-        />
       </section>
 
       <section id="notify" aria-label="알림 설정" className="rounded-card bg-surface px-4 pb-2 pt-4 shadow-[0_0_0_1px_var(--color-line)]">
@@ -300,28 +288,6 @@ export default function MeView({ terms, privacy }: { terms: string; privacy: str
 
       {doc && <TermsViewer title={doc === "terms" ? "이용약관" : "개인정보 처리방침"} source={doc === "terms" ? terms : privacy} onClose={() => setDoc(null)} />}
 
-      {recordsOn && <RecordsOnboarding onClose={() => setRecordsOn(false)} onDone={() => router.push("/records")} />}
-      <Modal
-        open={ask === "records-off"}
-        title="기록 메뉴를 숨길까요?"
-        description="모은 기록은 그대로 남아요. 다시 켜면 이어서 모아요."
-        actions={[
-          {
-            label: "숨기기",
-            onClick: async () => {
-              setAsk(null);
-              try {
-                await disableRecords();
-                await session.refresh();
-                toast("기록 메뉴를 숨겼어요");
-              } catch {
-                toast("저장하지 못했어요. 다시 시도해주세요.");
-              }
-            },
-          },
-        ]}
-        onClose={() => setAsk(null)}
-      />
       <Modal
         open={ask === "logout"}
         title="로그아웃할까요?"

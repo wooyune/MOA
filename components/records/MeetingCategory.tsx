@@ -7,23 +7,19 @@ import { useToast } from "@/components/common/Toast";
 import { FlowerDot, useCategories, useDefaultCategoryName } from "@/components/calendar/CategorySheet";
 import { setMeetingCategory } from "@/lib/records/api";
 import { loadRecords } from "@/lib/records/store";
-import { useSession } from "@/lib/session";
 import { sb } from "@/lib/supabase/client";
-import RecordsOnboarding from "./RecordsOnboarding";
 
 /**
  * 모임의 "내 카테고리" 줄 (나만 씀). 확정 모임이 내 캘린더에 이 카테고리 색으로 보이고,
- * 연결된 카테고리면 모임이 끝난 뒤 기록에 모임. 확정 화면(askRecords)에서만 기록을 안 켠 사람에게 L-00을 엶
+ * 연결된 카테고리면 모임이 끝난 뒤 기록에 모임.
  */
-export default function MeetingCategory({ roomId, me, askRecords = true, onSaved }: { roomId: string; me: string; askRecords?: boolean; onSaved?: () => void }) {
+export default function MeetingCategory({ roomId, me, onSaved }: { roomId: string; me: string; onSaved?: () => void }) {
   const toast = useToast();
-  const { settings } = useSession();
   const categories = useCategories();
   const defaultName = useDefaultCategoryName();
   const [cat, setCat] = useState<string | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
   const [open, setOpen] = useState(false);
-  const [onboard, setOnboard] = useState<string | null>(null);
 
   useEffect(() => {
     void sb()
@@ -53,11 +49,7 @@ export default function MeetingCategory({ roomId, me, askRecords = true, onSaved
     }
     // 저장 후 수집만 실패해도 이미 저장된 카테고리를 되돌리지 않는다.
     try {
-      if (settings?.records_enabled) {
-        await loadRecords({ force: true });
-      } else if (id && askRecords) {
-        return setOnboard(id);
-      }
+      await loadRecords({ force: true });
       toast(id ? "내 캘린더에 이 카테고리 색으로 보여요" : "카테고리를 뺐어요");
     } catch {
       toast("카테고리는 저장했어요. 기록을 다시 열어 주세요.");
@@ -97,7 +89,6 @@ export default function MeetingCategory({ roomId, me, askRecords = true, onSaved
         </ul>
         {!categories?.length && <p className="pb-3 text-caption text-sub">카테고리는 홈 ⋯ 메뉴의 [카테고리 관리]에서 만들어요.</p>}
       </Sheet>
-      {onboard && <RecordsOnboarding initialCategory={onboard} onClose={() => setOnboard(null)} />}
     </>
   );
 }

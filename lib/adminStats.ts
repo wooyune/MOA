@@ -65,7 +65,7 @@ export const METRICS: readonly MetricDef[] = [
   { id: "mode", group: "모임방", name: "온라인 · 오프라인", source: "기존 DB", num: "기간 안에 만든 방의 진행 방식", note: "모으기 전에 지워진 방은 셀 수 없어요. 방식을 정하지 않은 방은 추정하지 않고 미정으로 보여요.", value: (s) => (s.rooms.created ? { main: `${s.rooms.online} · ${s.rooms.offline}개`, sub: `${days(s)} · 미정 ${s.rooms.unset}개` } : { main: "0개", sub: days(s) }) },
   { id: "guests", group: "게스트 · 기록", name: "게스트 참여", source: "일부만 기존", num: "초대 링크로 가입 없이 참여한 횟수", note: "한 사람이 두 방에 참여하면 2명으로 세요. 모으기 전에 참여한 게스트는 넣지 않아요.", value: (s) => plain(s.guests, `${days(s)}${hasGap(s) ? " · 모은 날만" : ""}`) },
   { id: "guest_signup30", group: "게스트 · 기록", name: "게스트의 회원가입", source: "새로 수집", num: "참여한 뒤 30일 안에 같은 브라우저에서 가입", den: "참여한 지 30일이 지난 게스트", note: `기기를 바꾸거나 방에서 나간 뒤 가입하면 알 수 없어서 실제보다 적게 나와요. 누가 가입했는지는 남기지 않아요. ${COHORT}`, value: (s) => rateText(s.rates.guest_signup30) },
-  { id: "records", group: "게스트 · 기록", name: "기록 기능", source: "기존 DB", num: "지금 기록 모아보기를 켜 둔 회원", note: "작품 이름과 후기 내용은 운영자 화면에서 볼 수 없어요.", value: (s) => plain(s.records.on, `기록 있음 ${s.records.has}명`) },
+  { id: "records", group: "게스트 · 기록", name: "기록 기능", source: "기존 DB", num: "지금 기록이 하나 이상 있는 회원", note: "작품 이름과 후기 내용은 운영자 화면에서 볼 수 없어요.", value: (s) => plain(s.records.has, `후기·별점 ${s.records.reviewed}명`) },
   { id: "invite_open", group: "게스트 · 기록", name: "초대 화면에서 참여까지", source: "미측정", note: "초대 화면을 연 사람을 구별할 근거가 없어서 재지 않아요.", value: () => ({ main: "미측정", sub: "" }) },
 ];
 

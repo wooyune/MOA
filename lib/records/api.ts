@@ -60,7 +60,6 @@ export const previewRecords = (categoryIds: string[], linkDefault: boolean, from
 export const enableRecords = (links: { category_id: string | null; name: string }[], from: DateStr | null) =>
   rpc<SyncResult>("records_enable", { p_links: links, p_from: from });
 
-export const disableRecords = () => rpc("records_disable");
 export const resumeRecords = (fillGap: boolean) => rpc<SyncResult>("records_resume", { p_fill_gap: fillGap });
 export const deleteAllRecords = () => rpc("records_delete_all");
 export const setMeetingCategory = (room: string, category: string | null) => rpc("set_meeting_category", { p_room: room, p_category: category });

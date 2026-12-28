@@ -6,6 +6,7 @@ import { clearCategories } from "@/lib/categories";
 import { clearFeatures, loadFeatures } from "@/lib/features";
 import { dropDraft } from "@/lib/feedback";
 import { syncPush } from "@/lib/push";
+import { resumeRecords } from "@/lib/records/api";
 import { clearCoverUrls } from "@/lib/records/cover";
 import { clearRecords } from "@/lib/records/store";
 import { reportFail } from "@/lib/report";
@@ -29,7 +30,7 @@ export type Settings = {
   push_asked: boolean;
   /** 카테고리 없는 일정의 이름. null이면 "기본" */
   default_category_name: string | null;
-  /** 나의 기록: 켜면 하단 탭에 "기록" */
+  /** 나의 기록. 켜고 끄는 설정은 없고, false면 앱을 열 때 켬(서버 함수가 이 값을 봄) */
   records_enabled: boolean;
   records_paused_at: string | null;
   records_gaps: { from: string; to: string }[];
@@ -70,6 +71,8 @@ const makeStore = () =>
       ]);
       // 못 읽은 것을 "가입이 덜 끝남"으로 보고 약관·루틴 화면으로 보내지 않음
       if (p.error || s.error) throw p.error ?? s.error;
+      // 기록은 늘 켜 둠. 연결한 카테고리가 없으면 아무것도 모으지 않음. 실패하면 다음에 열 때 다시
+      if (s.data && !(s.data as Settings).records_enabled) void resumeRecords(true).catch((e) => reportFail("app", "settings", e));
       return { profile: p.data as Profile | null, settings: s.data as Settings | null };
     },
     fetchCounts: async (id) => {

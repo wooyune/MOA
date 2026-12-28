@@ -19,8 +19,6 @@ import {
 } from "@/lib/categories";
 import { EVENT_COLORS } from "@/lib/eventColors";
 import Checkbox from "@/components/common/Checkbox";
-import RecordsOnboarding from "@/components/records/RecordsOnboarding";
-import { DEFAULT_KEY } from "@/lib/records/types";
 import { enableRecords, fetchLinks } from "@/lib/records/api";
 import { loadRecords } from "@/lib/records/store";
 import { sb } from "@/lib/supabase/client";
@@ -76,7 +74,6 @@ export default function CategorySheet({
     isDefault?: boolean;
   } | null>(null);
   const [del, setDel] = useState<Category | null>(null);
-  const [onboard, setOnboard] = useState<string | null>(null);
   const toast = useToast();
 
   return (
@@ -142,10 +139,8 @@ export default function CategorySheet({
           z={z === "z-50" ? "z-[60]" : "z-[70]"}
           onClose={() => setEdit(null)}
           onSaved={(msg) => (setEdit(null), toast(msg))}
-          onStartRecords={(key) => (setEdit(null), setOnboard(key))}
         />
       )}
-      {onboard && <RecordsOnboarding initialCategory={onboard} onClose={() => setOnboard(null)} />}
 
       <Modal
         open={!!del}
@@ -269,7 +264,6 @@ function CategoryForm({
   z,
   onClose,
   onSaved,
-  onStartRecords,
 }: {
   initial: {
     id?: string;
@@ -280,16 +274,12 @@ function CategoryForm({
   z: "z-[60]" | "z-[70]";
   onClose: () => void;
   onSaved: (msg: string) => void;
-  /** 기록을 아직 안 켠 사람이 "모아보기"를 골랐을 때 (L-00으로) */
-  onStartRecords: (categoryKey: string) => void;
 }) {
   const defaultName = useDefaultCategoryName();
-  const recordsOn = !!useSession().settings?.records_enabled;
   // 이 카테고리의 일정 모아보기 (기록 컬렉션에 연결돼 있는지). undefined = 불러오는 중
-  const [linked, setLinked] = useState<boolean | undefined>(recordsOn ? undefined : false);
+  const [linked, setLinked] = useState<boolean | undefined>(undefined);
   const [collect, setCollect] = useState(false);
   useEffect(() => {
-    if (!recordsOn) return;
     fetchLinks().then(
       ({ links, defaultCollection }) => {
         const on = initial.isDefault ? !!defaultCollection : !!initial.id && links.some((l) => l.category_id === initial.id);
@@ -298,15 +288,11 @@ function CategoryForm({
       },
       () => setLinked(false),
     );
-  }, [recordsOn, initial.id, initial.isDefault]);
+  }, [initial.id, initial.isDefault]);
 
-  /** 저장한 뒤 연결 바꾸기. 기록을 안 켰으면 L-00을 엶 */
+  /** 저장한 뒤 연결 바꾸기. */
   const applyCollect = async (id: string | null, catName: string) => {
-    if (collect === !!linked) return null;
-    if (!recordsOn) {
-      onStartRecords(id ?? DEFAULT_KEY);
-      return "skip";
-    }
+    if (collect === !!linked) return;
     if (collect) {
       await enableRecords([{ category_id: id, name: catName }], null);
     } else if (id) {
@@ -315,7 +301,6 @@ function CategoryForm({
       await sb().from("record_collections").update({ link_default: false }).eq("link_default", true);
     }
     await loadRecords({ sync: false }).catch(() => {});
-    return null;
   };
   const [name, setName] = useState(initial.name);
   const [color, setColor] = useState<string | null>(initial.color);
@@ -339,13 +324,13 @@ function CategoryForm({
           throw new Error("저장하지 못했어요. 다시 시도해주세요.");
         });
         window.dispatchEvent(new Event("moa:categories"));
-        if ((await applyCollect(null, n)) === "skip") return;
+        await applyCollect(null, n);
         return onSaved("이름을 바꿨어요");
       }
       let id = initial.id;
       if (id) await updateCategory(id, name, color);
       else id = (await addCategory(name, color)).id;
-      if ((await applyCollect(id, n)) === "skip") return;
+      await applyCollect(id, n);
       onSaved(initial.id ? "카테고리를 바꿨어요" : "카테고리를 만들었어요");
     } catch (e) {
       setErr((e as Error).message);
@@ -435,7 +420,7 @@ function CategoryForm({
           <span className="flex flex-col">
             <span className="text-body font-semibold">이 카테고리의 일정 모아보기</span>
             <span className="text-caption text-sub">
-              {recordsOn ? "끝난 일정이 나의 기록에 같은 이름의 컬렉션으로 모여요" : "저장하면 나의 기록을 켜는 안내가 열려요"}
+              끝난 일정이 나의 기록에 같은 이름의 컬렉션으로 모여요
             </span>
           </span>
         </Checkbox>

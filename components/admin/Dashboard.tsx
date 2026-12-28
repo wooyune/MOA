@@ -155,8 +155,7 @@ function Body({ s }: { s: AdminStats }) {
         </Card>
         <Card title="기록 기능" note="지금">
           <dl>
-            <Row name="켠 회원" value={partText(s.records.on, s.members.total)} />
-            <Row name="기록이 하나 이상 있는 회원" value={`${s.records.has}명`} />
+            <Row name="기록이 하나 이상 있는 회원" value={partText(s.records.has, s.members.total)} />
             <Row name="후기·별점이 있는 회원" value={`${s.records.reviewed}명`} />
           </dl>
           <p className="mt-2 text-caption text-sub">작품 이름과 후기 내용은 여기에서 볼 수 없어요</p>

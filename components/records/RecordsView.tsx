@@ -6,7 +6,6 @@ import Button from "@/components/common/Button";
 import Chip from "@/components/common/Chip";
 import EmptyState from "@/components/common/EmptyState";
 import Icon from "@/components/common/Icon";
-import HelpButton from "@/components/help/HelpButton";
 import Modal from "@/components/common/Modal";
 import MoreMenu from "@/components/common/MoreMenu";
 import Skeleton from "@/components/common/Skeleton";
@@ -41,29 +40,8 @@ function readPrefs(): Prefs {
   }
 }
 
-/** L-02 나의 기록 (컬렉션). 기록을 안 켠 사람에게는 L-00 안내 */
+/** L-02 나의 기록 (컬렉션) */
 export default function RecordsView() {
-  const { settings } = useSession();
-  const [onboard, setOnboard] = useState(false);
-  if (!settings?.records_enabled)
-    return (
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 md:px-6">
-        <div className="flex items-center justify-between pt-2 md:pt-6">
-          <h1 className="text-title1">나의 기록</h1>
-          <HelpButton id="record" />
-        </div>
-        <EmptyState
-          title="나만의 기록을 모아보세요"
-          description="카테고리를 연결하면 끝난 일정이 작품별로 모여요"
-          action={<Button onClick={() => setOnboard(true)}>{settings?.records_paused_at ? "기록 다시 켜기" : "기록 시작하기"}</Button>}
-        />
-        {onboard && <RecordsOnboarding onClose={() => setOnboard(false)} />}
-      </div>
-    );
-  return <Records />;
-}
-
-function Records() {
   const router = useRouter();
   const toast = useToast();
   const pc = useIsPC();
@@ -74,6 +52,7 @@ function Records() {
   const [q, setQ] = useState("");
   const [searching, setSearching] = useState(false);
   const [sheet, setSheet] = useState<"sort" | "status" | "filter" | "collections" | "add" | "excluded" | null>(null);
+  const [start, setStart] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -188,7 +167,11 @@ function Records() {
         action={<Button onClick={() => setSheet("add")}>직접 추가</Button>}
       />
     ) : (
-      <EmptyState title="연결된 카테고리가 없어요" description="카테고리를 연결하면 지난 일정이 기록으로 모여요" action={<Button onClick={() => setSheet("collections")}>카테고리 연결하기</Button>} />
+      <EmptyState
+        title={collections.length ? "연결된 카테고리가 없어요" : "나만의 기록을 모아보세요"}
+        description="카테고리를 연결하면 끝난 일정이 작품별로 모여요"
+        action={<Button onClick={() => (collections.length ? setSheet("collections") : setStart(true))}>카테고리 연결하기</Button>}
+      />
     );
   } else if (!hits.length) {
     body = (
@@ -331,10 +314,12 @@ function Records() {
       {sheet === "add" && <ManualRecordSheet onClose={() => setSheet(null)} onSaved={(id) => open(id)} />}
       {sheet === "excluded" && <ExcludedList onClose={() => setSheet(null)} />}
 
+      {start && <RecordsOnboarding onClose={() => setStart(false)} />}
+
       <Modal
         open={askDelete}
         title="기록을 모두 지울까요?"
-        description="모든 컬렉션·작품·회차·감상과 고정 멤버, 보내고 받은 기록·작품 비교 요청이 지워지고 기록 메뉴가 숨겨져요. 친구가 이미 받아 저장한 기록은 친구에게 남아요. 원본 일정은 그대로예요. 되돌릴 수 없어요."
+        description="모든 컬렉션·작품·회차·감상과 고정 멤버, 보내고 받은 기록·작품 비교 요청이 지워져요. 친구가 이미 받아 저장한 기록은 친구에게 남아요. 원본 일정은 그대로예요. 되돌릴 수 없어요."
         actions={[
           {
             label: "삭제",

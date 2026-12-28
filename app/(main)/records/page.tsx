@@ -1,6 +1,6 @@
 import RecordsView from "@/components/records/RecordsView";
 
-// L-02 나의 기록 (기록을 안 켠 사람에게는 L-00 안내)
+// L-02 나의 기록
 export default function Page() {
   return <RecordsView />;
 }
