@@ -8,7 +8,7 @@ import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
 import TextArea from "@/components/common/TextArea";
 import { useToast } from "@/components/common/Toast";
-import { linkHost, linkLabel } from "@/lib/links";
+import { externalLinks, linkHost, linkLabel } from "@/lib/links";
 import { NOTICE_NAME, noticeKinds, noticeText, type NoticeInput, type NoticeKind } from "@/lib/notice";
 import { inviteUrl } from "@/lib/room";
 import { hasNote, type RoomInfo } from "@/lib/roomCare";
@@ -59,6 +59,32 @@ export function NoticeSheet({ room, info, onClose }: { room: RoomWithMembers; in
     setAsk(null);
   };
   const change = (p: typeof pick) => (text === make(pick) ? apply(p) : setAsk(p));
+  // [외부 접속 링크 넣기]를 껐는데 장소 · 준비물 · 공지에 적은 주소가 글에 있으면 보내기 전에 한 번 알림. 글은 바꾸지 않음
+  const [warn, setWarn] = useState<{ urls: string[]; how: "copy" | "share" } | null>(null);
+  /** 이미 괜찮다고 한 주소. 같은 주소는 다시 묻지 않고, 새 주소가 생기면 물음 */
+  const [agreed, setAgreed] = useState<string[]>([]);
+  const send = (how: "copy" | "share") => {
+    const urls = pick.out ? [] : externalLinks(text, window.location.host);
+    if (urls.some((u) => !agreed.includes(u))) return setWarn({ urls, how });
+    void (how === "copy" ? copy() : share());
+  };
+  const goOn = () => {
+    if (!warn) return;
+    setAgreed([...agreed, ...warn.urls]);
+    setWarn(null);
+    void (warn.how === "copy" ? copy() : share());
+  };
+  const fix = () => {
+    const at = warn ? text.indexOf(warn.urls.find((u) => !agreed.includes(u)) ?? "") : -1;
+    const len = warn?.urls.find((u) => !agreed.includes(u))?.length ?? 0;
+    setWarn(null);
+    // 창이 닫히며 초점을 돌려준 다음에 그 주소를 골라 둠
+    setTimeout(() => {
+      const t = box.current?.querySelector("textarea");
+      t?.focus();
+      if (at >= 0) t?.setSelectionRange(at, at + len);
+    }, 0);
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
@@ -86,11 +112,11 @@ export function NoticeSheet({ room, info, onClose }: { room: RoomWithMembers; in
         title="공지 공유"
         footer={
           <div className="flex gap-2">
-            <Button size="lg" block variant={canShare ? "soft" : "primary"} disabled={!text.trim()} onClick={() => void copy()}>
+            <Button size="lg" block variant={canShare ? "soft" : "primary"} disabled={!text.trim()} onClick={() => send("copy")}>
               공지 복사
             </Button>
             {canShare && (
-              <Button size="lg" block disabled={!text.trim()} onClick={() => void share()}>
+              <Button size="lg" block disabled={!text.trim()} onClick={() => send("share")}>
                 공유하기
               </Button>
             )}
@@ -133,6 +159,19 @@ export function NoticeSheet({ room, info, onClose }: { room: RoomWithMembers; in
         </div>
       </Sheet>
       <Modal open={!!ask} title="공지를 새로 쓸까요?" description="직접 고친 내용은 사라져요." cancelLabel="그대로 두기" actions={[{ label: "새로 쓰기", onClick: () => ask && apply(ask) }]} onClose={() => setAsk(null)} />
+      <Modal
+        open={!!warn}
+        title="작성한 공지에 외부 링크가 포함되어 있어요. 함께 공유해도 될까요?"
+        description={
+          <>
+            공지를 보는 누구나 열 수 있어요.
+            <span className="mt-1.5 line-clamp-4 block whitespace-pre-line break-all font-semibold text-ink">{warn?.urls.join("\n")}</span>
+          </>
+        }
+        cancelLabel="고치기"
+        actions={[{ label: warn?.how === "share" ? "그대로 공유" : "그대로 복사", onClick: goOn }]}
+        onClose={fix}
+      />
     </>
   );
 }

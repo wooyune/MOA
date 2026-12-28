@@ -61,6 +61,20 @@ export function readLink(text: string, others: RoomLink[] = []): { url: string; 
   if (others.some((o) => same(o.url) === same(url))) return { error: "이미 넣은 링크예요" };
   return { url };
 }
+/**
+ * 글 속의 다른 사이트 주소. 우리 주소(own = 호스트, 포트 포함)는 뺌. 보내기 전에 알려 주는 데만 쓰고 글은 바꾸지 않음.
+ * https:// 없이 쓴 주소는 자주 쓰는 끝 이름(.com, .gg …)일 때만 봄 (파일 이름 "시트.pdf"나 "12.31"은 아님)
+ */
+const URLS = /(?:[a-z][a-z\d+.-]*:\/\/|www\.)[^\s<>"'`]+|(?<![\w@.\-/])(?:[a-z\d](?:[a-z\d-]*[a-z\d])?\.)+(?:com|net|org|gg|kr|me|io|co|to|app|dev|tv|be|ly|gl|link|site|xyz|page|shop|info|jp)(?![\w.-]*@)(?![a-z\d-])(?::\d+)?(?:[/?#][^\s<>"'`]*)?/gi;
+export function externalLinks(text: string, own: string): string[] {
+  const mine = (url: string) => {
+    const rest = url.toLowerCase().replace(/^https?:\/\//, "");
+    // 우리 주소처럼 시작해도 바로 뒤가 이어지면(moa.app.evil.test, moa.app@evil.test) 다른 곳
+    return rest.startsWith(own.toLowerCase()) && !/^[a-z\d.\-@:%_]/.test(rest.slice(own.length));
+  };
+  return [...new Set((text.match(URLS) ?? []).map((u) => u.replace(/[.,!?)\]}'"~…]+$/, "")).filter((u) => !mine(u)))];
+}
+
 /** 이름 칸: 보이지 않는 글자를 빼고, 비었거나 기본 이름과 같으면 저장하지 않음 */
 export const linkNameOf = (text: string, url: string) => {
   const n = text.replace(/[\p{Cc}\u200b-\u200f\u202a-\u202e\u2066-\u2069]/gu, "").trim().slice(0, LINK_LIMIT.name);

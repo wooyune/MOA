@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { linkHost, linkLabel, linkNameOf, moveItem, readLink, serviceOf } from "./links";
+import { externalLinks, linkHost, linkLabel, linkNameOf, moveItem, readLink, serviceOf } from "./links";
 
 test("서비스 자동 인식: 호스트 이름이 정확할 때만", () => {
   const want: Record<string, string> = {
@@ -32,4 +32,13 @@ test("이름과 순서", () => {
   const u = "https://discord.gg/abc";
   assert.deepEqual([linkNameOf(" 대기실\u202e ", u), linkNameOf("디스코드 입장", u), linkNameOf(" ", u)], ["대기실", null, null]);
   assert.deepEqual([moveItem([1, 2, 3], 2, 0), moveItem([1, 2, 3], 0, 1), moveItem([1, 2], 0, -1)], [[3, 1, 2], [2, 1, 3], [1, 2]]);
+});
+test("글 속의 다른 사이트 주소만 찾고, 우리 모임 링크는 뺌", () => {
+  const own = "moa-nine-mu.vercel.app", find = (t: string) => externalLinks(t, own);
+  assert.deepEqual(find(`🔗 모임 확인하기\nhttps://${own}/rooms/1 그리고 ${own}/invite/x, https://${own}에서 봐요. HTTPS://MOA-NINE-MU.vercel.app/`), []);
+  assert.deepEqual(find("준비물은 https://a.test/x?y=1 를 봐요. 다시 https://a.test/x?y=1!"), ["https://a.test/x?y=1"]);
+  assert.deepEqual(find("(discord.gg/abc) naver.me/xyz, www.example.test 와 discord://join"), ["discord.gg/abc", "naver.me/xyz", "www.example.test", "discord://join"]);
+  assert.deepEqual(find("discord.gg에서 만나요"), ["discord.gg"]);
+  for (const x of [`https://${own}.evil.test/`, `https://${own}@evil.test/`, `https://${own}:x@evil.test/`, `https://evil.test/${own}`]) assert.deepEqual(find(x), [x]);
+  for (const x of ["12.31 오후 7시", "시트.pdf와 sheet.docx", "me@example.com", "first.last@example.com", "3.5시간 / 1.5만원", "2번 채널...", "10,000원"]) assert.deepEqual(find(x), [], x);
 });

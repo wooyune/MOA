@@ -319,6 +319,48 @@ const T = {
       await c.close();
     }
   },
+  async "공지에 적힌 외부 주소는 복사 · 공유 전에 한 번 알리고, 고치거나 그대로 보낼 수 있음"() {
+    reset({ ...confirmed(), room_info: [{ room_id: R(1), ...INFO, notice: "지도는 https://example.com/map 를 봐 주세요" }] });
+    const c = await open();
+    await c.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await c.addInitScript(() => {
+      window.shared = [];
+      Object.defineProperty(navigator, "share", { configurable: true, value: async (d) => void window.shared.push(d.text) });
+    });
+    const p = await go(c, `/rooms/${R(1)}`);
+    await btn(p, "모임 공유").click();
+    await btn(p, /^공지 공유/).click();
+    const box = p.getByLabel("공지 내용"), ask = p.getByText("작성한 공지에 외부 링크가 포함되어 있어요");
+    await btn(p, "공지 복사").click();
+    await ask.waitFor();
+    assert.match(await p.getByRole("dialog", { name: /외부 링크/ }).innerText(), /https:\/\/example\.com\/map/);
+    await fits(p, "공지공유-외부링크안내");
+    await btn(p, "고치기").click();
+    await p.waitForFunction(() => { const t = document.querySelector("textarea"); return document.activeElement === t && t.value.slice(t.selectionStart, t.selectionEnd) === "https://example.com/map"; });
+    assert.equal(await p.getByText("공지를 복사했어요").count(), 0, "고치기를 누르면 아직 보내지 않음");
+    await btn(p, "공유하기").click();
+    await btn(p, "그대로 공유").click();
+    await sees(p, "공지를 공유했어요");
+    assert.ok((await p.evaluate(() => window.shared))[0].includes("https://example.com/map"), "주소를 지우지 않음");
+    await btn(p, "공지 복사").click();
+    await sees(p, "공지를 복사했어요");
+    assert.equal(await ask.count(), 0, "같은 주소는 다시 묻지 않음");
+    await box.fill(`${await box.inputValue()} discord.gg/other`);
+    await btn(p, "공지 복사").click();
+    await ask.waitFor();
+    await btn(p, "고치기").click();
+    await box.fill(`모임 확인하기 ${base}/rooms/${R(1)}`);
+    await btn(p, "공유하기").click();
+    await p.waitForFunction(() => window.shared.length === 2);
+    assert.equal(await ask.count(), 0, "우리 모임 링크는 알리지 않음");
+    await box.fill("https://example.com/new");
+    await p.getByText("외부 접속 링크 넣기").click();
+    await btn(p, "새로 쓰기").click();
+    await btn(p, "공지 복사").click();
+    await p.waitForFunction(async () => (await navigator.clipboard.readText()).includes("discord.gg/example"));
+    assert.equal(await ask.count(), 0, "외부 링크를 켰으면 묻지 않음");
+    await c.close();
+  },
   async "모집 공지는 초대 링크를, 조율 공지는 미응답자 이름 없이"() {
     const t = talking();
     t.rooms[0].capacity = 5;
