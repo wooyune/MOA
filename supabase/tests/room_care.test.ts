@@ -26,7 +26,7 @@ const can = (room: string, u: string, d: number, s: number, len: number) => {
   return screen;
 };
 const TABLES = ["availability", "response_days", "events", "day_offs", "avail_days", "room_members", "room_guests", "change_requests", "notifications", "record_groups", "user_settings"];
-const sum = () => psql(`select md5(concat(${TABLES.map((x) => `(select string_agg(to_jsonb(a)::text,'|' order by to_jsonb(a)::text) from ${x} a)`)},(select string_agg((to_jsonb(r)-'series_id'-'episode')::text,'|' order by id) from rooms r)))`);
+const sum = () => psql(`select md5(concat(${TABLES.map((x) => `(select string_agg(to_jsonb(a)::text,'|' order by to_jsonb(a)::text) from ${x} a)`)},(select string_agg((to_jsonb(r)-'series_id'-'episode'-'changed_from')::text,'|' order by id) from rooms r)))`);
 
 test("0048을 적용해도 예전 값이 그대로", () => {
   const r = mk(2); join(r, B); open(r, A, B); q(A, `select confirm_room('${r}','${day(3)}',1140)`); const o = mk(3); join(o, C); open(o, C);
@@ -104,8 +104,8 @@ test("재조율: 확정된 다른 모임과 겹치면 안 열림, 날짜만 맞�
 
 test("모임 안내: 참여자만 보고 방장만 고침, 초대 미리보기에는 없음", () => {
   const r = mk(2); join(r, B); const set = (o: object, n = false) => `select set_room_info('${r}','${JSON.stringify(o)}'::jsonb,${n})`;
-  bad(B, set({ place: "집" }), /방장만/); bad(A, set({ link: "javascript:alert(1)" }), /https/); bad(A, set({ notice: "가".repeat(501) }), /글자 수/);
-  assert.equal(q(A, set({ place: " 홍대 ", link: "https://a.test/x", cost: "" }, true)), "0", "확정 전에는 알리지 않음");
+  bad(B, set({ place: "집" }), /방장만/); bad(A, set({ notice: "가".repeat(501) }), /글자 수/);
+  assert.equal(q(A, set({ place: " 홍대 ", links: [{ url: "https://a.test/x" }], cost: "" }, true)), "0", "확정 전에는 알리지 않음");
   assert.equal(q(B, `select place||coalesce(cost,'-') from room_info where room_id='${r}'`), "홍대-"); assert.equal(q(D, `select count(*) from room_info`), "0");
   bad(A, `insert into room_info(room_id,place) values('${r}','x')`, /permission denied/);
   assert.ok(!psql(`select invite_preview('${code(r)}')`).includes("a.test"));
@@ -129,10 +129,85 @@ test("확정 뒤 바꾸기: 한 번에 바뀌고 응답·다른 일정은 그대
   assert.equal(psql(`select date||' '||start_min||'-'||end_min from events where meeting_room_id='${r}' and user_id='${C}'`), `${day(4)} 600-840`); bad(D, `select add_my_meeting('${r}')`, /확정된 모임이/);
 });
 
+test("관련 링크: 5개까지, 순서 유지, 웹 주소만, 비밀 주소와 같은 주소는 거절, 나가거나 내보낸 사람은 못 봄", () => {
+  const r = mk(4); join(r, B, C); const set = (links: unknown) => `select set_room_info('${r}','${JSON.stringify({ links })}'::jsonb)`; const u = (url: string, name?: string) => ({ url, name });
+  const see = (who: string) => q(who, `select coalesce(string_agg(l->>'url',' ' order by n),'') from room_info, jsonb_array_elements(links) with ordinality x(l,n) where room_id='${r}'`);
+  q(A, set([u("https://discord.gg/abc", " 대기실 "), u("https://open.kakao.com/o/x"), u("https://ccfolia.com/rooms/1")]));
+  assert.equal(see(B), "https://discord.gg/abc https://open.kakao.com/o/x https://ccfolia.com/rooms/1"); assert.equal(psql(`select links->0->>'name' from room_info where room_id='${r}'`), "대기실");
+  q(A, set([u("https://ccfolia.com/rooms/1"), u("https://discord.gg/abc")])); assert.equal(see(C), "https://ccfolia.com/rooms/1 https://discord.gg/abc", "순서를 바꾸고 하나를 지움");
+  for (const x of ["javascript:alert(1)", "ftp://a.test/x", "https://me:pw@a.test/", "https://a.test@evil.test/", "http://127.0.0.1/x", "http://localhost/x", "https://a.test/ b", "https://a.test/\"x", "https://A.test/x", "https://한글.test/x", "//a.test", "", "https://discord.com/./api/webhooks/1/x", "https://a.test/" + "x".repeat(500)]) bad(A, set([u(x)]), /웹 주소/);
+  for (const x of ["https://discord.com/api/webhooks/1/x", "https://ptb.discord.com/api/v10/webhooks/1/x", "https://discordapp.com//API/webhooks/1/x", "https://discord.com/%61pi/webhooks/1/x", "https://hooks.slack.com/services/x", "https://api.telegram.org/bot1:x/", "https://a.test/?access_token=x"]) bad(A, set([u(x)]), /비밀 주소/);
+  bad(A, set([u("https://a.test/x"), u("http://a.test/x/")]), /같은 링크/); bad(A, set([1, 2, 3, 4, 5, 6].map((n) => u("https://a.test/" + n))), /5개까지/); bad(A, set("x"), /5개까지/); bad(A, set([u("https://a.test/x", "가".repeat(21))]), /20자/);
+  bad(B, set([]), /방장만/); bad(B, `select _clean_links('[]')`, /permission denied/); bad(B, `update room_info set links='[]'`, /permission denied/); bad(B, `delete from room_info`, /permission denied/); bad(D, set([]), /방장만/); assert.equal(see(D), "");
+  assert.throws(() => psql(`set role anon; select * from room_info`), /permission denied/); assert.ok(!psql(`select invite_preview('${code(r)}')`).includes("ccfolia"));
+  // 게스트: 들어온 뒤에만 보고, 나가면 못 봄
+  q(A, `select manage_guests('${r}',true)`); assert.throws(() => psql(`select guest_access('${code(r)}','read','nope',null,null)`), /invalid/);
+  const g = JSON.parse(psql(`select guest_access('${code(r)}','join',null,'손님',null)`)); assert.equal(g.info.links.length, 2);
+  psql(`select guest_access('${code(r)}','leave','${g.session}',null,null)`); assert.throws(() => psql(`select guest_access('${code(r)}','read','${g.session}',null,null)`), /invalid/);
+  q(B, `select leave_room('${r}')`); q(A, `select kick_member('${r}','${C}')`); assert.deepEqual([see(B), see(C)], ["", ""]);
+  psql(`delete from rooms where id='${r}'`); assert.equal(cnt(`room_info where room_id='${r}'`), 0, "방을 지우면 링크도 지워짐");
+});
+
+test("재조율 만료: 시작 시간(날짜만이면 그날 끝)이 지나면 답할 수 없고, 응답은 그대로고, 새 요청을 막지 않음", () => {
+  const due = (d: string, s: number, l: number) => psql(`select _recheck_due('${d}',${s},${l}) at time zone 'Asia/Seoul'`);
+  assert.deepEqual([due("2027-01-05", 1140, 240), due("2027-01-05", 0, 1440)], ["2027-01-05 19:00:00", "2027-01-06 00:00:00"]);
+  // 시간을 옮길 수 없어 요청의 날짜를 당겨 둠: 오늘 0시 시작 = 이미 지난 시간, 날짜만 = 오늘은 아직 됨
+  for (const time of [true, false]) {
+    const r = mk(3, time); join(r, B); open(r, A); save(r, B, [{ days: [day(5)], kind: "all" }]); q(A, `select manage_guests('${r}',true)`);
+    const g = JSON.parse(psql(`select guest_access('${code(r)}','join',null,'손님',null)`)); psql(`select guest_access('${code(r)}','save','${g.session}',null,'[{"date":"${day(5)}","start_min":0,"end_min":1440}]')`);
+    const ids = [B, g.me as string]; assert.equal(ask(r, 6, 1140, ...ids), "2"); const [m, s] = ids.map((x) => asked(r, x, 6));
+    const reply = [(a: string) => bad(B, `select answer_recheck('${m}','${a}')`, /시간이 지난/), (a: string) => assert.throws(() => psql(`select guest_recheck('${code(r)}','${g.session}','${s}','${a}')`), /시간이 지난/)];
+    const seen = () => JSON.parse(psql(`select guest_access('${code(r)}','read','${g.session}',null,null)`)).asks.length;
+    const before = psql(`select md5(concat((select json_agg(a order by id) from availability a where room_id='${r}'),(select json_agg(x order by date) from response_days x where room_id='${r}'),(select json_agg(slots) from room_guests where room_id='${r}')))`);
+    assert.equal(seen(), 1); psql(`update recheck_requests set date='${day(time ? 0 : -1)}'${time ? ", start_min=0" : ""} where room_id='${r}'`);
+    for (const f of reply) for (const a of ["yes", "no", "other"]) f(a);
+    assert.equal(seen(), 0, "게스트 화면에서도 사라짐");
+    assert.equal(psql(`select md5(concat((select json_agg(a order by id) from availability a where room_id='${r}'),(select json_agg(x order by date) from response_days x where room_id='${r}'),(select json_agg(slots) from room_guests where room_id='${r}')))`), before);
+    assert.equal(ask(r, 7, 1140, ...ids), "2", "지난 요청이 새 요청을 막지 않음"); assert.equal(ask(r, 8, 1140, ...ids), "0", "기다리는 요청이 있으면 막음");
+    if (!time) { psql(`update recheck_requests set date='${day(0)}' where id='${asked(r, B, 7)}'`); q(B, `select answer_recheck('${asked(r, B, 0)}','no')`); }
+    else bad(A, `select send_recheck('${r}','${day(0)}',0,'{${B}}')`, /날짜를 확인/);
+  }
+});
+
+test("확정 뒤 바꾸기: 일정을 지우지 않고 날짜만 고쳐 메모 · 카테고리 · 색 · 기록이 그대로", () => {
+  psql(`delete from rooms; delete from events; delete from notifications`);
+  const r = mk(5), other = mk(2); join(r, B, C); join(other, B); open(r, A, B, C); open(other, A, B); q(A, `select confirm_room('${r}','${day(3)}',1140)`); q(A, `select confirm_room('${other}','${day(9)}',1140)`);
+  const cat = q(B, `insert into categories(name,color) values('TRPG','green') returning id`).split("\n")[0];
+  q(B, `update events set memo='마이크 챙기기', category_id='${cat}', color='green', title='내가 바꾼 제목' where meeting_room_id='${r}'`); q(B, `update room_members set category_id='${cat}' where room_id='${r}' and user_id='${B}'`);
+  q(B, `insert into events(user_id,kind,title,date,start_min,end_min) values('${B}','personal','내 약속','${day(4)}',600,660)`);
+  q(C, `delete from events where meeting_room_id='${r}'`); join(r, D);          // C는 지웠고 D는 확정 뒤에 들어옴
+  const rest = () => psql(`select md5(string_agg(to_jsonb(e)::text,'|' order by id)) from events e where meeting_room_id is distinct from '${r}'`), mine = () => psql(`select concat_ws('|',id,series_id,created_at,memo,category_id,color,title) from events where user_id='${B}' and meeting_room_id='${r}'`);
+  const when = (u: string) => psql(`select concat_ws(' ',date,start_min,end_min,all_day,blocks_day) from events where user_id='${u}' and meeting_room_id='${r}'`);
+  const [e0, o0] = [mine(), rest()]; assert.match(e0, /마이크 챙기기.*green.*내가 바꾼 제목/);
+  const steps: [number, number | null, string][] = [[4, 1320, `${day(4)} 1320 1560 f f`], [4, null, `${day(4)} 0 1440 t t`], [20, 600, `${day(20)} 600 840 f f`]];
+  for (const [d, s, want] of steps) {
+    q(A, `select change_confirmed('${r}','${day(d)}',${s})`); assert.deepEqual([when(A), when(B), when(C), when(D)], [want, want, "", ""]); assert.equal(mine(), e0); assert.equal(rest(), o0);
+  }
+  assert.equal(psql(`select category_id from room_members where room_id='${r}' and user_id='${B}'`), cat);
+  assert.deepEqual(JSON.parse(psql(`select changed_from from rooms where id='${r}'`)), { date: day(4), start: null }, "바로 앞 일정");
+  bad(A, `select change_confirmed('${r}','${day(5)}',1145)`, /시작 시간/);
+  assert.equal(psql(`select string_agg(distinct user_id::text, ',') from notifications where room_id='${r}' and type='confirmed' and result is null`), [B, C, D].join());
+  q(D, `select add_my_meeting('${r}')`); q(A, `select change_confirmed('${r}','${day(21)}',600)`); assert.equal(when(D), `${day(21)} 600 840 f f`, "직접 넣은 뒤에는 따라감");
+  // 취소하면 앞 일정 표시도 비움
+  q(A, `select cancel_confirm('${r}')`); assert.equal(psql(`select changed_from is null from rooms where id='${r}'`), "t");
+});
+
+test("확정 뒤 바꾸기: 이미 쓴 플레이 기록은 같은 줄로 남고, 새 날짜가 지나면 날짜만 따라감", () => {
+  const r = mk(2); join(r, B); open(r, A, B); q(A, `select confirm_room('${r}','${day(3)}',600)`);
+  q(B, `update user_settings set records_enabled=true where user_id='${B}'`); const col = q(B, `insert into record_collections(name) values('기본') returning id`).split("\n")[0], cat = psql(`select id from categories where user_id='${B}' limit 1`);
+  q(B, `insert into record_collection_links(category_id,collection_id,collect_from) values('${cat}','${col}','${day(-30)}')`); q(B, `update room_members set category_id='${cat}' where room_id='${r}' and user_id='${B}'`);
+  const past = (d: number) => psql(`update rooms set confirmed_date='${day(d)}' where id='${r}'; update events set date='${day(d)}' where meeting_room_id='${r}'`);
+  past(-1); q(B, `select records_sync(true)`); const id = psql(`select id from record_plays where user_id='${B}' and source_room_id='${r}'`); assert.ok(id);
+  q(B, `update record_plays set review='재밌었다', status='confirmed' where id='${id}'`);
+  q(A, `select change_confirmed('${r}','${day(5)}',1140)`); q(B, `select records_sync(true)`);
+  assert.equal(psql(`select concat_ws('|',id,review,source_gone,source_key) from record_plays where user_id='${B}' and source_room_id='${r}'`), `${id}|재밌었다|f|m:${r}`);
+  past(-2); q(B, `select records_sync(true)`); assert.equal(psql(`select concat_ws('|',id,review,date) from record_plays where user_id='${B}' and source_room_id='${r}'`), `${id}|재밌었다|${day(-2)}`);
+});
+
 test("다음 모임 알림: 같은 방에 있던 사람만, 차단·중복은 빼고, 바로 참여시키지 않음", () => {
   psql(`delete from rooms; delete from notifications`);
-  const r = mk(4); join(r, B, C); q(C, `select block_user('${A}')`); const n = mk(4); const go = (u: string) => `select invite_past_members('${n}','{${A},${B},${B},${C},${E}}')`;
-  bad(B, go(B), /방장만/); assert.equal(q(A, go(A)), "1"); assert.equal(q(A, go(A)), "0");
+  const r = mk(4); join(r, B, C); q(C, `select block_user('${A}')`); const n = mk(4); const go = `select invite_past_members('${n}','{${A},${B},${B},${C},${E}}')`;
+  bad(B, go, /방장만/); assert.equal(q(A, go), "1"); assert.equal(q(A, go), "0");
   assert.equal(psql(`select user_id||(data->>'code') from notifications where type='next_room'`), B + code(n)); assert.equal(cnt(`room_members where room_id='${n}'`), 1);
   psql(`delete from blocks`);
 });

@@ -45,6 +45,11 @@ create function public._all_can(r public.rooms, p_date date, p_start int, p_len 
     where not public._can_at(r, x.w, p_date, p_start, p_len))
 $$;
 
+-- 답할 수 있는 마지막 때(한국 시간): 시간을 맞추는 방은 그 시작 시간, 날짜만 맞추는 방은 그날이 끝날 때. 화면(lib/roomCare.ts recheckDue)과 같음
+create function public._recheck_due(p_date date, p_start int, p_len int) returns timestamptz language sql stable set search_path = '' as $$
+  select (p_date::timestamp + make_interval(mins => case when p_len >= 1440 then 1440 else p_start end)) at time zone 'Asia/Seoul'
+$$;
+
 -- 보내기: 방장만, 이미 응답했고 그때 안 되는 사람에게만. 답을 기다리는 요청이 있거나, 같은 시간을 이미 물었거나, 오늘 세 번 물었으면 건너뜀. 보낸 수를 돌려줌
 create function public.send_recheck(p_room uuid, p_date date, p_start int, p_who uuid[]) returns int language plpgsql security definer set search_path = '' as $$
 declare r public.rooms; w record; q uuid; n int := 0; s int; l int;
@@ -57,7 +62,7 @@ begin
   for w in select user_id id, false guest from public.room_members where room_id = p_room and user_id = any(p_who) and user_id <> r.host_id and submitted_at is not null
       union all select id, true from public.room_guests where room_id = p_room and id = any(p_who) and submitted_at is not null loop
     continue when public._can_at(r, w.id, p_date, s, l) or exists (select 1 from public.recheck_requests x where x.room_id = p_room and coalesce(x.user_id, x.guest_id) = w.id
-        and ((x.status = 'pending' and x.date >= public.kst_today()) or (x.status <> 'closed' and x.date = p_date and x.start_min = s)))
+        and ((x.status = 'pending' and public._recheck_due(x.date, x.start_min, x.playtime_min) > now()) or (x.status <> 'closed' and x.date = p_date and x.start_min = s)))
       or (select count(*) from public.recheck_requests x where x.room_id = p_room and coalesce(x.user_id, x.guest_id) = w.id and (x.created_at at time zone 'Asia/Seoul')::date = public.kst_today()) >= 3;
     insert into public.recheck_requests (room_id, user_id, guest_id, date, start_min, playtime_min)
       values (p_room, case when not w.guest then w.id end, case when w.guest then w.id end, p_date, s, l) returning id into q;
@@ -84,7 +89,8 @@ end $$;
 create function public._recheck_open(q public.recheck_requests, r public.rooms, p_answer text) returns void language plpgsql stable set search_path = '' as $$
 begin
   if p_answer is null or p_answer not in ('yes', 'other', 'no') then raise exception 'bad request'; end if;
-  if q.id is null or q.status <> 'pending' or q.date < public.kst_today() or r.confirmed_date is not null or r.ended_at is not null then raise exception '이미 끝난 요청이에요'; end if;
+  if q.id is null or q.status <> 'pending' or r.confirmed_date is not null or r.ended_at is not null then raise exception '이미 끝난 요청이에요'; end if;
+  if public._recheck_due(q.date, q.start_min, q.playtime_min) <= now() then raise exception '답할 수 있는 시간이 지난 요청이에요'; end if;
 end $$;
 
 -- 회원의 답: 본인만. yes면 이 방에서 그 시간만 열림. 겹치는 개인 일정은 지우지 않고, 그 일정의 나머지 시간은 그대로 안 되는 시간으로 둠
@@ -176,11 +182,12 @@ create trigger rooms_close_rechecks after update of confirmed_date, ended_at, pl
   when ((old.confirmed_date, old.ended_at, old.playtime_min, old.use_time, old.host_id) is distinct from (new.confirmed_date, new.ended_at, new.playtime_min, new.use_time, new.host_id))
   execute function public._close_rechecks();
 
--- ── 2) 모임 안내: 장소 · 링크 · 비용 · 준비물 · 공지 (모두 선택). 참여자만 봄. 초대 미리보기(invite_preview)에는 나가지 않음 ──
+-- ── 2) 모임 안내: 장소 · 관련 링크(5개까지) · 비용 · 준비물 · 공지 (모두 선택). 참여자만 봄. 초대 미리보기(invite_preview)에는 나가지 않음 ──
+-- links = [{"url": 주소, "name": 직접 정한 이름 또는 null}] 보이는 순서대로. 어느 서비스인지는 저장하지 않고 화면이 주소에서 알아냄(lib/links.ts)
 create table public.room_info (
   room_id uuid primary key references public.rooms on delete cascade,
   place text check (char_length(place) between 1 and 60),
-  link text check (char_length(link) <= 300 and link ~ '^https?://[^[:space:]]+$'),
+  links jsonb not null default '[]' check (jsonb_typeof(links) = 'array' and jsonb_array_length(links) <= 5),
   cost text check (char_length(cost) between 1 and 40),
   bring text check (char_length(bring) between 1 and 200),
   notice text check (char_length(notice) between 1 and 500),
@@ -192,23 +199,44 @@ grant select on public.room_info to authenticated;
 create policy "room_info 참여자 읽기" on public.room_info for select to authenticated using (public.is_member(room_id));
 alter publication supabase_realtime add table public.room_info;
 
+-- 링크 검사: 웹 주소만(아이디·비밀번호가 든 주소, 숫자 IP는 안 됨), 5개까지, 같은 주소는 한 번만. 화면(lib/links.ts)과 같은 규칙이고 서버가 그 주소를 열어 보지는 않음
+create function public._clean_links(p jsonb) returns jsonb language plpgsql immutable set search_path = '' as $$
+declare e jsonb; u text; n text; k text; seen text[] := '{}'; o jsonb := '[]';
+begin
+  if p is null or jsonb_typeof(p) = 'null' then return o; end if;
+  if jsonb_typeof(p) <> 'array' or jsonb_array_length(p) > 5 then raise exception '링크는 5개까지 넣을 수 있어요'; end if;
+  for e in select value from jsonb_array_elements(p) loop
+    u := btrim(e->>'url');
+    n := nullif(btrim(regexp_replace(coalesce(e->>'name', ''), '[[:cntrl:]\u200B-\u200F\u202A-\u202E\u2066-\u2069]', '', 'g')), '');
+    if u is null or char_length(u) > 500 or u !~ '^https?://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9](:[0-9]{1,5})?([/?#][^[:space:]"<>\\`]*)?$' or u ~ '[^ -~]' or u ~ '/\.\.?([/?#]|$)' then
+      raise exception '링크는 https://로 시작하는 웹 주소를 넣어 주세요'; end if;
+    -- 가진 사람이 글을 쓰거나 계정에 들어갈 수 있는 비밀 주소
+    if u ~* '^https?://([^/?#]*\.)?discord(app)?\.com(:[0-9]+)?/+(api([/?#]|$)|[^?#]*%)' or u ~* '^https?://(hooks\.slack\.com|api\.telegram\.org)([:/?#]|$)'
+      or u ~* '[?&#](access_token|refresh_token|client_secret|api_?key)=' then raise exception '웹훅이나 인증 키가 든 비밀 주소는 넣을 수 없어요. 초대 링크를 넣어 주세요'; end if;
+    if char_length(n) > 20 then raise exception '링크 이름은 20자까지예요'; end if;
+    k := rtrim(regexp_replace(u, '^https?://', ''), '/');
+    if k = any(seen) then raise exception '같은 링크가 이미 있어요'; end if;
+    seen := array_append(seen, k); o := o || jsonb_build_array(jsonb_build_object('url', u, 'name', n));
+  end loop;
+  return o;
+end $$;
+
 -- 저장: 방장만, 끝나기 전. 알리기는 확정된 모임에서만, 안 읽은 같은 알림이 있는 사람에게는 다시 보내지 않음. 알린 수를 돌려줌
 create function public.set_room_info(p_room uuid, p_info jsonb, p_notify boolean default false) returns int language plpgsql security definer set search_path = '' as $$
 declare r public.rooms; i public.room_info; u uuid; n int := 0;
 begin
   select * into r from public.rooms where id = p_room and host_id = auth.uid() and ended_at is null for update;
   if r.id is null then raise exception '방장만 끝나지 않은 모임의 안내를 바꿀 수 있어요'; end if;
-  i.place := nullif(btrim(p_info->>'place'), ''); i.link := nullif(btrim(p_info->>'link'), ''); i.cost := nullif(btrim(p_info->>'cost'), '');
+  i.place := nullif(btrim(p_info->>'place'), ''); i.links := public._clean_links(p_info->'links'); i.cost := nullif(btrim(p_info->>'cost'), '');
   i.bring := nullif(btrim(p_info->>'bring'), ''); i.notice := nullif(btrim(p_info->>'notice'), '');
-  if i.link !~ '^https?://[^[:space:]]+$' then raise exception '링크는 https://로 시작하는 주소를 넣어 주세요'; end if;
-  if char_length(i.place) > 60 or char_length(i.link) > 300 or char_length(i.cost) > 40 or char_length(i.bring) > 200 or char_length(i.notice) > 500 then raise exception '글자 수를 확인해 주세요'; end if;
-  if exists (select 1 from public.room_info x where x.room_id = p_room and (x.place, x.link, x.cost, x.bring, x.notice) is not distinct from (i.place, i.link, i.cost, i.bring, i.notice)) then return 0; end if;
-  if coalesce(i.place, i.link, i.cost, i.bring, i.notice) is null then
+  if char_length(i.place) > 60 or char_length(i.cost) > 40 or char_length(i.bring) > 200 or char_length(i.notice) > 500 then raise exception '글자 수를 확인해 주세요'; end if;
+  if exists (select 1 from public.room_info x where x.room_id = p_room and (x.place, x.links, x.cost, x.bring, x.notice) is not distinct from (i.place, i.links, i.cost, i.bring, i.notice)) then return 0; end if;
+  if coalesce(i.place, i.cost, i.bring, i.notice) is null and i.links = '[]' then
     delete from public.room_info where room_id = p_room;
     return 0;
   end if;
-  insert into public.room_info values (p_room, i.place, i.link, i.cost, i.bring, i.notice, now())
-    on conflict (room_id) do update set place = excluded.place, link = excluded.link, cost = excluded.cost, bring = excluded.bring, notice = excluded.notice, updated_at = now();
+  insert into public.room_info (room_id, place, links, cost, bring, notice) values (p_room, i.place, i.links, i.cost, i.bring, i.notice)
+    on conflict (room_id) do update set place = excluded.place, links = excluded.links, cost = excluded.cost, bring = excluded.bring, notice = excluded.notice, updated_at = now();
   if p_notify and r.confirmed_date is not null then
     for u in select m.user_id from public.room_members m where m.room_id = p_room and m.user_id <> r.host_id
         and not exists (select 1 from public.notifications x where x.user_id = m.user_id and x.room_id = p_room and x.type = 'room_info' and x.read_at is null) loop
@@ -218,22 +246,46 @@ begin
   return n;
 end $$;
 
--- ── 3) 확정한 채로 날짜·시간 바꾸기(시간 미정이던 모임에 시간 넣기 포함). 멤버 캘린더의 일정도 함께 바뀌고 알림은 한 번 ──
+-- ── 3) 확정한 채로 날짜·시간 바꾸기(시간 미정이던 모임에 시간 넣기, 시간을 다시 미정으로 두기 포함). 알림은 한 번 ──
+-- 바로 앞 일정 {"date", "start"(시간 미정이면 null)}. 일정 변경 공지에 씀. 처음 확정하거나 확정을 취소하면 비움
+alter table public.rooms add column changed_from jsonb;
+create function public._clear_changed_from() returns trigger language plpgsql set search_path = '' as $$
+begin new.changed_from := null; return new; end $$;
+create trigger rooms_clear_changed_from before update of confirmed_date on public.rooms for each row
+  when (old.changed_from is not null and (old.confirmed_date is null or new.confirmed_date is null)) execute function public._clear_changed_from();
+
+-- 멤버 캘린더의 일정은 지우고 다시 만들지 않고 날짜와 시간만 고침: 일정 id · 메모 · 카테고리 · 색 · 기록 연결이 그대로 남음.
+-- 캘린더에 이 모임이 없는 사람(확정 뒤에 들어왔거나 본인이 지움)에게는 새로 넣지 않음. 제목은 본인이 바꾸지 않았을 때만 방 이름을 따라감
 create function public.change_confirmed(p_room uuid, p_date date, p_start int default null) returns void language plpgsql security definer set search_path = '' as $$
-declare r public.rooms;
+declare r public.rooms; me uuid := auth.uid(); u uuid; t boolean := p_start is not null; s int := coalesce(p_start, 0);
 begin
-  select * into r from public.rooms where id = p_room and host_id = auth.uid() and confirmed_date is not null and ended_at is null for update;
+  select * into r from public.rooms where id = p_room and host_id = me and confirmed_date is not null and ended_at is null for update;
   if r.id is null then raise exception '방장만 확정된 일정을 바꿀 수 있어요'; end if;
   if p_date is null or p_date not between public.kst_today() and public.kst_today() + 366 then raise exception '날짜를 확인해 주세요'; end if;
-  if p_start is not null and (p_date::timestamp + make_interval(mins => p_start)) at time zone 'Asia/Seoul' <= now() then raise exception '이미 지난 시간이에요'; end if;
-  if r.confirmed_date = p_date and r.use_time = (p_start is not null) and (p_start is null or r.confirmed_start = p_start) then return; end if;
+  if s not between 0 and 1410 or s % 30 <> 0 then raise exception '시작 시간을 확인해 주세요'; end if;
+  if t and (p_date::timestamp + make_interval(mins => s)) at time zone 'Asia/Seoul' <= now() then raise exception '이미 지난 시간이에요'; end if;
+  if r.confirmed_date = p_date and r.use_time = t and (not t or r.confirmed_start = s) then return; end if;
   update public.notifications set result = '일정이 바뀌었어요', read_at = coalesce(read_at, now()) where room_id = p_room and type = 'confirmed' and result is null;
   update public.notifications set result = '일정을 바꿨어요', read_at = coalesce(read_at, now()) where room_id = p_room and type = 'change_request' and result is null;
   update public.change_requests set status = 'renegotiated' where room_id = p_room and status = 'pending';
-  update public.rooms set use_time = p_start is not null where id = p_room and use_time <> (p_start is not null);
-  perform public._confirm_room(p_room, p_date, coalesce(p_start, 0));
-  update public.notifications set data = data || '{"changed":true}' where room_id = p_room and type = 'confirmed' and result is null and created_at = now();
+  update public.rooms set confirmed_date = p_date, confirmed_start = s, use_time = t, confirmed_at = now(), reminded_at = null,
+    changed_from = jsonb_build_object('date', r.confirmed_date, 'start', case when r.use_time then r.confirmed_start end) where id = p_room;
+  update public.events e set date = p_date, start_min = s, end_min = case when t then s + r.playtime_min else 1440 end, all_day = not t, blocks_day = not t,
+      title = case when e.title is not distinct from e.meeting->>'name' then r.name else e.title end, meeting = coalesce(e.meeting, '{}') || jsonb_build_object('name', r.name)
+    where e.meeting_room_id = p_room and e.kind = 'meeting' and exists (select 1 from public.room_members m where m.room_id = p_room and m.user_id = e.user_id);
+  update public.room_members set confirm_seen_at = case when user_id = me then now() end where room_id = p_room;
+  for u in select user_id from public.room_members where room_id = p_room and user_id <> me loop
+    perform public.notify(u, 'confirmed', p_room, me, jsonb_build_object('date', p_date, 'changed', true)
+      || case when t then jsonb_build_object('start', s, 'end', s + r.playtime_min) else '{"date_only":true}' end);
+  end loop;
 end $$;
+
+-- 이미 후기나 별점을 쓴 회차의 모임을 뒤로 옮겼을 때 "모임방이 없어졌어요"로 보이지 않게 함. 새 날짜가 지나면 같은 회차의 날짜가 따라감
+do $$ declare f text := pg_get_functiondef('public.records_sync(boolean)'::regprocedure); g text; begin
+  g := replace(f, 'and not _records_in_gap(s.records_gaps, p.date)', 'and not _records_in_gap(s.records_gaps, p.date)
+    and not (p.source_type = ''meeting'' and _record_play_touched(p) and exists (select 1 from rooms r where r.id = p.source_room_id and r.confirmed_date is not null
+      and _kst_at(r.confirmed_date, case when r.use_time then r.confirmed_start + r.playtime_min else 1440 end) >= now()))');
+  if g = f then raise exception 'records_sync가 바뀌어서 고치지 못함'; end if; execute g; end $$;
 
 -- 확정된 뒤에 들어온 회원이 자기 캘린더에 넣기. 이미 있으면 그대로
 create function public.add_my_meeting(p_room uuid) returns void language plpgsql security definer set search_path = '' as $$
@@ -317,11 +369,11 @@ create trigger group_members before insert or update of people on public.record_
 
 -- ── 5) 게스트 화면에도 나에게 온 요청과 모임 안내 ──
 do $$ declare f text := pg_get_functiondef('public.guest_access(text,text,text,text,jsonb)'::regprocedure); g text; begin
-  g := replace(f, '''session'',token,', '''asks'',(select coalesce(jsonb_agg(jsonb_build_object(''id'',q.id,''date'',q.date,''start_min'',q.start_min,''playtime_min'',q.playtime_min,''status'',q.status) order by q.created_at),''[]'') from public.recheck_requests q where q.guest_id=g.id and q.status=''pending''),''info'',(select to_jsonb(i)-''room_id''-''updated_at'' from public.room_info i where i.room_id=r.id),''session'',token,');
+  g := replace(f, '''session'',token,', '''asks'',(select coalesce(jsonb_agg(jsonb_build_object(''id'',q.id,''date'',q.date,''start_min'',q.start_min,''playtime_min'',q.playtime_min,''status'',q.status) order by q.created_at),''[]'') from public.recheck_requests q where q.guest_id=g.id and q.status=''pending'' and public._recheck_due(q.date,q.start_min,q.playtime_min)>now()),''info'',(select to_jsonb(i)-''room_id''-''updated_at'' from public.room_info i where i.room_id=r.id),''session'',token,');
   if g = f then raise exception 'guest_access가 바뀌어서 고치지 못함'; end if; execute g; end $$;
 
 do $$ declare f text; begin
-  foreach f in array array['_fits(int4multirange,int4multirange,int,int)','_guest_mr(uuid)','_can_at(public.rooms,uuid,date,int,int)','_all_can(public.rooms,date,int,int)','_close_rechecks()',
+  foreach f in array array['_recheck_due(date,int,int)','_clean_links(jsonb)','_fits(int4multirange,int4multirange,int,int)','_guest_mr(uuid)','_can_at(public.rooms,uuid,date,int,int)','_all_can(public.rooms,date,int,int)','_close_rechecks()','_clear_changed_from()',
       '_recheck_done(public.recheck_requests,public.rooms,text)','_recheck_open(public.recheck_requests,public.rooms,text)','guest_recheck(text,text,uuid,text)','_shares_room(uuid,uuid)','validate_group_people()'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated, service_role'; end loop;
   grant execute on function public.guest_recheck(text,text,uuid,text) to service_role;
