@@ -44,7 +44,8 @@ const OVERDUE_KEY = "moa:overdue-hidden";
 const HOME_GUIDE = "home_guide";
 /** 처음 홈에 온 회원에게 한 번. 이름은 화면의 버튼 그대로 */
 const HOME_STEPS: GuideStep[] = [
-  { target: "add", title: "내 일정을 적어 두세요", text: "[일정 추가]로 약속이나 알바를 넣어요. 겹치는 시간은 모임 가능일에서 알아서 빠져요." },
+  { target: "calendar", title: "캘린더에서 한눈에 봐요", text: "날짜를 누르면 그날 일정이 나와요. 꽃 색은 일정 카테고리 색이고, 확정된 모임은 저절로 들어와요." },
+  { target: "add", title: "내 일정을 적어 두세요", text: "[일정 추가]로 약속이나 알바를 넣어요. 겹치는 시간은 모임 가능일에서 빠지고, 넣은 일정은 Google · Apple 캘린더에도 추가할 수 있어요." },
   { target: "avail", title: "모임할 수 있는 날을 정해요", text: "[모임 가능일]에서 평소 플레이 가능 시간을 한 번 정해 두면, 모임방에 들어갈 때마다 다시 고르지 않아도 돼요." },
   { target: "rooms", title: "친구와 날짜를 맞춰요", text: "[모임방]에서 모임을 만들고 초대 링크를 보내요. 모두 응답하면 함께 되는 날을 추천해 드려요." },
 ];
@@ -296,7 +297,7 @@ export default function HomeView() {
     setMonth(monthStart(v));
   };
   const calendar = (
-    <div>
+    <div data-guide="calendar">
       {view === "month" ? (
         <MonthCalendar
           month={month}

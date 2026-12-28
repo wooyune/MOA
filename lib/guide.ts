@@ -1,5 +1,5 @@
 /** 도움말 글. 버튼 이름은 실제 화면과 같아야 하니, 화면의 버튼 이름을 바꾸면 여기도 고침 */
-export type HelpId = "tabs" | "days" | "offline" | "event" | "answer" | "confirm" | "recheck" | "change" | "links" | "notice" | "next" | "invite" | "record" | "recap" | "push";
+export type HelpId = "tabs" | "calendar" | "days" | "offline" | "event" | "answer" | "confirm" | "recheck" | "change" | "links" | "notice" | "next" | "invite" | "record" | "recap" | "push";
 export const HELP_GROUPS = ["홈", "모임방", "초대", "기록", "알림"] as const;
 export type HelpGroup = (typeof HELP_GROUPS)[number];
 export type HelpItem = { id: HelpId; group: HelpGroup; q: string; steps: string[]; go: { href: string; label: string } };
@@ -15,6 +15,13 @@ export const HELP: readonly HelpItem[] = [
     q: "[내 일정]과 [모임 가능일]은 뭐가 달라요?",
     steps: ["[내 일정]은 내 약속을 적는 달력이에요.", "[모임 가능일]은 모임에 쓸 수 있는 날과 시간을 정하는 곳이에요.", "내 일정과 겹치는 시간은 모임 가능일에서 자동으로 빠져요. 빼고 싶지 않으면 모임 가능일 아래쪽 [개인 일정 자동 반영]을 꺼요."],
     go: AVAIL,
+  },
+  {
+    id: "calendar",
+    group: "홈",
+    q: "캘린더는 어떻게 봐요?",
+    steps: ["[내 일정]에서 날짜를 누르면 그날 일정과 할 일이 나와요. [월] · [주]로 보기를 바꿀 수 있어요.", "꽃 색은 일정 카테고리 색이에요. 색은 ⋯의 [카테고리 관리]에서 정해요.", "확정된 모임은 저절로 들어와요. 확정한 뒤에 들어온 모임은 모임방에서 [내 캘린더에 넣기]를 눌러요.", "Google · Apple 캘린더에도 넣으려면 그 일정이나 확정된 모임방을 열고 [다른 캘린더에도 추가]를 눌러요."],
+    go: { href: "/?avail=0", label: "홈 열기" },
   },
   {
     id: "event",

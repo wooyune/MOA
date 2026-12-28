@@ -560,21 +560,21 @@ const T = {
       reset({ ...talking(), ...NEW });
       const c = await open(NA, wide);
       const p = await go(c, "/");
-      const card = p.getByRole("dialog", { name: /안내 \d\/3/ });
+      const card = p.getByRole("dialog", { name: /안내 \d\/\d/ });
       const walk = async (name, titles, end, shot) => {
         for (const [i, t] of titles.entries()) {
-          await p.getByRole("dialog", { name: `${name} ${i + 1}/3. ${t}` }).waitFor();
+          await p.getByRole("dialog", { name: `${name} ${i + 1}/${titles.length}. ${t}` }).waitFor();
           await fits(p, `${shot}-${i + 1}`);
           assert.ok(await p.evaluate(() => {
             const r = document.querySelector('[role="dialog"]').getBoundingClientRect();
             const ring = document.querySelector('[class*="200vmax"]')?.getBoundingClientRect();
             return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && !!ring && (ring.bottom <= r.top || ring.top >= r.bottom);
           }), `${t}: 설명과 밝은 곳이 겹치거나 화면 밖`);
-          await card.getByRole("button", { name: i === 2 ? end : "다음" }).click();
+          await card.getByRole("button", { name: i === titles.length - 1 ? end : "다음" }).click();
         }
         await card.waitFor({ state: "detached" });
       };
-      await walk("처음 안내", ["내 일정을 적어 두세요", "모임할 수 있는 날을 정해요", "친구와 날짜를 맞춰요"], "시작하기", "안내-홈");
+      await walk("처음 안내", ["캘린더에서 한눈에 봐요", "내 일정을 적어 두세요", "모임할 수 있는 날을 정해요", "친구와 날짜를 맞춰요"], "시작하기", "안내-홈");
       assert.equal(w.notify.home_guide, false);
       await p.goto(`${base}/rooms/${R(1)}`);
       await walk("모임방 안내", ["내 응답은 여기서 고쳐요", "함께 되는 날이 여기에 나와요", "확정은 방장이 해요"], "시작하기", "안내-참여자");
