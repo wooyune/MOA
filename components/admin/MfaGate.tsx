@@ -17,7 +17,7 @@ type Step = { at: "loading" | "failed" | "start" } | { at: "code"; factorId: str
 const errorCode = (e: unknown) => (e as { code?: unknown } | null)?.code;
 
 /** 운영자 2단계 인증(인증 앱). 처음이면 QR로 등록, 다음부터는 6자리만. QR과 키는 화면에만 있고 저장하지 않음 */
-export default function MfaGate() {
+export default function MfaGate({ uid }: { uid: string }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>({ at: "loading" });
   const [code, setCode] = useState("");
@@ -74,7 +74,7 @@ export default function MfaGate() {
   };
 
   return (
-    <SameUser>
+    <SameUser uid={uid}>
       <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-1 flex-col justify-center gap-5 px-5 py-8">
         <Logo />
         <div>
