@@ -20,6 +20,8 @@ import DateField, { dayName, type Period } from "./DateField";
 import MiniCalendar from "./MiniCalendar";
 import PeriodTime from "./PeriodTime";
 import TimeRangePicker from "./TimeRangePicker";
+import ExportSheet from "./ExportSheet";
+import { fromEvent } from "@/lib/calendar";
 import CategorySheet, { FlowerDot, useCategories, useDefaultCategoryName } from "./CategorySheet";
 
 export type EditorTarget =
@@ -82,6 +84,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
   const [titleErr, setTitleErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ask, setAsk] = useState<"save" | "delete" | "deleteOne" | "leave" | null>(null);
+  const [exporting, setExporting] = useState(false);
   const repeating = !!ev && isRepeating(ev);
 
   const span = period && periodDraft(period.from, period.to, timed ? { start, end } : null);
@@ -436,8 +439,14 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
               </div>
             )}
           </div>
+          {ev && !scopeRoom && (
+            <button type="button" onClick={() => (dirty ? toast("먼저 저장한 뒤에 추가해 주세요") : setExporting(true))} className="flex h-11 items-center gap-1 self-start text-sm font-bold text-navy">
+              <Icon name="share" size={18} /> 다른 캘린더에도 추가
+            </button>
+          )}
         </div>
       </Sheet>
+      {exporting && ev && <ExportSheet z="z-[60]" event={fromEvent(ev)} detail={ev.memo ? { label: "메모도 넣기", note: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요", fields: { note: ev.memo } } : undefined} onClose={() => setExporting(false)} />}
 
       {manage && <CategorySheet z="z-[60]" onClose={() => setManage(false)} />}
       <Modal
