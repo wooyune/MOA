@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Avatar from "@/components/common/Avatar";
 import Button from "@/components/common/Button";
+import Guide from "@/components/common/Guide";
 import Icon from "@/components/common/Icon";
 import Modal from "@/components/common/Modal";
 import Sheet from "@/components/common/Sheet";
@@ -26,7 +27,7 @@ import { dayNames, forgetDays, rememberDays, restoreDays, unaskedDays } from "./
 import DirectConfirm from "./DirectConfirm";
 import FirstCard, { firstKind } from "./FirstCard";
 import HomeAsk from "./HomeAsk";
-import HostGuide, { CONFIRM_LABEL } from "./HostGuide";
+import { CONFIRM_LABEL, hostSteps, memberSteps } from "./guideSteps";
 import MembersSheet from "./MembersSheet";
 import ResponseEditor from "./ResponseEditor";
 import { baseText, DayAction, DayInfo, DayRow, Recs, RoomCalendar, ViewNote, ViewPill } from "./RoomBoard";
@@ -64,7 +65,7 @@ type Props = {
   onTransfer?: () => void;
   onLeave?: () => void;
   onDelete?: () => void;
-  /** 방장 안내를 보여 줄 때만 넘김. 끝내거나 건너뛰면 부름 */
+  /** 처음 한 번 안내(방장용 · 참여자용)를 보여 줄 때만 넘김. 끝내거나 건너뛰면 부름 */
   onGuideDone?: () => void;
 };
 
@@ -363,7 +364,9 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, guestAnswer
       <span data-guide={room.meet_mode ? "mode" : undefined} className="inline-flex">
         <Tag tone={room.meet_mode ? "sky" : "line"}>{room.meet_mode ? MODE_NAME[room.meet_mode] : "진행 방식 미정"}</Tag>
       </span>
-      <Tag tone={confirmed && !ended ? "navy" : ended ? "gray" : "sky"}>{ended ? "지난 모임" : confirmed ? "일정 확정" : "일정 조율 중"}</Tag>
+      <span data-guide="state" className="inline-flex">
+        <Tag tone={confirmed && !ended ? "navy" : ended ? "gray" : "sky"}>{ended ? "지난 모임" : confirmed ? "일정 확정" : "일정 조율 중"}</Tag>
+      </span>
       {talking && <Tag tone="fill">{isDateOnly(room) ? "날짜만" : "날짜와 시간"}</Tag>}
     </div>
   );
@@ -414,7 +417,11 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, guestAnswer
         />
       ))}
       {missed.length > 0 && <Note>{missed.map(recheckWhen).join(", ")}에 되는지 물은 요청은 답할 시간이 지났어요. 내 응답은 그대로예요.</Note>}
-      {first && <FirstCard src={src} home={home} failed={failed} onRetry={reloadHome} onEdit={openEdit} />}
+      {first && (
+        <div data-guide="answer">
+          <FirstCard src={src} home={home} failed={failed} onRetry={reloadHome} onEdit={openEdit} />
+        </div>
+      )}
       {confirmed && (
         <RoomConfirmed data={data} me={me} guest={guest} ended={ended} people={people} over={done} setOver={setDone} reload={reload} onSettings={() => nav.go("set")} onInfo={isHost && !ended ? () => setOver("info") : undefined} onMove={() => setOver("move")} onNext={() => setOver("next")} />
       )}
@@ -434,7 +441,7 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, guestAnswer
   );
   const status = !confirmed && (
     <>
-      <section className={`${CARD} px-3.5`}>
+      <section data-guide={first ? undefined : "answer"} className={`${CARD} px-3.5`}>
         {people}
         {!first && talking && (
           <Line
@@ -667,7 +674,17 @@ export default function RoomFlow({ data, me, nav, reload, guestSave, guestAnswer
         </>
       )}
 
-      {onGuideDone && page === "room" && <HostGuide room={room} mainLabel={main?.label ?? null} onDone={onGuideDone} />}
+      {onGuideDone && page === "room" && (
+        <Guide
+          name={isHost ? "방장 안내" : "모임방 안내"}
+          steps={isHost ? hostSteps(room, main?.label ?? null) : memberSteps({ guest, submitted: !first })}
+          doneLabel={guest && first ? "되는 날 고르기" : undefined}
+          onDone={(finished) => {
+            onGuideDone();
+            if (finished && guest && first) openEdit();
+          }}
+        />
+      )}
 
       {day && (
         <Sheet open={over === "day" && !pc} onClose={() => setOver(null)} title={dateLabel(day)} footer={dayAct || undefined}>

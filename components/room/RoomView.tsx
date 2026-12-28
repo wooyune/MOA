@@ -18,7 +18,7 @@ import { reportFail } from "@/lib/report";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
 import { INVITE_FLAG } from "./CreateRoom";
-import { HOST_GUIDE } from "./HostGuide";
+import { HOST_GUIDE, MEMBER_GUIDE } from "./guideSteps";
 import InviteSheet from "./InviteSheet";
 import MemberSheet from "./MemberSheet";
 import RoomFlow from "./RoomFlow";
@@ -44,7 +44,7 @@ export default function RoomView({ id }: { id: string }) {
   const [offlineAsked, setOfflineAsked] = useState(false);
   const [refusing, setRefusing] = useState(false);
   const [baseOpen, setBaseOpen] = useState(false);
-  const [guided, setGuided] = useState(false);
+  const [guided, setGuided] = useState<string | null>(null);
 
   // 방을 막 만들었으면 친구 불러오기 시트
   useEffect(() => {
@@ -110,11 +110,12 @@ export default function RoomView({ id }: { id: string }) {
 
   const isHost = room.host_id === me;
   const ended = !!room.ended_at;
-  // 방장 안내는 조율 중인 방에서 한 번만. 떠 있는 동안 다른 창은 기다림
-  const guiding = isHost && !ended && !room.confirmed_date && !!settings && settings.notify?.[HOST_GUIDE] !== false && !guided && !invite;
+  // 방장 안내와 참여자 안내는 조율 중인 방에서 저마다 한 번만. 떠 있는 동안 다른 창은 기다림
+  const guide = isHost ? HOST_GUIDE : MEMBER_GUIDE;
+  const guiding = !ended && !room.confirmed_date && !!settings && settings.notify?.[guide] !== false && guided !== guide && !invite;
   const endGuide = () => {
-    setGuided(true);
-    void patchSettings({ notify: { ...settings?.notify, [HOST_GUIDE]: false } }).catch(() => {});
+    setGuided(guide);
+    void patchSettings({ notify: { ...settings?.notify, [guide]: false } }).catch(() => {});
   };
 
   // 조율 중인 오프라인 모임인데 오프라인 플레이 가능 시간이 없으면 물음. 닫으면 이번 방문만, [다시 보지 않기]면 어느 방에서도 다시 묻지 않음

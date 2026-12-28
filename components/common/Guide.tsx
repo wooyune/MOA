@@ -2,59 +2,37 @@
 
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
-import Button from "@/components/common/Button";
-import { MODE_NAME } from "@/lib/avail";
-import type { RoomRow } from "@/lib/room";
+import Button from "./Button";
 
-/** user_settings.notify에 false로 남기면 다시 안 보임 (모든 기기) */
-export const HOST_GUIDE = "host_guide";
-export const CONFIRM_LABEL = "추천 일정 확인하고 확정";
-
-type Step = { target: string; title: string; text: string };
-
-/** 화면에 있는 버튼에 맞춰 안내 문구를 고름. target은 RoomFlow·RoomBoard의 data-guide */
-function stepsOf(room: Pick<RoomRow, "meet_mode">, mainLabel: string | null): Step[] {
-  return [
-    {
-      target: "mode",
-      title: "온라인과 오프라인을 나눠요",
-      text: room.meet_mode
-        ? `이 모임은 ${MODE_NAME[room.meet_mode]}이에요. 멤버마다 온라인과 오프라인 가능일을 따로 정해 두고, 모임 방식에 맞는 쪽으로 응답해요.`
-        : "이 모임은 아직 정하지 않았어요. [진행 방식 정하기]에서 골라 주세요. 정해도 이미 낸 응답은 그대로예요.",
-    },
-    {
-      target: "recs",
-      title: "일정 후보를 골라볼 수 있어요",
-      text: "멤버가 응답하면 되는 날이 여기에 나와요. 날짜를 누르면 누가 되는지 보이고, [날짜별 · 시간별]로 바꿔 볼 수도 있어요.",
-    },
-    {
-      target: "main",
-      title: "일정은 방장이 확정해요",
-      text: `${
-        mainLabel === CONFIRM_LABEL
-          ? "모두 응답했어요. 이 버튼을 눌러 날짜를 확인하고 확정하면 돼요."
-          : `모두 응답하고 되는 날이 있으면 ${mainLabel ? "이 버튼이 " : ""}[${CONFIRM_LABEL}]${mainLabel ? "으로 바뀌어요." : " 버튼이 나와요."} 정한 인원이 덜 찼어도 들어온 멤버가 모두 응답했으면 추천 일정의 날짜를 눌러 확정할 수 있어요.`
-      } 이미 정한 날이 있으면 추천 일정 아래 [날짜를 직접 정해서 확정하기]를 쓰세요. 두 명 이상 모이면 보여요.`,
-    },
-  ];
-}
+/** target은 화면의 data-guide. 그 자리가 없으면 가운데에 설명만 */
+export type GuideStep = { target: string; title: string; text: string };
 
 const GAP = 12;
 /** 모바일 위쪽 바(56) 아래로 */
 const TOP = 72;
 type Place = { ring: { top: number; left: number; width: number; height: number } | null; card: { top: number; left: number; width: number } };
 
-/** 방장에게 딱 한 번 보이는 사용법 3단계. 실제 화면에서 설명하는 곳만 밝게 남김 */
-export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<RoomRow, "meet_mode">; mainLabel: string | null; onDone: () => void }) {
+type Props = {
+  /** "방장 안내"처럼 위에 작게 보이는 이름 */
+  name: string;
+  steps: GuideStep[];
+  /** 마지막 버튼 이름 */
+  doneLabel?: string;
+  /** 끝내거나 건너뛸 때. finished = 마지막 버튼을 누름 */
+  onDone: (finished: boolean) => void;
+};
+
+/** 딱 한 번 보이는 사용법. 실제 화면에서 설명하는 곳만 밝게 남김. 다시 안 보이게 남기는 것은 부르는 쪽이 함 */
+export default function Guide({ name, steps, doneLabel = "시작하기", onDone }: Props) {
   const [at, setAt] = useState(0);
   const [place, setPlace] = useState<Place | null>(null);
   const card = useRef<HTMLDivElement>(null);
-  const steps = stepsOf(room, mainLabel);
   const step = steps[at];
   const last = at === steps.length - 1;
 
   useEffect(() => {
-    const find = () => document.querySelector<HTMLElement>(`[data-guide="${step.target}"]`);
+    // 휴대폰과 PC에 따로 있는 메뉴는 지금 보이는 쪽
+    const find = () => [...document.querySelectorAll<HTMLElement>(`[data-guide="${step.target}"]`)].find((e) => e.offsetWidth > 0);
     let raf = 0;
     const measure = () => {
       const box = card.current;
@@ -73,7 +51,7 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
       // 아래에 카드 자리가 모자라면 밝은 칸을 줄여서 카드와 겹치지 않게
       const end = above ? bottom : Math.min(bottom, vh - h - GAP * 2);
       setPlace({
-        ring: { top, left, width: Math.min(vw - 4, r.right + pad) - left, height: Math.max(48, end - top) },
+        ring: { top, left, width: Math.min(vw - 4, r.right + pad) - left, height: Math.max(Math.min(48, bottom - top), end - top) },
         card: { top: above ? top - GAP - h : end + GAP, left: Math.min(Math.max(16, r.left), vw - width - 16), width },
       });
     };
@@ -82,7 +60,7 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
       raf = requestAnimationFrame(measure);
     };
     const el = find();
-    if (el) window.scrollTo(0, Math.max(0, window.scrollY + el.getBoundingClientRect().top - TOP));
+    if (el && !el.closest("nav")) window.scrollTo(0, Math.max(0, window.scrollY + el.getBoundingClientRect().top - TOP));
     soon();
     // 응답·가능일이 늦게 불러와져 자리가 바뀌어도 따라감
     const ro = new ResizeObserver(soon);
@@ -96,7 +74,7 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
       window.removeEventListener("resize", soon);
       window.removeEventListener("scroll", soon, true);
     };
-  }, [step.target, mainLabel]);
+  }, [step.target, step.text]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -109,7 +87,7 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
   useEffect(() => card.current?.focus({ preventScroll: true }), [at]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") return onDone();
+    if (e.key === "Escape") return onDone(false);
     if (e.key !== "Tab") return;
     const list = [...card.current!.querySelectorAll<HTMLElement>("button")];
     const i = list.indexOf(document.activeElement as HTMLElement);
@@ -126,17 +104,17 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
         ref={card}
         role="dialog"
         aria-modal="true"
-        aria-label={`방장 안내 ${at + 1}/${steps.length}. ${step.title}`}
+        aria-label={`${name} ${at + 1}/${steps.length}. ${step.title}`}
         tabIndex={-1}
         className={`fixed rounded-card bg-cream px-[18px] pb-3.5 pt-4 shadow-[0_16px_40px_rgba(31,42,68,0.18)] outline-none ${place ? "" : "invisible"}`}
         style={place?.card ?? { top: 0, left: 16, width: 328 }}
       >
         <div className="flex items-center justify-between">
           <p className="text-caption font-bold text-navy">
-            방장 안내 {at + 1}/{steps.length}
+            {name} {at + 1}/{steps.length}
           </p>
           {!last && (
-            <button type="button" onClick={onDone} className="-my-2 -mr-2 h-11 px-2 text-[13px] font-semibold text-sub">
+            <button type="button" onClick={() => onDone(false)} className="-my-2 -mr-2 h-11 px-2 text-[13px] font-semibold text-sub">
               건너뛰기
             </button>
           )}
@@ -149,8 +127,8 @@ export default function HostGuide({ room, mainLabel, onDone }: { room: Pick<Room
               이전
             </Button>
           )}
-          <Button block onClick={() => (last ? onDone() : setAt(at + 1))}>
-            {last ? "시작하기" : "다음"}
+          <Button block onClick={() => (last ? onDone(true) : setAt(at + 1))}>
+            {last ? doneLabel : "다음"}
           </Button>
         </div>
       </div>

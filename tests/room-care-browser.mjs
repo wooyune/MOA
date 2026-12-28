@@ -26,13 +26,13 @@ const room = (n, o = {}, who = [HOST, GA, NA]) => ({
 });
 const avail = (r, who, d, from, to) => ({ id: `${r}${who}${d}`, room_id: r, user_id: who, date: d, start_min: from, end_min: to, kind: "free" });
 const friend = (a, b) => ({ id: 1, requester: a, addressee: b, status: "accepted", created_at: "2026-01-01T00:00:00Z", req: profile(a), add: profile(b) });
-const reset = (o = {}) => (w = { calls: [], down: null, rooms: [], availability: [], recheck_requests: [], room_info: [], events: [], friendships: [], record_groups: [], notifications: [], record_collections: [], record_works: [], record_plays: [], categories: [], ...o });
+const reset = (o = {}) => (w = { notify: { host_guide: false, member_guide: false, home_guide: false, offline_routine: false }, guestDone: true, calls: [], down: null, rooms: [], availability: [], recheck_requests: [], room_info: [], events: [], friendships: [], record_groups: [], notifications: [], record_collections: [], record_works: [], record_plays: [], categories: [], ...o });
 reset();
 const user = (id) => ({ id, aud: "authenticated", role: "authenticated", email: "x@fake.test", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z", identities: [] });
 const session = (id) => ({ access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: id, role: "authenticated", aud: "authenticated", aal: "aal1", exp: 4000000000, iat: 1700000000, session_id: id })}.c2ln`, token_type: "bearer", expires_in: 999999, expires_at: 4000000000, refresh_token: "r", user: user(id) });
 const special = {
   profiles: (id) => [profile(id)],
-  user_settings: (id) => [{ user_id: id, routine: [{ days: [0, 1, 2, 3, 4, 5, 6], start_min: 0, end_min: 1440, active: true }], routine_offline: null, apply_events: true, visibility: "busy", notify: { host_guide: false, offline_routine: false }, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: true, records_paused_at: null, records_gaps: [], records_synced_at: null }],
+  user_settings: (id) => [{ user_id: id, routine: [{ days: [0, 1, 2, 3, 4, 5, 6], start_min: 0, end_min: 1440, active: true }], routine_offline: null, apply_events: true, visibility: "busy", notify: w.notify, terms_version: 2, terms_agreed_at: "2026-01-01T00:00:00Z", push_asked: true, default_category_name: null, records_enabled: true, records_paused_at: null, records_gaps: [], records_synced_at: null }],
   room_members: () => [],
 };
 const rpcs = {
@@ -53,10 +53,10 @@ const rpcs = {
   change_confirmed: (_, b) => (Object.assign(w.rooms.find((r) => r.id === b.p_room), { confirmed_date: b.p_date, confirmed_start: b.p_start }), null),
   create_room: (_, b) => (w.rooms.push(room(9, { name: b.p_name, game: b.p_game, capacity: b.p_capacity }, [HOST])), R(9)),
   set_room_series: () => 1,
-  invite_preview: () => ({ status: "ok", name: "금요일 크툴루", game: "안개 속 저택", room_id: R(1), is_member: false, inviter: "이음", member_count: 1, guest_open: true, guest_return: false, playtime: 240, meet_mode: "online", range_start: day(0), range_end: day(30) }),
+  invite_preview: () => ({ status: "ok", name: "금요일 크툴루", game: "안개 속 저택", room_id: R(1), is_member: false, inviter: "이음", member_count: 1, guest_open: true, guest_return: !!w.back, playtime: 240, meet_mode: "online", range_start: day(0), range_end: day(30) }),
   // 게스트 서버(app/api/guest)가 부름
   guest_access: () => ({
-    session: "f0000000-0000-4000-8000-0000000000aa", recovery: null, me: "g1", busy: [], avail: [], members: [{ id: HOST, name: "이음", submitted: true, host: true }], guests: [{ id: "g1", nickname: "손님", joined_at: "2026-01-01T00:00:00Z", submitted_at: "2026-01-01T00:00:00Z", slots: [] }],
+    session: "f0000000-0000-4000-8000-0000000000aa", recovery: w.recovery ?? null, me: "g1", busy: [], avail: [], members: [{ id: HOST, name: "이음", submitted: true, host: true }], guests: [{ id: "g1", nickname: "손님", joined_at: "2026-01-01T00:00:00Z", submitted_at: w.guestDone ? "2026-01-01T00:00:00Z" : null, slots: [] }],
     room: { ...room(1), room_members: undefined, room_guests: undefined }, info: w.room_info[0] ?? null, asks: w.recheck_requests.filter((q) => q.status === "pending").map(({ id, date, start_min, playtime_min, status }) => ({ id, date, start_min, playtime_min, status })),
   }),
   guest_recheck: (_, b) => ((w.recheck_requests.find((q) => q.id === b.p_id).status = b.p_answer), null),
@@ -108,6 +108,7 @@ const server = http.createServer((q, s) => {
       w.calls.push([`insert:${table}`, body]);
       list = [row];
     }
+    if (q.method === "PATCH" && table === "user_settings" && body.notify) w.notify = body.notify;
     if (q.method === "PATCH") list.forEach((r) => Object.assign(r, body));
     if (/pgrst\.object/.test(q.headers.accept ?? "")) return list.length ? send(200, list[0]) : send(406, { code: "PGRST116", message: "none", details: "0 rows" });
     send(200, list);
@@ -119,6 +120,7 @@ let browser;
 const open = async (id = HOST, wide = false) => {
   const c = await browser.newContext({ viewport: wide ? { width: 1280, height: 900 } : { width: Number(process.env.VW ?? 390), height: 844 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1, locale: "ko-KR", timezoneId: "Asia/Seoul", acceptDownloads: true });
   if (id) await c.addCookies([{ name: "sb-localhost-auth-token", value: "base64-" + b64(session(id)), domain: "localhost", path: "/" }]);
+  if (w.guestDone) await c.addInitScript(() => localStorage.setItem("moa:guest-guide", "1"));
   return c;
 };
 const go = async (c, path) => {
@@ -551,6 +553,75 @@ const T = {
     assert.deepEqual([sent.p_id, sent.p_answer, !!sent.p_secret], [q, "yes", true]);
     await p.getByText("이때 되는지 다시 물었어요").waitFor({ state: "detached" });
     await c.close();
+  },
+  async "처음 안내: 홈은 회원에게, 모임방은 방장과 참여자에게 저마다 한 번만"() {
+    for (const wide of [false, true]) {
+      const NEW = { notify: { offline_routine: false } };
+      reset({ ...talking(), ...NEW });
+      const c = await open(NA, wide);
+      const p = await go(c, "/");
+      const card = p.getByRole("dialog", { name: /안내 \d\/3/ });
+      const walk = async (name, titles, end, shot) => {
+        for (const [i, t] of titles.entries()) {
+          await p.getByRole("dialog", { name: `${name} ${i + 1}/3. ${t}` }).waitFor();
+          await fits(p, `${shot}-${i + 1}`);
+          assert.ok(await p.evaluate(() => {
+            const r = document.querySelector('[role="dialog"]').getBoundingClientRect();
+            const ring = document.querySelector('[class*="200vmax"]')?.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight && r.right <= innerWidth && !!ring && (ring.bottom <= r.top || ring.top >= r.bottom);
+          }), `${t}: 설명과 밝은 곳이 겹치거나 화면 밖`);
+          await card.getByRole("button", { name: i === 2 ? end : "다음" }).click();
+        }
+        await card.waitFor({ state: "detached" });
+      };
+      await walk("처음 안내", ["내 일정을 적어 두세요", "모임할 수 있는 날을 정해요", "친구와 날짜를 맞춰요"], "시작하기", "안내-홈");
+      assert.equal(w.notify.home_guide, false);
+      await p.goto(`${base}/rooms/${R(1)}`);
+      await walk("모임방 안내", ["내 응답은 여기서 고쳐요", "함께 되는 날이 여기에 나와요", "확정은 방장이 해요"], "시작하기", "안내-참여자");
+      assert.deepEqual(w.notify, { offline_routine: false, home_guide: false, member_guide: false }, "다른 설정은 그대로");
+      for (const [path, seen] of [["/", "일정 추가"], [`/rooms/${R(1)}`, "내 응답 수정"]]) {
+        await p.goto(base + path);
+        await btn(p, seen).waitFor();
+        await p.waitForTimeout(300);
+        assert.equal(await card.count(), 0, `${path} 다시 안 나옴`);
+      }
+      await c.close();
+      // 방장은 방장 안내, [건너뛰기]도 다시 안 나옴
+      Object.assign(w, { notify: { offline_routine: false, home_guide: false } });
+      const h = await open(HOST, wide);
+      const q = await go(h, `/rooms/${R(1)}`);
+      await q.getByRole("dialog", { name: "방장 안내 1/3. 온라인과 오프라인을 나눠요" }).waitFor();
+      await btn(q, "건너뛰기").click();
+      await q.getByRole("dialog").waitFor({ state: "detached" });
+      assert.equal(w.notify.host_guide, false);
+      await h.close();
+    }
+  },
+  async "처음 안내: 게스트는 코드를 받은 뒤 한 번 보고 되는 날을 고름"() {
+    for (const wide of [false, true]) {
+      reset({ ...talking(), guestDone: false, recovery: "aaaa-bbbb-cccc" });
+      const c = await open(null, wide);
+      const p = await go(c, "/invite/code-0001");
+      await btn(p, /게스트/).click();
+      await p.getByLabel("닉네임").fill("손님");
+      await btn(p, /^참여하기$/).click();
+      await sees(p, "이 코드를 보관해 주세요");
+      w.recovery = null;
+      await btn(p, "모임방으로 가기").click();
+      for (const [i, t] of ["되는 날을 알려 주세요", "함께 되는 날이 여기에 나와요", "확정은 방장이 해요"].entries()) {
+        await p.getByRole("dialog", { name: `모임방 안내 ${i + 1}/3. ${t}` }).waitFor();
+        await fits(p, `안내-게스트-${i + 1}`);
+        await p.getByRole("dialog").getByRole("button", { name: i === 2 ? "되는 날 고르기" : "다음" }).click();
+      }
+      await sees(p, "내 응답 수정");
+      w.back = true;
+      await p.goto(`${base}/invite/code-0001`);
+      await btn(p, /이어서|게스트/).click().catch(() => {});
+      await sees(p, "되는 날을 골라 주세요");
+      await p.waitForTimeout(300);
+      assert.equal(await p.getByRole("dialog", { name: /모임방 안내/ }).count(), 0, "같은 기기에서 다시 안 나옴");
+      await c.close();
+    }
   },
   async "알림: 재조율 요청과 다음 모임 초대에서 바로 갈 수 있음"() {
     const n = (id, type, data) => ({ id, user_id: NA, type, room_id: R(1), actor_id: HOST, data: { room_name: "금요일 크툴루", actor_name: "이음", ...data }, read_at: null, result: null, created_at: new Date().toISOString() });

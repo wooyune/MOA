@@ -18,6 +18,7 @@ export default function NavMenu({ className = "" }: { className?: string }) {
           <Link
             key={item.href}
             href={item.href}
+            data-guide={item.href === "/rooms" ? "rooms" : undefined}
             aria-current={on ? "page" : undefined}
             className={`relative flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm ${on ? "bg-navy font-bold text-white" : "font-semibold text-sub hover:bg-fill"}`}
           >
