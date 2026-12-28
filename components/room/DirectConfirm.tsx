@@ -31,7 +31,7 @@ export default function DirectConfirm({ b, change, onConfirm, onClose }: { b: Bo
   const same = !!change && date === room.confirmed_date && (later ? b.own === "date" : b.own === "time" && start === room.confirmed_start);
   const waiting = change ? 0 : room.room_members.filter((m) => !m.submitted_at).length;
   const short = change ? "" : shortText(b.day, room.room_members.length);
-  const note = !date
+  const note = !date || same
     ? ""
     : [
         !inside

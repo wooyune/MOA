@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Checkbox from "@/components/common/Checkbox";
+import Icon from "@/components/common/Icon";
 import Sheet from "@/components/common/Sheet";
 import { useToast } from "@/components/common/Toast";
 import { Line, Note } from "@/components/room/RoomParts";
@@ -44,7 +45,7 @@ export default function ExportSheet({ event, detail, onClose, z }: { event: CalE
       )}
       <div className="border-t border-line first:border-0">
         <a href={googleUrl(e)} target="_blank" rel="noopener noreferrer" className="block">
-          <Line title="Google 캘린더에 추가" sub={e.repeat?.skip.length ? "새 창에서 [저장]을 눌러요. 반복에서 뺀 날은 Google에 그대로 들어가요" : "새 창에서 [저장]을 눌러요"} />
+          <Line title="Google 캘린더에 추가" sub={e.repeat?.skip.length ? "새 창에서 [저장]을 눌러요. 반복에서 뺀 날은 Google에 그대로 들어가요" : "새 창에서 [저장]을 눌러요"} aside={<Icon name="forward" size={18} className="shrink-0 text-sub" />} />
         </a>
         <Line title="Apple 캘린더에 추가" sub="아이폰 · 맥에서 일정 파일을 열어 추가해요" onClick={() => save(true)} />
         <Line title="일정 파일(.ics) 저장" sub="Outlook 등 다른 캘린더에서 열 수 있어요" onClick={() => save(false)} />
