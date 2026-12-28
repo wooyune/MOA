@@ -187,10 +187,14 @@ Claude Code에서 이어서 개발하기 위한 인수인계 문서입니다. �
 - **2.0 2차: 운영자 현황과 이용 분석**(`0047_admin_stats.sql`, 2026-12-24. **실DB 적용 전**, 0046 다음에 적용, 되돌리기 `supabase/rollback/0047.sql`): `/admin`(`admin/Dashboard.tsx`)과 `/admin/analysis`(`admin/Analysis.tsx`, `?m=지표`면 펼침). viewer도 봄.
   - 읽기는 `admin_stats(7|30|90)` 하나. 합계만 돌려주고 id·이름이 없음. 자료가 없으면 0이 아니라 null이고 화면은 "자료 없음".
   - 지표 이름·분자·분모·주의 글은 `lib/adminStats.ts` `METRICS`. **계산(0046 `_stats_roll`, 0047)을 바꾸면 이 글도 고침**. 분모가 20 미만이면 퍼센트를 보이지 않음.
-- **2.0 모임방 완성도 · 내 그룹 · 결산**(`0048_room_care.sql`, 이누 요청 2026-12-28. **실DB 적용은 따로 승인받은 뒤**. 0043~0047과 상관없이 먼저 적용해도 됨, 되돌리기 `supabase/rollback/0048.sql`). 순서는 DB → 코드 병합. 점검 `supabase/tests/room_care.test.ts`, `lib/{roomCare,calendar}.test.ts`, 브라우저 `tests/room-care-browser.mjs`
+- **2.0 모임방 완성도 · 내 그룹 · 결산**(`0048_room_care.sql`, 이누 요청 2026-12-28. **실DB 적용은 따로 승인받은 뒤**. 0043~0047과 상관없이 먼저 적용해도 됨, 되돌리기 `supabase/rollback/0048.sql`). 순서는 DB → 코드 병합. 점검 `supabase/tests/room_care.test.ts`, `lib/{roomCare,calendar,links,notice}.test.ts`, 브라우저 `tests/room-care-browser.mjs`
   - 재조율 요청(`room/Recheck.tsx`, `recheck_requests`): 방장이 날짜 상세에서 **이미 응답한** 어려운 사람에게 그 시간이 되는지 물음. [돼요]일 때만 그 시간을 그 방 응답에 더하고 확정은 하지 않음. 같은 시간은 한 번, 한 사람에게 하루 세 번. 확정·조건 변경 때 남은 요청은 닫힘. 게스트는 알림 없이 링크에서 답함(`guest_recheck`).
   - 모임 안내(`RoomInfoCard.tsx`, `room_info`): 참여자만 보고 방장만 고침. 초대 미리보기에는 안 나옴. 알림은 켤 때만, 내용은 안 넣음.
-  - 확정한 채로 바꾸기 `change_confirmed`(`DirectConfirm`의 `change`). 알림은 `confirmed` + `data.changed`. 확정 뒤에 들어온 회원은 [내 캘린더에 넣기](`add_my_meeting`).
+  - 재조율 요청의 끝: 시간 모임은 시작 시간, 날짜만은 그날 끝(한국 시간). 화면 `recheckDue`(`lib/roomCare.ts`)와 서버 `_recheck_due`가 같은 규칙이니 **함께 고침**.
+  - 관련 링크(`room_info.links`, 최대 5개, `room/RoomLinks.tsx`): 주소 확인은 `lib/links.ts`와 DB `_clean_links` 두 곳. 서비스는 정확한 도메인만 알아보고, 서버는 링크를 열지 않음. Webhook 주소는 막음. 확정된 방은 날짜·시간 아래 "모임 바로가기".
+  - 공지 공유(`room/ShareRoom.tsx`, 글은 화면과 상관없는 `lib/notice.ts`): 자동 전송 없음. 외부 링크는 켤 때만. 변경 공지의 기존 일정은 `rooms.changed_from`. 규칙과 다음 단계(그룹 링크 · 디스코드)는 `docs/moa-2.0/links-and-notice.md`.
+  - 배포 순서와 복구는 `docs/moa-2.0/deploy-0048.md`, 앞뒤 비교는 `supabase/checks/0048_compare.sql`.
+  - 확정한 채로 바꾸기 `change_confirmed`(`DirectConfirm`의 `change`): 일정을 지우고 다시 넣지 않고 **고침**(id · 메모 · 카테고리 · 직접 바꾼 제목 · 기록 연결 그대로). 캘린더에 없는 사람에게는 넣지 않음. 알림은 `confirmed` + `data.changed`. 확정 뒤에 들어온 회원은 [내 캘린더에 넣기](`add_my_meeting`).
   - 다음 모임(`NextRoom.tsx`): 고른 값은 sessionStorage 초안(`lib/records/roomDraft.ts`)으로 [모임 만들기]에 넘기고, 초대는 방을 만든 뒤 한 번 더 확인. 친구는 바로 들어오고, 친구가 아닌 옛 멤버는 초대 알림만(`invite_past_members`, 종류 `next_room`). 링크·공지·날짜 범위·응답은 가져오지 않음.
   - 회차: 방장이 지정한 방만 `rooms.series_id`·`episode`. 목록은 내가 들어가 있는 회차만 보임.
   - 내 그룹(`friends/Groups.tsx`, `/friends?tab=groups`): 예전 기록 탭 "고정 멤버"(`record_groups`)를 옮긴 것이라 자료가 같음. 함께한 모임 수는 그룹의 회원이 모두 있던 **끝난** 방 수. 기록 전체 삭제 때 함께 지워짐.
