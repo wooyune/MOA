@@ -26,7 +26,7 @@ const errors: Record<string, string> = {
   confirmed: "이미 확정된 모임이에요. 새로고침해 주세요.",
   gone: "삭제되었거나 끝난 모임이에요.",
   slots: "시간 범위를 다시 확인해 주세요.",
-  asked: "이미 끝난 요청이에요. 새로고침해 주세요.",
+  asked: "이미 끝났거나 답할 시간이 지난 요청이에요.",
 };
 
 export default function GuestRoom({ code, privacy, canJoin, canReturn, onBack }: { code: string; /** 처리방침 본문 */ privacy: string; canJoin: boolean; canReturn: boolean; onBack: () => void }) {

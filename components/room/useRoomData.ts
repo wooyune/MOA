@@ -61,7 +61,7 @@ export function useRoomData(id: string, me: string, applyEvents: boolean) {
         sb().from("room_guests").select("id,slots").eq("room_id", id),
         // 아래 셋은 못 불러와도 방은 그대로 보여 줌
         sb().from("recheck_requests").select("id,user_id,guest_id,date,start_min,playtime_min,status,created_at").eq("room_id", id).order("created_at"),
-        sb().from("room_info").select("place,link,cost,bring,notice").eq("room_id", id).maybeSingle(),
+        sb().from("room_info").select("place,links,cost,bring,notice").eq("room_id", id).maybeSingle(),
         room.series_id ? sb().from("rooms").select("id,name,episode,confirmed_date,ended_at,host_id").eq("series_id", room.series_id).order("episode") : null,
       ]);
       if (guests.error) throw guests.error;

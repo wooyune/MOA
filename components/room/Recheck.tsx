@@ -7,7 +7,7 @@ import Checkbox from "@/components/common/Checkbox";
 import Icon from "@/components/common/Icon";
 import Sheet from "@/components/common/Sheet";
 import { memberName } from "@/lib/room";
-import { askable, askedId, isOpen, RECHECK_NAME, recheckWhen, type Recheck } from "@/lib/roomCare";
+import { askable, askedId, isOpen, recheckName, recheckWhen, type Recheck } from "@/lib/roomCare";
 import { occupiedOn, type EventRow } from "@/lib/schedule";
 import { dateLabel, endLabel, hhmm, nowMin, today, type DateStr } from "@/lib/time";
 import { CARD, names, Note } from "./RoomParts";
@@ -62,7 +62,7 @@ export function RecheckList({ b, list, busy, onDay, onCancel }: { b: Board; list
             <li key={r.id} className="flex min-h-14 items-center gap-1 border-t border-line first:border-0">
               <button type="button" onClick={() => onDay(r.date)} className="min-w-0 flex-1 py-2.5 text-left">
                 <span className="block text-body font-bold">
-                  {name}님 · {RECHECK_NAME[r.status]}
+                  {name}님 · {recheckName(r)}
                 </span>
                 <span className="block text-[13px] text-sub">{recheckWhen(r)}</span>
               </button>
@@ -177,7 +177,7 @@ export function RecheckSheet({ b, date, start: from, onSend, onClose }: { b: Boa
         {!can.length && <li className="py-3 text-[13px] text-sub">{cant.length ? "어려운 사람에게는 이미 물어봤어요." : "이 시간에는 응답한 사람이 모두 돼요."}</li>}
       </ul>
       <div className="flex flex-col gap-2">
-        <Note>답이 오기 전까지 응답은 바뀌지 않고, 된다고 해도 자동으로 확정되지 않아요. 같은 시간은 한 번만, 한 사람에게 하루 세 번까지 물을 수 있어요.</Note>
+        <Note>답이 오기 전까지 응답은 바뀌지 않고, 된다고 해도 자동으로 확정되지 않아요. {time ? "이 시작 시간이" : "이날이"} 지나면 답할 수 없어요. 같은 시간은 한 번만, 한 사람에게 하루 세 번까지 물을 수 있어요.</Note>
         {guests.length > 0 && <Note tone="keep">게스트에게는 알림이 가지 않아요. 초대 링크를 다시 열어 답해 달라고 알려 주세요.</Note>}
       </div>
     </Sheet>

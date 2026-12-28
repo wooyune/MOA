@@ -11,6 +11,7 @@ import TextField from "@/components/common/TextField";
 import { useToast } from "@/components/common/Toast";
 import { MODE_NAME } from "@/lib/avail";
 import { errorText } from "@/lib/data";
+import { linkLabel } from "@/lib/links";
 import { isDateOnly, memberName } from "@/lib/room";
 import { rpc } from "@/lib/supabase/client";
 import { dateLabel, dday, durationLabel, endLabel, hhmm } from "@/lib/time";
@@ -19,6 +20,7 @@ import { fromRoom } from "@/lib/calendar";
 import { CARD, Line, Note, Pairs } from "./RoomParts";
 import NextRoom, { SeriesCard } from "./NextRoom";
 import RoomInfoCard from "./RoomInfoCard";
+import RoomLinks from "./RoomLinks";
 import type { RoomData } from "./useRoomData";
 
 export type ConfirmedOver = "manage" | "change" | "send" | null;
@@ -33,7 +35,6 @@ export default function RoomConfirmed({
   over,
   setOver,
   reload,
-  onCopy,
   onSettings,
   onInfo,
   onMove,
@@ -47,7 +48,6 @@ export default function RoomConfirmed({
   over: ConfirmedOver;
   setOver: (o: ConfirmedOver) => void;
   reload: () => Promise<void>;
-  onCopy: () => void;
   onSettings: () => void;
   /** 모임 안내 고치기 (방장) */
   onInfo?: () => void;
@@ -63,6 +63,7 @@ export default function RoomConfirmed({
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const isHost = room.host_id === me;
+  const links = data.info?.links ?? [];
 
   useEffect(() => {
     const open = () => setOver("send");
@@ -94,67 +95,79 @@ export default function RoomConfirmed({
 
   return (
     <>
-      <section className={`${CARD} flex flex-col gap-3.5 px-[18px] py-5`}>
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-[13px] text-sub">{ended ? "지난 모임" : "확정된 일정"}</p>
-            <h2 className="mt-1 text-title1">
-              {dateLabel(date)}
-              <br />
-              {dateOnly ? "시간 미정" : `${hhmm(start)}~${endLabel(start + room.playtime_min)}`}
-            </h2>
-          </div>
-          {!ended && <span className="shrink-0 rounded-full bg-lime px-3 py-1 text-sm font-bold">{dday(date)}</span>}
+      {/* PC: 왼쪽은 일정 · 바로가기 · 안내, 오른쪽은 사람과 내 할 일 */}
+      <div className="flex flex-col gap-4 md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] md:items-start md:gap-5">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={`${CARD} flex flex-col gap-3.5 px-[18px] py-5`}>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] text-sub">{ended ? "지난 모임" : "확정된 일정"}</p>
+                <h2 className="mt-1 text-title1">
+                  {dateLabel(date)}
+                  <br />
+                  {dateOnly ? "시간 미정" : `${hhmm(start)}~${endLabel(start + room.playtime_min)}`}
+                </h2>
+              </div>
+              {!ended && <span className="shrink-0 rounded-full bg-lime px-3 py-1 text-sm font-bold">{dday(date)}</span>}
+            </div>
+            {isHost && !ended && dateOnly && (
+              <Button block variant="soft" onClick={onMove}>
+                시작 시간 정하기
+              </Button>
+            )}
+            {links.length > 0 && (
+              <div className="flex flex-col gap-2 border-t border-line pt-3.5">
+                <h3 className="text-[13px] font-semibold text-sub">모임 바로가기</h3>
+                <RoomLinks links={links} />
+              </div>
+            )}
+            <div className="border-t border-line pt-3">
+              <Pairs
+                rows={[
+                  ["작품", room.game],
+                  ["플레이타임", durationLabel(room.playtime_min)],
+                  ...(room.meet_mode ? ([["방식", MODE_NAME[room.meet_mode]]] as [string, string][]) : []),
+                  ["방장", nameOf(room.host_id)],
+                ]}
+              />
+            </div>
+          </section>
+
+          {requests.map((r) => (
+            <button key={r.id} type="button" onClick={() => setOver("change")} className="rounded-xl bg-surface p-4 text-left shadow-[inset_0_0_0_2px_var(--color-navy)]">
+              <span className="block text-body font-bold">{nameOf(r.user_id)}님이 변경을 요청했어요</span>
+              {r.reason && <span className="mt-1 block break-words text-[13px] text-sub">“{r.reason}”</span>}
+            </button>
+          ))}
+
+          <RoomInfoCard info={data.info} onEdit={onInfo} linksAbove />
         </div>
-        {isHost && !ended && dateOnly && (
-          <Button block variant="soft" onClick={onMove}>
-            시작 시간 정하기
-          </Button>
-        )}
-        <div className="border-t border-line pt-3">
-          <Pairs
-            rows={[
-              ["작품", room.game],
-              ["플레이타임", durationLabel(room.playtime_min)],
-              ...(room.meet_mode ? ([["방식", MODE_NAME[room.meet_mode]]] as [string, string][]) : []),
-              ["방장", nameOf(room.host_id)],
-            ]}
-          />
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={`${CARD} px-3.5`}>
+            {people}
+            {guest ? (
+              <Line title="캘린더에 저장하려면" sub={`가입하면 다음 모임부터 확정 일정이 내 캘린더에 들어가고 ${dateOnly ? "당일 아침에" : "30분 전에"} 알려 드려요`} />
+            ) : (
+              !ended &&
+              (data.inCalendar ? (
+                <Line title="내 캘린더에 들어갔어요" sub={`${dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려 드려요`} aside={<Icon name="check" size={18} className="text-navy" />} />
+              ) : (
+                <Line title="내 캘린더에 넣기" sub="아직 내 캘린더에 없는 모임이에요" onClick={() => !busy && void run(() => rpc("add_my_meeting", { p_room: room.id }), "내 캘린더에 넣었어요")} />
+              ))
+            )}
+            {!ended && <Line title="다른 캘린더에도 추가" sub="Google · Apple 캘린더, 일정 파일" onClick={() => setExporting(true)} />}
+          </section>
+          {guest && (
+            <Link href="/login?mode=signup" className="flex h-11 items-center justify-center rounded-lg bg-sky-light text-body font-bold">
+              회원가입하기
+            </Link>
+          )}
+          {!guest && <MeetingCategory roomId={room.id} me={me} />}
+          {!guest && <SeriesCard room={room} episodes={data.episodes} onNext={isHost ? onNext : undefined} />}
+          {!guest && <NextRoom room={room} me={me} info={data.info} onNext={onNext} />}
+          {ended && <p className="text-[13px] text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>}
         </div>
-      </section>
-
-      {requests.map((r) => (
-        <button key={r.id} type="button" onClick={() => setOver("change")} className="rounded-xl bg-surface p-4 text-left shadow-[inset_0_0_0_2px_var(--color-navy)]">
-          <span className="block text-body font-bold">{nameOf(r.user_id)}님이 변경을 요청했어요</span>
-          {r.reason && <span className="mt-1 block break-words text-[13px] text-sub">“{r.reason}”</span>}
-        </button>
-      ))}
-
-      <RoomInfoCard room={room} info={data.info} onEdit={onInfo} />
-
-      <section className={`${CARD} px-3.5`}>
-        {people}
-        {guest ? (
-          <Line title="캘린더에 저장하려면" sub={`가입하면 다음 모임부터 확정 일정이 내 캘린더에 들어가고 ${dateOnly ? "당일 아침에" : "30분 전에"} 알려 드려요`} />
-        ) : (
-          !ended &&
-          (data.inCalendar ? (
-            <Line title="내 캘린더에 들어갔어요" sub={`${dateOnly ? "당일 오전 9시에" : "시작 30분 전에"} 알려 드려요`} aside={<Icon name="check" size={18} className="text-navy" />} />
-          ) : (
-            <Line title="내 캘린더에 넣기" sub="확정된 뒤에 들어와서 아직 내 캘린더에 없어요" onClick={() => !busy && void run(() => rpc("add_my_meeting", { p_room: room.id }), "내 캘린더에 넣었어요")} />
-          ))
-        )}
-        {!ended && <Line title="다른 캘린더에도 추가" sub="Google · Apple 캘린더, 일정 파일" onClick={() => setExporting(true)} />}
-      </section>
-      {guest && (
-        <Link href="/login?mode=signup" className="flex h-11 items-center justify-center rounded-lg bg-sky-light text-body font-bold">
-          회원가입하기
-        </Link>
-      )}
-      {!guest && <MeetingCategory roomId={room.id} me={me} />}
-      {!guest && <SeriesCard room={room} episodes={data.episodes} onNext={isHost ? onNext : undefined} />}
-      {!guest && <NextRoom room={room} me={me} info={data.info} onNext={onNext} />}
-      {ended && <p className="text-[13px] text-sub">끝난 모임은 기록으로 남아요. 고치거나 지울 수 없어요.</p>}
+      </div>
 
       <Sheet open={over === "manage"} onClose={() => setOver(null)} title="확정 일정 관리">
         <Line
@@ -176,7 +189,6 @@ export default function RoomConfirmed({
             }}
           />
         )}
-        <Line title="초대 링크 복사" onClick={onCopy} />
         <Line
           title="모임 설정"
           onClick={() => {
@@ -244,15 +256,10 @@ export default function RoomConfirmed({
       {exporting && (
         <ExportSheet
           event={fromRoom(room, dateOnly)}
-          detail={
-            data.info && (data.info.place || data.info.link || data.info.bring)
-              ? {
-                  label: "장소 · 링크 · 준비물도 넣기",
-                  note: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요",
-                  fields: { place: data.info.place, url: data.info.link, note: data.info.bring && `준비물: ${data.info.bring}` },
-                }
-              : undefined
-          }
+          details={[
+            ...(data.info?.place || data.info?.bring ? [{ label: "장소 · 준비물도 넣기", hint: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요", place: data.info.place, note: data.info.bring && `준비물: ${data.info.bring}` }] : []),
+            ...(links.length ? [{ label: "접속 링크도 넣기", hint: `${links.map(linkLabel).join(", ")}. 캘린더를 보는 누구나 열 수 있어요`, note: links.map((l) => `${linkLabel(l)}: ${l.url}`).join("\n") }] : []),
+          ]}
           onClose={() => setExporting(false)}
         />
       )}

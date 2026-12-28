@@ -86,7 +86,7 @@ export default function RoomSettings({ room, me, isHost, countText, reload, onMe
         {(isHost || !!room.series_id) && row("연속 모임", room.series_id ? `${room.episode}회차` : "지정 안 함", "series", true)}
       </section>
       <section aria-label="안내와 복제" className={`${CARD} px-3.5`}>
-        {isHost && live && <Line title="모임 안내" sub={hasInfo(info) ? "장소, 링크, 비용, 준비물, 공지를 고쳐요" : "장소, 링크, 비용, 준비물, 공지를 멤버에게 보여 줘요"} onClick={onInfo} />}
+        {isHost && live && <Line title="모임 안내" sub={`장소, 링크, 비용, 준비물, 공지를 ${hasInfo(info) ? "고쳐요" : "멤버에게 보여 줘요"}`} onClick={onInfo} />}
         <Line title="모임 복제" sub="설정만 가져와 새 모임을 만들어요. 멤버와 응답은 가져오지 않아요" onClick={() => router.push(nextRoom(me, [], room.game, copyOptions(room, joined, info)))} />
       </section>
       <section aria-label="참여자" className={`${CARD} px-3.5`}>

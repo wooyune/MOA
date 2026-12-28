@@ -26,6 +26,8 @@ export type RoomRow = {
   /** 연속 모임(회차). 방장이 지정한 방에만 있음 (0048) */
   series_id?: string | null;
   episode?: number | null;
+  /** 확정한 채로 바꿨을 때 바로 앞 일정. start가 null이면 시간 미정이었음 (0048) */
+  changed_from?: { date: DateStr; start: number | null } | null;
   /** 선호 시작 시간대(분). 끝이 1440을 넘으면 다음 날 새벽까지. 둘 다 null이면 상관없음 */
   pref_start: number | null;
   pref_end: number | null;

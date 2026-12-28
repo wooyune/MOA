@@ -1,9 +1,9 @@
-import type { Mode } from "./avail";
+import type { RoomLink } from "./links";
 import type { Options } from "./records/roomDraft";
 import type { Group } from "./records/social";
 import type { Person } from "./records/types";
 import { isDateOnly, memberName, PREF_OPTIONS, type MemberRow, type RoomRow } from "./room";
-import { dateLabel, endLabel, hhmm, today, type DateStr } from "./time";
+import { DAY, dateLabel, endLabel, hhmm, type DateStr } from "./time";
 
 // ───────────────────────── 재조율 요청 ─────────────────────────
 export type RecheckStatus = "pending" | "yes" | "other" | "no" | "closed";
@@ -15,8 +15,13 @@ export const askedId = (r: Recheck) => r.user_id ?? r.guest_id ?? "";
 /** "1월 3일 (토) 19:00~23:00", 날짜만 맞추는 방은 날짜만 */
 export const recheckWhen = (r: Pick<Recheck, "date" | "start_min" | "playtime_min">) =>
   `${dateLabel(r.date)}${r.playtime_min >= 1440 ? "" : ` ${hhmm(r.start_min)}~${endLabel(r.start_min + r.playtime_min)}`}`;
+/** 답할 수 있는 마지막 때: 시작 시간, 날짜만 맞추는 방은 그날이 끝날 때. 기기 시간대와 상관없이 한국 시간. 서버(0048 _recheck_due)와 같음 */
+export const recheckDue = (r: Pick<Recheck, "date" | "start_min" | "playtime_min">) => Date.parse(`${r.date}T00:00:00+09:00`) + (r.playtime_min >= DAY ? DAY : r.start_min) * 60000;
+/** 답 없이 시간이 지난 요청 */
+export const isExpired = (r: Recheck, now = Date.now()) => r.status === "pending" && recheckDue(r) <= now;
 /** 아직 답할 수 있는 요청 */
-export const isOpen = (r: Recheck) => r.status === "pending" && r.date >= today();
+export const isOpen = (r: Recheck, now = Date.now()) => r.status === "pending" && recheckDue(r) > now;
+export const recheckName = (r: Recheck) => (isExpired(r) ? "답 없이 시간이 지났어요" : RECHECK_NAME[r.status]);
 
 /** 그날 그 시각에 새로 물어볼 수 있는 사람. 서버(send_recheck)와 같은 규칙이고 하루 세 번 제한은 서버가 봄 */
 export function askable(room: Pick<RoomRow, "host_id">, members: MemberRow[], asked: Recheck[], date: DateStr, start: number, cant: string[]) {
@@ -30,23 +35,12 @@ export function askable(room: Pick<RoomRow, "host_id">, members: MemberRow[], as
 }
 
 // ───────────────────────── 모임 안내 ─────────────────────────
-export type RoomInfo = { place: string | null; link: string | null; cost: string | null; bring: string | null; notice: string | null };
-export const INFO_MAX = { place: 60, link: 300, cost: 40, bring: 200, notice: 500 } as const;
-export const EMPTY_INFO: RoomInfo = { place: null, link: null, cost: null, bring: null, notice: null };
-export const linkName = (mode: Mode | null | undefined) => (mode === "offline" ? "지도 링크" : mode === "online" ? "접속 링크" : "링크");
-/** 주소만 넣어도 되게 https://를 붙임. 웹 주소가 아니면 null */
-export function cleanLink(v: string): string | null {
-  const s = v.trim();
-  if (!s || /\s/.test(s)) return null;
-  const full = /^[a-z][a-z\d+.-]*:/i.test(s) && !/^[^/:]+\.[^/:]+:\d/.test(s) ? s : `https://${s}`;
-  try {
-    const u = new URL(full);
-    return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? full.slice(0, INFO_MAX.link) : null;
-  } catch {
-    return null;
-  }
-}
-export const hasInfo = (i: RoomInfo | null | undefined) => !!i && Object.values(i).some(Boolean);
+export type RoomInfo = { place: string | null; /** 보이는 순서대로 최대 5개 */ links: RoomLink[]; cost: string | null; bring: string | null; notice: string | null };
+export const INFO_MAX = { place: 60, cost: 40, bring: 200, notice: 500 } as const;
+export const EMPTY_INFO: RoomInfo = { place: null, links: [], cost: null, bring: null, notice: null };
+export const hasInfo = (i: RoomInfo | null | undefined) => !!i && (i.links.length > 0 || hasNote(i));
+/** 링크 말고 적은 것이 있는지 */
+export const hasNote = (i: RoomInfo | null | undefined) => !!i && !!(i.place || i.cost || i.bring || i.notice);
 
 // ───────────────────────── 회차 ─────────────────────────
 export type Episode = Pick<RoomRow, "id" | "name" | "episode" | "confirmed_date" | "ended_at" | "host_id">;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { guestMember } from "./roomGuests";
 import type { RoomRow } from "./room";
-import { askable, cleanLink, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, roomTeams, recheckWhen, sameGroup, type Recheck } from "./roomCare";
+import { askable, copyOptions, episodeStatus, freeName, groupPeople, groupRooms, isExpired, isOpen, recheckDue, recheckName, roomTeams, recheckWhen, sameGroup, type Recheck } from "./roomCare";
 import { addDays, today } from "./time";
 
 const who = (id: string, guest = false, submitted: string | null = "x") => ({ ...guestMember("r", { id, nickname: id, joined_at: "", submitted_at: submitted }), guest });
@@ -23,14 +23,15 @@ test("요청 시간 글: 자정 넘김과 날짜만", () => {
   assert.match(recheckWhen(ask({ start_min: 1320 })), /22:00~다음날 02:00$/);
   assert.match(recheckWhen(ask({ start_min: 0, playtime_min: 1440 })), /\)$/);
 });
-test("링크: https를 붙이고 웹 주소가 아니면 거절", () => {
-  assert.equal(cleanLink(" discord.gg/abc "), "https://discord.gg/abc");
-  assert.equal(cleanLink("http://a.test:80/x"), "http://a.test:80/x");
-  assert.equal(cleanLink("a.test:8080/x"), "https://a.test:8080/x");
-  for (const x of ["", "그냥 글", "javascript:alert(1)", "ftp://a.test/x", "abc", "a b.test"]) assert.equal(cleanLink(x), null, x);
+test("재조율 만료: 시작 시간, 날짜만이면 그날이 끝날 때. 한국 시간 기준", () => {
+  const timed = ask({ date: "2027-01-05" }), dateOnly = ask({ date: "2027-01-05", start_min: 0, playtime_min: 1440 });
+  assert.deepEqual([timed, dateOnly].map((r) => new Date(recheckDue(r)).toISOString()), ["2027-01-05T10:00:00.000Z", "2027-01-05T15:00:00.000Z"]);
+  const at = Date.parse("2027-01-05T10:00:00Z");
+  assert.deepEqual([isOpen(timed, at - 1), isOpen(timed, at), isExpired(timed, at), isOpen(dateOnly, at), isExpired({ ...timed, status: "yes" }, at)], [true, false, true, true, false]);
+  assert.equal(recheckName(ask({ date: addDays(today(), -1) })), "답 없이 시간이 지났어요");
 });
 test("설정 복사: 링크와 공지, 날짜는 가져오지 않음", () => {
-  const o = copyOptions(room, 3, { place: "홍대", link: "https://a.test", cost: null, bring: null, notice: "비밀" });
+  const o = copyOptions(room, 3, { place: "홍대", links: [{ url: "https://a.test", name: null }], cost: null, bring: null, notice: "비밀" });
   assert.deepEqual([o.name, o.play, o.capacity, o.min, o.mode, o.time], ["금요팟", 240, 4, 3, "online", true]);
   assert.ok(!JSON.stringify(o).includes("a.test") && !JSON.stringify(o).includes("비밀") && !("start" in o));
   assert.equal(copyOptions({ ...room, name: "크툴루" }, 3, null).info, undefined);

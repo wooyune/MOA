@@ -47,7 +47,7 @@ const rpcs = {
   answer_recheck: (_, b) => ((w.recheck_requests.find((q) => q.id === b.p_id).status = b.p_answer), null),
   cancel_recheck: (_, b) => ((w.recheck_requests.find((q) => q.id === b.p_id).status = "closed"), null),
   set_room_info: (_, b) => {
-    w.room_info = [{ room_id: b.p_room, ...b.p_info }];
+    w.room_info = [{ room_id: b.p_room, links: [], ...b.p_info }];
     return b.p_notify ? 2 : 0;
   },
   change_confirmed: (_, b) => (Object.assign(w.rooms.find((r) => r.id === b.p_room), { confirmed_date: b.p_date, confirmed_start: b.p_start }), null),
@@ -142,7 +142,7 @@ const talking = () => ({
   availability: [HOST, GA, NA].flatMap((u) => [2, 3, 4].filter((n) => u !== NA || n === 4).map((n) => avail(R(1), u, day(n), 1140, 1440))),
 });
 const confirmed = (o = {}, who) => ({ rooms: [room(1, { confirmed_date: day(3), confirmed_start: 1320, confirmed_at: "2026-01-05T00:00:00Z", ...o }, who)], events: [{ id: "m1", user_id: HOST, kind: "meeting", title: "금요일 크툴루", date: day(3), start_min: 1320, end_min: 1560, repeat_days: null, repeat_until: null, exceptions: null, meeting_room_id: R(1), meeting: { name: "금요일 크툴루", game: "안개 속 저택", playtime: 240, members: [] } }] });
-const INFO = { place: "디스코드 음성 채널 2번", link: "https://discord.gg/example", cost: null, bring: "캐릭터 시트, 주사위", notice: "시작 10분 전까지 들어와 주세요." };
+const INFO = { place: "디스코드 음성 채널 2번", links: [{ url: "https://discord.gg/example", name: null }], cost: null, bring: "캐릭터 시트, 주사위", notice: "시작 10분 전까지 들어와 주세요." };
 
 const T = {
   async "방장이 어려운 사람에게 그 시간을 묻고, 취소할 수 있음"() {
@@ -189,15 +189,14 @@ const T = {
       const p = await go(c, `/rooms/${R(1)}`);
       await btn(p, /모임 안내 적기/).click();
       await p.getByLabel("장소").fill(INFO.place);
-      await p.getByLabel("접속 링크").fill("디스코드");
-      await btn(p, /^저장$/).click();
-      await sees(p, "웹 주소를 확인해 주세요");
-      await p.getByLabel("접속 링크").fill("discord.gg/example");
+      assert.equal(await p.getByLabel("링크 주소").count(), 0, "입력칸은 [링크 추가]를 눌러야 나옴");
+      await btn(p, "링크 추가").click();
+      await p.getByLabel("링크 주소").fill("discord.gg/example");
       await p.getByLabel("준비물").fill(INFO.bring);
       await p.getByLabel("공지").fill(INFO.notice);
       await btn(p, /^저장$/).click();
       await sees(p, "모임 안내를 저장하고 2명에게 알렸어요");
-      assert.equal(call("set_room_info").p_info.link, INFO.link);
+      assert.equal(call("set_room_info").p_info.links[0].url, INFO.links[0].url);
       await p.getByText("알렸어요").waitFor({ state: "detached" });
       await fits(p, "확정-모임안내");
       await btn(p, "일정 관리").click();
@@ -213,6 +212,154 @@ const T = {
       await c.close();
     }
   },
+  async "관련 링크: 알아보고, 이름을 고치고, 순서를 바꾸고, 지움. 위험하거나 겹친 주소는 막음"() {
+    reset(confirmed());
+    const c = await open();
+    const p = await go(c, `/rooms/${R(1)}`);
+    await btn(p, /모임 안내 적기/).click();
+    const add = async (url, name) => {
+      await btn(p, "링크 추가").click();
+      await p.getByLabel("링크 주소").fill(url);
+      if (name) await p.getByLabel("보이는 이름").fill(name);
+      await btn(p, /^추가$/).click();
+    };
+    await add("discord.gg/example");
+    await sees(p, "디스코드 입장");
+    await btn(p, "링크 추가").click();
+    const url = p.getByLabel("링크 주소");
+    for (const bad of ["디스코드", "javascript:alert(1)", "https://discord.com/api/webhooks/1/abc", "https://discord.gg/example"]) {
+      await url.fill(bad);
+      await btn(p, /^추가$/).click();
+      assert.equal(await url.getAttribute("aria-invalid"), "true", bad);
+    }
+    await btn(p, /^취소$/).click();
+    await add("https://open.kakao.com/o/example");
+    await add("https://discord.gg.example.com/x");
+    assert.equal(await p.getByText("디스코드 입장").count(), 1, "비슷한 주소는 디스코드로 보지 않음");
+    await add("https://ccfolia.com/rooms/example");
+    await add("https://example.com/sheet", "캐릭터 시트");
+    assert.equal(await btn(p, "링크 추가").count(), 0, "다섯 개까지");
+    await btn(p, "캐릭터 시트 더보기").click();
+    await p.getByRole("menuitem", { name: "위로 옮기기" }).click();
+    await btn(p, "오픈채팅 참여 더보기").click();
+    await p.getByRole("menuitem", { name: "삭제" }).click();
+    await btn(p, "코코포리아 입장 더보기").click();
+    await p.getByRole("menuitem", { name: "수정" }).click();
+    await p.getByLabel("보이는 이름").fill("세션 방");
+    await btn(p, /^바꾸기$/).click();
+    await fits(p, "모임안내-링크편집");
+    await btn(p, /^저장$/).click();
+    await sees(p, "모임 안내를 저장");
+    assert.deepEqual(call("set_room_info").p_info.links.map((l) => [l.url, l.name]), [
+      ["https://discord.gg/example", null], ["https://discord.gg.example.com/x", null], ["https://example.com/sheet", "캐릭터 시트"], ["https://ccfolia.com/rooms/example", "세션 방"],
+    ]);
+    await c.close();
+  },
+  async "모임 바로가기: 휴대폰은 3개 먼저, PC는 모두, 멤버는 고칠 수 없고 링크가 없으면 안 보임"() {
+    const links = ["https://discord.gg/example", "https://open.kakao.com/o/example", "https://ccfolia.com/rooms/example", "https://example.com/very/long/secret-path"].map((url) => ({ url, name: null }));
+    for (const wide of [false, true]) {
+      reset({ ...confirmed(), room_info: [{ room_id: R(1), ...INFO, links }] });
+      const c = await open(GA, wide);
+      const p = await go(c, `/rooms/${R(1)}`);
+      await sees(p, "모임 바로가기");
+      const out = p.locator('a[target="_blank"]:visible');
+      assert.equal(await out.count(), wide ? 4 : 3);
+      await fits(p, "참여자-온라인");
+      if (!wide) await btn(p, "1개 더 보기").click();
+      assert.equal(await out.count(), 4);
+      for (const a of await out.all()) assert.match(await a.getAttribute("rel"), /noopener noreferrer/);
+      assert.ok(!(await p.locator("body").innerText()).includes("secret-path"), "긴 주소는 보이지 않음");
+      assert.equal(await p.getByText("디스코드 입장").count(), 1, "안내 카드에 한 번 더 나오지 않음");
+      assert.equal(await btn(p, /모임 안내 (적기|수정)|^수정$/).count(), 0);
+      w.room_info = [];
+      await p.reload();
+      await sees(p, "확정된 일정");
+      assert.equal(await p.getByText(/모임 바로가기|모임 안내/).count(), 0);
+      await fits(p, "링크없는모임");
+      await c.close();
+    }
+  },
+  async "공지 공유: 상태에 맞는 글, 고치기, 복사와 공유, 외부 링크는 켤 때만"() {
+    for (const wide of [false, true]) {
+      reset({ ...confirmed({ changed_from: { date: day(2), start: 1140 } }), room_info: [{ room_id: R(1), ...INFO }] });
+      const c = await open(HOST, wide);
+      await c.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await c.addInitScript((wide) => {
+        window.shared = [];
+        Object.defineProperty(navigator, "share", { configurable: true, value: wide ? undefined : async (d) => void window.shared.push(d) });
+      }, wide);
+      const p = await go(c, `/rooms/${R(1)}`);
+      await btn(p, "모임 공유").click();
+      await sees(p, "초대 링크 복사");
+      await fits(p, "모임공유");
+      await btn(p, /^공지 공유/).click();
+      const box = p.getByLabel("공지 내용");
+      const text = () => box.inputValue();
+      for (const x of ["일정이 바뀌었어요", `${label(day(2))}`, "오후 7시", "다음 날 오전 2시", INFO.notice, `/rooms/${R(1)}`]) assert.ok((await text()).includes(x), x);
+      assert.ok(!/discord\.gg|code-0001/.test(await text()), "외부 링크와 초대 링크는 처음에 없음");
+      await fits(p, "공지공유");
+      await btn(p, /^확정$/).click();
+      assert.ok(!(await text()).includes("기존 일정"));
+      await p.getByText("외부 접속 링크 넣기").click();
+      assert.ok((await text()).includes("https://discord.gg/example"));
+      await box.fill("직접 고친 글");
+      await btn(p, /^리마인드$/).click();
+      await btn(p, "그대로 두기").click();
+      assert.equal(await text(), "직접 고친 글");
+      await btn(p, "공지 복사").click();
+      await sees(p, "공지를 복사했어요");
+      assert.equal(await p.evaluate(() => navigator.clipboard.readText()), "직접 고친 글");
+      if (wide) assert.equal(await btn(p, "공유하기").count(), 0, "못 쓰는 기기에는 복사만");
+      else {
+        await btn(p, "공유하기").click();
+        await sees(p, "공지를 공유했어요");
+        assert.deepEqual(await p.evaluate(() => window.shared), [{ text: "직접 고친 글" }]);
+      }
+      assert.ok(!w.calls.some(([n]) => /set_room|update_room|change_confirmed/.test(n)), "모임 정보는 그대로");
+      await c.close();
+    }
+  },
+  async "모집 공지는 초대 링크를, 조율 공지는 미응답자 이름 없이"() {
+    const t = talking();
+    t.rooms[0].capacity = 5;
+    t.rooms[0].room_members[2].submitted_at = null;
+    reset(t);
+    const c = await open();
+    const p = await go(c, `/rooms/${R(1)}`);
+    await btn(p, "모임 공유").click();
+    await btn(p, /^공지 공유/).click();
+    const box = p.getByLabel("공지 내용");
+    const kinds = p.getByRole("group", { name: "공지 종류" }).getByRole("button");
+    const all = {};
+    for (const k of await kinds.all()) {
+      await k.click();
+      all[await k.innerText()] = await box.inputValue();
+    }
+    const said = Object.values(all);
+    assert.ok(said.length >= 2 && said.some((x) => x.includes("/invite/code-0001")) && said.some((x) => x.includes(`/rooms/${R(1)}`)), JSON.stringify(all));
+    assert.ok(said.every((x) => !x.includes("나루")));
+    await c.close();
+  },
+  async "지난 재조율 요청은 답할 수 없고, 화면을 열어 둔 채 지나도 사라짐"() {
+    const ask = (id, d, start) => ({ id, room_id: R(1), user_id: NA, guest_id: null, date: d, start_min: start, playtime_min: 240, status: "pending", created_at: "2026-01-01T00:00:00Z" });
+    reset({ ...talking(), recheck_requests: [ask("old", day(0), 0), ask("now", day(2), 1140)] });
+    w.notifications = [{ id: 1, user_id: NA, type: "recheck_request", room_id: R(1), actor_id: HOST, data: { room_name: "금요일 크툴루", actor_name: "이음", date: day(0), start: 0, playtime: 240 }, read_at: null, result: null, created_at: new Date().toISOString() }];
+    const c = await open(NA);
+    const p = await c.newPage();
+    p.setDefaultTimeout(8000);
+    await p.clock.install({ time: new Date() });
+    await p.goto(`${base}/rooms/${R(1)}`);
+    await sees(p, "이때 되는지 다시 물었어요");
+    assert.equal(await p.getByRole("button", { name: /^돼요$/ }).count(), 1, "지난 요청은 카드가 없음");
+    await sees(p, "답할 시간이 지났어요");
+    await p.clock.fastForward(Date.parse(`${day(2)}T19:01:00+09:00`) - Date.now());
+    await p.clock.fastForward(61000);
+    await p.getByText("이때 되는지 다시 물었어요").first().waitFor({ state: "detached" });
+    assert.equal(call("answer_recheck"), undefined);
+    const q = await go(c, "/notifications");
+    await sees(q, "답할 시간이 지난 요청이에요");
+    await c.close();
+  },
   async "다른 캘린더로 내보내기: 자정을 넘기는 모임, 장소는 켤 때만"() {
     reset({ ...confirmed(), room_info: [{ room_id: R(1), ...INFO }] });
     const c = await open();
@@ -223,7 +370,9 @@ const T = {
     const utc = (d, min) => new Date(Date.parse(`${d}T00:00:00+09:00`) + min * 60000).toISOString().replace(/[-:]|\.\d+/g, "");
     assert.equal(new URL(await href()).searchParams.get("dates"), `${utc(day(3), 1320)}/${utc(day(3), 1560)}`);
     assert.ok(!(await href()).includes("discord"));
-    await p.getByText("장소 · 링크 · 준비물도 넣기").click();
+    await p.getByText("장소 · 준비물도 넣기").click();
+    assert.ok(decodeURIComponent(await href()).includes("음성") && !(await href()).includes("discord.gg"), "접속 링크는 따로 켬");
+    await p.getByText("접속 링크도 넣기").click();
     assert.ok(decodeURIComponent(await href()).includes("discord.gg/example"));
     const [file] = await Promise.all([p.waitForEvent("download"), btn(p, /일정 파일\(\.ics\) 저장/).click()]);
     const ics = await readFile(await file.path(), "utf8");
@@ -258,7 +407,7 @@ const T = {
     assert.deepEqual([made.p_game, made.p_playtime, made.p_capacity, made.p_meet_mode], ["안개 속 저택", 240, 3, "online"]);
     assert.deepEqual(w.calls.filter(([n]) => n === "set_room_series").map(([, b]) => b), [{ p_room: R(1) }, { p_room: R(9), p_from: R(1) }]);
     const info = w.calls.filter(([n]) => n === "set_room_info").at(-1)[1].p_info;
-    assert.ok(info.place && !info.link && !info.notice, "링크와 공지는 가져오지 않음");
+    assert.ok(info.place && !info.links?.length && !info.notice, "링크와 공지는 가져오지 않음");
     await fits(p, "다음모임-초대");
     await btn(p, "2명 부르기").click();
     await sees(p, "1명을 불렀어요. 1명에게 초대 알림을 보냈어요");

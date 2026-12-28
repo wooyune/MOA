@@ -446,7 +446,7 @@ function Editor({ target, onClose, onSaved }: { target: EditorTarget; onClose: (
           )}
         </div>
       </Sheet>
-      {exporting && ev && <ExportSheet z="z-[60]" event={fromEvent(ev)} detail={ev.memo ? { label: "메모도 넣기", note: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요", fields: { note: ev.memo } } : undefined} onClose={() => setExporting(false)} />}
+      {exporting && ev && <ExportSheet z="z-[60]" event={fromEvent(ev)} details={ev.memo ? [{ label: "메모도 넣기", hint: "공유하는 캘린더라면 다른 사람에게 보일 수 있어요", note: ev.memo }] : []} onClose={() => setExporting(false)} />}
 
       {manage && <CategorySheet z="z-[60]" onClose={() => setManage(false)} />}
       <Modal

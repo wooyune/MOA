@@ -15,7 +15,8 @@ import type { IconName } from "@/lib/icons";
 import { askPush } from "@/lib/push";
 import { useSession } from "@/lib/session";
 import { rpc, sb } from "@/lib/supabase/client";
-import { addDays, ago, endLabel, hhmm, shortDate, today, toDateStr, type DateStr } from "@/lib/time";
+import { recheckDue } from "@/lib/roomCare";
+import { addDays, ago, DAY, endLabel, hhmm, shortDate, today, toDateStr, type DateStr } from "@/lib/time";
 
 export type Noti = {
   id: number;
@@ -121,6 +122,12 @@ function text(n: Noti): ReactNode {
     default:
       return <>새 알림이 있어요</>;
   }
+}
+
+/** 답하지 않은 채 시간이 지난 재조율 요청. 모임방 화면 · 서버와 같은 기준(한국 시간) */
+function expired(n: Noti) {
+  const d = n.data as { date?: DateStr; start?: number; date_only?: boolean };
+  return n.type === "recheck_request" && !n.result && !!d.date && recheckDue({ date: d.date, start_min: d.start ?? 0, playtime_min: d.date_only ? DAY : 0 }) <= Date.now();
 }
 
 function groupOf(iso: string): string {
@@ -408,10 +415,12 @@ export default function NotificationsView() {
 function NotiRow({ n, gone, onOpen, buttons }: { n: Noti; gone: boolean; onOpen: () => void; buttons: ReactNode }) {
   const kind = kindOf(n.type);
   const unread = !n.read_at;
+  const over = expired(n);
+  const result = n.result ?? (over ? "답할 시간이 지난 요청이에요" : null);
   const tone = gone ? "bg-fill text-faint" : kind === "meeting" ? "bg-navy text-lime" : kind === "friend" ? "bg-sky-light text-navy" : "bg-fill text-gray-text";
   return (
     <li className={`rounded-xl ${unread ? "bg-surface shadow-[0_0_0_1px_var(--color-line)]" : ""}`}>
-      <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 px-3.5 pt-3 text-left" style={{ paddingBottom: buttons || n.result ? 6 : 12 }}>
+      <button type="button" onClick={onOpen} className="flex w-full items-start gap-3 px-3.5 pt-3 text-left" style={{ paddingBottom: buttons || result ? 6 : 12 }}>
         <span className={`relative mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full ${tone}`}>
           <Icon name={gone ? "roomGone" : iconOf(n.type)} size={20} />
           {n.type === "deadline_host" && !gone && <span aria-label="2주 유지" className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-keep shadow-[0_0_0_2px_var(--color-cream)]" />}
@@ -424,8 +433,8 @@ function NotiRow({ n, gone, onOpen, buttons }: { n: Noti; gone: boolean; onOpen:
           </span>
         </span>
       </button>
-      {n.result ? (
-        <p className="pb-3 pl-[66px] pr-3.5 text-caption font-semibold text-navy">{n.result}</p>
+      {result ? (
+        <p className={`pb-3 pl-[66px] pr-3.5 text-caption font-semibold ${over ? "text-sub" : "text-navy"}`}>{result}</p>
       ) : buttons ? (
         <div className="flex gap-1.5 pb-3 pl-[66px] pr-3.5">{buttons}</div>
       ) : null}
